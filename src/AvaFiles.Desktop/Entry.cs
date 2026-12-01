@@ -33,10 +33,19 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
         bool directory = info.Attributes.HasFlag(FileAttributes.Directory);
         return new Entry(info.FullName, directory, directory ? -1 : ((FileInfo)info).Length, info.LastWriteTime);
     }
-    public static Entry FromHit(SearchHit hit, string root, SearchOptions options, Regex? regex, bool groupStart)
+    internal static Entry ReadResultFile(SearchHit hit, string root)
     {
         string relative = Path.GetRelativePath(root, hit.Path);
-        string detail = Path.GetDirectoryName(relative) is { Length: > 0 } directory ? directory : ".";
+        string directory = Path.GetDirectoryName(relative) is { Length: > 0 } parent ? parent : ".";
+        Entry file;
+        try { file = Read(hit.IsDirectory ? new DirectoryInfo(hit.Path) : new FileInfo(hit.Path)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { file = new Entry(hit.Path, hit.IsDirectory, -1, default); }
+        return file with { Detail = directory };
+    }
+
+    internal Entry WithMatch(SearchHit hit, SearchOptions options, Regex? regex, bool groupStart)
+    {
         string snippet = hit.Snippet ?? "";
         int start = -1, length = 0;
         if (hit.Line.HasValue)
@@ -56,13 +65,8 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
                 catch (RegexMatchTimeoutException) { }
             }
         }
-        Entry entry;
-        try { entry = Read(hit.IsDirectory ? new DirectoryInfo(hit.Path) : new FileInfo(hit.Path)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { entry = new Entry(hit.Path, hit.IsDirectory, -1, default); }
-        return entry with
+        return this with
         {
-            Detail = detail,
             Line = hit.Line,
             Snippet = hit.Snippet,
             GroupStart = groupStart,

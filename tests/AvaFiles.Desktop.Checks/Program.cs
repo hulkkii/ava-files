@@ -49,6 +49,14 @@ try
     if (args.Length == 1) window.CaptureRenderedFrame()!.Save(args[0], Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
     Find<Button>("RevealButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     Wait(() => list.SelectedItem is Entry { Name: "Planning.txt", Line: null });
+    var listingBeforeRefresh = list.ItemsSource;
+    var selectedFile = (Entry)list.SelectedItem!;
+    window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
+    Wait(() => status.Text!.Contains("items   ·"));
+    Check(ReferenceEquals(list.ItemsSource, listingBeforeRefresh) && ReferenceEquals(list.SelectedItem, selectedFile),
+        "refresh preserves the unchanged listing and selected row");
+    File.AppendAllText(selectedFile.FullPath, "\nupdated");
+    Wait(() => list.SelectedItem is Entry refreshed && refreshed.FullPath == selectedFile.FullPath && refreshed.Bytes > selectedFile.Bytes);
     Find<Button>("BackButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     Wait(() => Find<TextBox>("Address").Text == root && status.Text!.StartsWith("2 items"));
     File.WriteAllText(Path.Combine(root, "external.txt"), "external change");

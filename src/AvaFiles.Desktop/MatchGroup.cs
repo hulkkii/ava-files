@@ -11,10 +11,11 @@ public sealed class MatchGroup : INotifyPropertyChanged
     public string Label => $"{(Expanded ? "▾" : "▸")} {hits.Count}";
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    internal void Add(Entry hit)
+    internal void Add(Entry hit) => hits.Add(hit);
+
+    internal void NotifyCountChanged(int previousCount)
     {
-        hits.Add(hit);
-        if (hits.Count == 2) PropertyChanged?.Invoke(this, new(nameof(Multiple)));
+        if (previousCount < 2 && hits.Count >= 2) PropertyChanged?.Invoke(this, new(nameof(Multiple)));
         PropertyChanged?.Invoke(this, new(nameof(Label)));
     }
 

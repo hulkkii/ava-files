@@ -83,6 +83,27 @@ public sealed class SearchServiceTests : IDisposable
         Assert.EndsWith("💡needle", hit.Snippet);
     }
 
+    [Fact]
+    public void BlockSpanningLinesPreserveEmptyLinesAndReportEachOversizeLineOnce()
+    {
+        Write("lines.txt", new string('x', 4095) + "\r\n\r\n" + new string('y', 45000) + "\nend");
+        var coverage = new SearchCoverage();
+        var hits = SearchService.Run(Options("^$|^end$", contents: true) with { Regex = true }, default, coverage).ToArray();
+        Assert.Equal(new int?[] { 2, 4 }, hits.Select(hit => hit.Line));
+        Assert.Equal(1, coverage.LongLines);
+    }
+
+    [Theory]
+    [InlineData('\u000B')]
+    [InlineData('\u007F')]
+    [InlineData('\u0085')]
+    [InlineData('\u009F')]
+    public void ControlCharactersStillTerminateTheFile(char control)
+    {
+        Write("binary.txt", $"needle\n{control}");
+        Assert.Empty(Search(Options("needle", contents: true)));
+    }
+
     [Theory]
     [InlineData("utf-8")]
     [InlineData("utf-16")]

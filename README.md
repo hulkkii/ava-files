@@ -56,3 +56,11 @@ dotnet publish src/AvaFiles.Desktop -c Release -r win-x64 --self-contained false
 ```
 
 The desktop project owns the Avalonia views and file actions. AvaFiles.Core contains the search engine and has no GUI dependencies. The desktop checks exercise the window using Avalonia Headless and temporary files.
+
+## Run the performance benchmark
+
+```sh
+dotnet run --project tools/Perf -c Release
+```
+
+The benchmark creates temporary files, warms each workload twice, checks the result count, and reports the median and range of seven timed runs. It measures recursive name and content searches, a 1.2-million-line log, refreshing an unchanged 6,000-file folder, displaying 10,000 hits, and switching between two C# previews. Desktop timings use Avalonia Headless. Preview timing ends at the read-only status notification and excludes later highlighting and painting. Run on the same machine and disk for a before-and-after comparison.

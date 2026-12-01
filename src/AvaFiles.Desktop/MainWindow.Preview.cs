@@ -20,6 +20,7 @@ public partial class MainWindow
     int previewVersion;
     RegistryOptions? grammarRegistry;
     TextMate.Installation? highlighting;
+    string? installedScope;
     Bitmap? image;
     (string Path, long Bytes, DateTime WriteTime)? loadedSource;
     bool sourceTruncated;
@@ -141,24 +142,42 @@ public partial class MainWindow
         ToolTip.SetTip(ThemeButton, light ? "Switch to River dark" : "Switch to River light");
         loadedSource = null;
         grammarRegistry = null;
+        ReleaseHighlighting();
+    }
+
+    void ReleaseHighlighting()
+    {
         highlighting?.Dispose();
         highlighting = null;
+        installedScope = null;
     }
 
     void ConfigureGrammar(string extension, string text)
     {
-        highlighting?.Dispose();
-        highlighting = null;
-        if (text.Length == 0 || text.Split('\n').Any(line => line.Length > 16384)) return;
         try
         {
-            grammarRegistry ??= new RegistryOptions(ActualThemeVariant == ThemeVariant.Light ? ThemeName.LightPlus : ThemeName.DarkPlus);
-            var language = grammarRegistry.GetLanguageByExtension(extension.ToLowerInvariant());
-            if (language == null) return;
-            highlighting = CodeView.InstallTextMate(grammarRegistry, exceptionHandler: _ => { });
-            highlighting.SetGrammar(grammarRegistry.GetScopeByLanguageId(language.Id));
+            string? scope = null;
+            if (text.Length > 0 && !HasLongLine(text))
+            {
+                grammarRegistry ??= new RegistryOptions(ActualThemeVariant == ThemeVariant.Light ? ThemeName.LightPlus : ThemeName.DarkPlus);
+                var language = grammarRegistry.GetLanguageByExtension(extension.ToLowerInvariant());
+                if (language != null) scope = grammarRegistry.GetScopeByLanguageId(language.Id);
+            }
+            if (scope == installedScope) return;
+            ReleaseHighlighting();
+            if (scope == null) return;
+            highlighting = CodeView.InstallTextMate(grammarRegistry!, exceptionHandler: _ => { });
+            highlighting.SetGrammar(scope);
+            installedScope = scope;
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { highlighting?.Dispose(); highlighting = null; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ReleaseHighlighting(); }
+    }
+
+    static bool HasLongLine(string text)
+    {
+        foreach (var range in text.AsSpan().Split('\n'))
+            if (range.End.Value - range.Start.Value > 16384) return true;
+        return false;
     }
 
     async void UpdateInspector()
@@ -224,7 +243,7 @@ public partial class MainWindow
                 var (text, clipped, format) = await Task.Run(() => ReadPreview(entry.FullPath));
                 if (version != previewVersion) return;
                 if (text == null) { PreviewText.Text = "Binary file · No text preview"; return; }
-                CodeView.Text = text;
+                CodeView.Document = new AvaloniaEdit.Document.TextDocument(text);
                 ConfigureGrammar(extension, text);
                 loadedSource = key;
                 sourceTruncated = clipped;

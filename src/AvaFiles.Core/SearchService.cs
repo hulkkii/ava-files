@@ -1,4 +1,5 @@
 using System.IO.Enumeration;
+using System.Buffers;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -36,6 +37,11 @@ public static class SearchService
     private const int MaxLineLength = 32 * 1024;
     private const int MaxSnippetLength = 240;
     private const int ReadBufferSize = 4096;
+    // Unicode control characters except the four whitespace characters accepted in text.
+    private static readonly SearchValues<char> BinaryControls = SearchValues.Create(
+        string.Concat(Enumerable.Range(0, 160).Select(n => (char)n)
+            .Where(c => char.IsControl(c) && c is not ('\t' or '\r' or '\n' or '\f'))));
+
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(50);
     private static readonly Encoding Utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
 
@@ -198,43 +204,47 @@ public static class SearchService
             var charCount = ReadTextBlock(stream, buffers, ref decoder, ref bytesRemaining);
             if (charCount < 0) { coverage.IncompleteFiles++; yield break; }
 
-            for (var index = 0; index < charCount; index++)
+            int index = 0;
+            while (index < charCount)
             {
-                var character = buffers.Chars[index];
-                if (skipLf && character == '\n')
-                {
-                    skipLf = false;
-                    continue;
-                }
+                if (skipLf && buffers.Chars[index] == '\n') index++;
+                skipLf = false;
+                if (index == charCount) break;
 
-                skipLf = character == '\r';
-                if (character is '\r' or '\n')
+                int end = buffers.Chars.AsSpan(index, charCount - index).IndexOfAny('\r', '\n');
+                int length = end < 0 ? charCount - index : end;
+                if (!lineTooLong && length > MaxLineLength - lineLength)
                 {
-                    token.ThrowIfCancellationRequested();
-                    if (!lineTooLong)
-                    {
-                        if (!pattern.TryFindMatch(buffers.Line.AsSpan(0, lineLength), out var match))
-                            yield break;
-                        if (match >= 0)
-                        {
-                            token.ThrowIfCancellationRequested();
-                            yield return CreateContentHit(file.FullName, lineNumber, buffers.Line.AsSpan(0, lineLength), match);
-                        }
-                    }
-
-                    lineNumber++;
-                    lineLength = 0;
-                    lineTooLong = false;
-                }
-                else if (lineLength < MaxLineLength)
-                {
-                    buffers.Line[lineLength++] = character;
-                }
-                else
-                {
-                    if (!lineTooLong) coverage.LongLines++;
                     lineTooLong = true;
+                    coverage.LongLines++;
                 }
+
+                // Most lines fit inside one block. Search those directly in the decode buffer.
+                // Keep only fragments that must survive a read, or finish a previous fragment.
+                bool buffered = lineLength > 0 || end < 0;
+                if (!lineTooLong && buffered)
+                {
+                    buffers.Chars.AsSpan(index, length).CopyTo(buffers.Line.AsSpan(lineLength));
+                    lineLength += length;
+                }
+                if (end < 0) break;
+
+                token.ThrowIfCancellationRequested();
+                if (!lineTooLong)
+                {
+                    var line = buffered ? buffers.Line.AsSpan(0, lineLength) : buffers.Chars.AsSpan(index, length);
+                    if (!pattern.TryFindMatch(line, out int match)) yield break;
+                    if (match >= 0)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        yield return CreateContentHit(file.FullName, lineNumber, line, match);
+                    }
+                }
+                index += length;
+                skipLf = buffers.Chars[index++] == '\r';
+                lineNumber++;
+                lineLength = 0;
+                lineTooLong = false;
             }
         }
 
@@ -302,11 +312,7 @@ public static class SearchService
             }
 
             var charCount = decoder.GetChars(data, buffers.Chars, flush: bytesRemaining == 0);
-            foreach (var character in buffers.Chars.AsSpan(0, charCount))
-            {
-                if (char.IsControl(character) && character is not ('\t' or '\r' or '\n' or '\f'))
-                    return -1;
-            }
+            if (buffers.Chars.AsSpan(0, charCount).ContainsAny(BinaryControls)) return -1;
 
             return charCount;
         }

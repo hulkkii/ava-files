@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+using Avalonia.Collections;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Text.Json;
@@ -25,11 +25,12 @@ public partial class MainWindow : Window
 
     readonly List<FolderTab> tabs = [];
     FolderTab tab;
+    FolderTab? displayedTab;
     readonly List<string> pins = [];
     readonly string settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvaFiles", "pins.json");
     readonly string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    readonly ObservableCollection<Entry> rows = [];
-    readonly ObservableCollection<Entry> visibleHits = [];
+    readonly List<Entry> rows = [];
+    readonly AvaloniaList<Entry> visibleHits = [];
     CancellationTokenSource? loading;
     FileSystemWatcher? watcher;
     bool refreshQueued;
@@ -217,13 +218,15 @@ public partial class MainWindow : Window
     {
         using var request = BeginLoad();
         bool hidden = Hidden.IsChecked == true;
+        var previous = Files.ItemsSource as List<Entry>;
+        bool refreshCurrent = !results && tab == displayedTab && path == tab.Folder && previous != null;
         searching = false; results = false;
         SearchButton.Content = "Search"; ExitSearch.IsVisible = false;
         BrowseHeader.IsVisible = FolderActions.IsVisible = true;
         ResultsHeading.IsVisible = false;
         ResetSearchFeedback();
-        var selection = backgroundRefresh ? Selected.Select(e => e.FullPath).ToHashSet() : [];
-        if (!backgroundRefresh)
+        var selection = refreshCurrent ? Selected.Select(e => e.FullPath).ToHashSet() : [];
+        if (!refreshCurrent)
         {
             Files.ItemsSource = null;
             EmptyMessage.Text = "";
@@ -231,12 +234,12 @@ public partial class MainWindow : Window
             Heading.Text = "Opening folder…";
             TabStrip();
             BuildSidebar();
-            Status.Text = "Reading folder…";
         }
+        if (!backgroundRefresh) Status.Text = "Reading folder…";
         try
         {
             path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path == "~" ? home : path, tab.Folder));
-            var entries = await Task.Run(() =>
+            var (entries, keepListing) = await Task.Run(() =>
             {
                 List<Entry> list = [];
                 foreach (var item in new DirectoryInfo(path).EnumerateFileSystemInfos())
@@ -249,7 +252,8 @@ public partial class MainWindow : Window
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
-                return SortEntries(list);
+                var sorted = SortEntries(list);
+                return (sorted, refreshCurrent && previous!.SequenceEqual(sorted));
             }, request.Token);
             if (request.IsCancellationRequested) return;
             if (path != tab.Folder)
@@ -258,18 +262,26 @@ public partial class MainWindow : Window
                 else { tab.Back.Push(tab.Folder); if (history == 1) tab.Forward.Pop(); else tab.Forward.Clear(); }
                 tab.Folder = path;
             }
-            Files.ItemsSource = entries;
+            if (!keepListing)
+            {
+                Files.ItemsSource = entries;
+                if (selection.Count > 0)
+                    foreach (var item in entries.Where(item => selection.Contains(item.FullPath))) Files.SelectedItems?.Add(item);
+            }
+            displayedTab = tab;
             rows.Clear(); visibleHits.Clear();
-            if (selection.Count > 0)
-                foreach (var item in entries.Where(item => selection.Contains(item.FullPath))) Files.SelectedItems?.Add(item);
             if (select != null) { Files.SelectedItem = entries.FirstOrDefault(e => e.FullPath == select); if (Files.SelectedItem != null) Files.ScrollIntoView(Files.SelectedItem); }
             if (!backgroundRefresh) Address.Text = path;
             Heading.Text = new DirectoryInfo(path).Name;
             Title = $"{Heading.Text} · Ava Files";
             Status.Text = $"{entries.Count:N0} items   ·   {path}";
             EmptyMessage.Text = entries.Count == 0 ? "This folder is empty." : "";
-            if (!backgroundRefresh) { TabStrip(); BuildSidebar(); }
-            UpdateInspector();
+            if (!backgroundRefresh)
+            {
+                if (!refreshCurrent) TabStrip();
+                BuildSidebar();
+            }
+            if (!keepListing) UpdateInspector();
             WatchFolder(path);
         }
         catch (OperationCanceledException) { }
@@ -277,6 +289,7 @@ public partial class MainWindow : Window
         {
             if (!request.IsCancellationRequested)
             {
+                Files.ItemsSource = null; displayedTab = null;
                 Status.Text = ex.Message; Address.Text = tab.Folder; Heading.Text = new DirectoryInfo(tab.Folder).Name;
                 EmptyMessage.Text = "Could not open folder. Choose a location or refresh.";
             }
@@ -287,12 +300,13 @@ public partial class MainWindow : Window
     List<Entry> SortEntries(IEnumerable<Entry> items)
     {
         var grouped = items.OrderByDescending(e => e.Folder);
-        return (order switch
+        var sorted = order switch
         {
             1 => descending ? grouped.ThenByDescending(e => e.Bytes) : grouped.ThenBy(e => e.Bytes),
             2 => descending ? grouped.ThenByDescending(e => e.WriteTime) : grouped.ThenBy(e => e.WriteTime),
             _ => descending ? grouped.ThenByDescending(e => e.Name, StringComparer.OrdinalIgnoreCase) : grouped.ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
-        }).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        };
+        return order == 0 ? sorted.ToList() : sorted.ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     async void Sort(int field)
@@ -307,11 +321,8 @@ public partial class MainWindow : Window
         e.Handled = true;
         group.Toggle();
         int at = visibleHits.IndexOf(header) + 1;
-        for (int i = 1; i < group.Hits.Count; i++)
-        {
-            if (group.Expanded) visibleHits.Insert(at++, group.Hits[i]);
-            else visibleHits.RemoveAt(at);
-        }
+        if (group.Expanded) visibleHits.InsertRange(at, group.Hits.Skip(1));
+        else visibleHits.RemoveRange(at, group.Hits.Count - 1);
     }
 
     void SortName(object? s, RoutedEventArgs e) => Sort(0);
@@ -358,21 +369,25 @@ public partial class MainWindow : Window
             var token = request.Token;
             var capped = await Task.Run(async () =>
             {
-                var batch = new List<Entry>(64);
+                const int maxBatch = 1024;
+                var batch = new List<Entry>(maxBatch);
                 var timer = Stopwatch.StartNew();
                 int count = 0;
-                string? previous = null;
+                Entry? resultFile = null;
                 var root = new DirectoryInfo(options.Root);
                 var actualRoot = root.ResolveLinkTarget(true)?.FullName ?? options.Root;
                 foreach (var hit in SearchService.Run(options with { Root = actualRoot }, token, coverage))
                 {
                     token.ThrowIfCancellationRequested();
                     var logicalHit = actualRoot == options.Root ? hit : hit with { Path = Path.Combine(options.Root, Path.GetRelativePath(actualRoot, hit.Path)) };
-                    bool first = previous != logicalHit.Path;
-                    if (first) fileCount++;
-                    previous = logicalHit.Path;
-                    batch.Add(Entry.FromHit(logicalHit, options.Root, options, expression, first)); count++;
-                    if (batch.Count == 64 || count == 1 || timer.ElapsedMilliseconds >= 80 || count == limit)
+                    bool first = resultFile?.FullPath != logicalHit.Path;
+                    if (first)
+                    {
+                        resultFile = Entry.ReadResultFile(logicalHit, options.Root);
+                        fileCount++;
+                    }
+                    batch.Add(resultFile!.WithMatch(logicalHit, options, expression, first)); count++;
+                    if (batch.Count == maxBatch || count == 1 || timer.ElapsedMilliseconds >= 32 || count == limit)
                     {
                         await Flush(); timer.Restart();
                     }
@@ -385,17 +400,26 @@ public partial class MainWindow : Window
                     await Dispatcher.UIThread.InvokeAsync(() =>
                     {
                         if (token.IsCancellationRequested) return;
+                        var visible = new List<Entry>(batch.Count);
+                        int previousGroupSize = group?.Hits.Count ?? 0;
                         foreach (var entry in batch)
                         {
                             if (entry.HasLine)
                             {
-                                if (entry.GroupStart || group == null) group = new();
+                                if (entry.GroupStart || group == null)
+                                {
+                                    group?.NotifyCountChanged(previousGroupSize);
+                                    group = new();
+                                    previousGroupSize = 0;
+                                }
                                 entry.Group = group;
                                 group.Add(entry);
                             }
-                            rows.Add(entry);
-                            if (group?.Expanded != false || entry.GroupStart) visibleHits.Add(entry);
+                            if (group?.Expanded != false || entry.GroupStart) visible.Add(entry);
                         }
+                        group?.NotifyCountChanged(previousGroupSize);
+                        rows.AddRange(batch);
+                        visibleHits.AddRange(visible);
                         ResultsHeading.Text = Status.Text = $"{rows.Count:N0} matches in {fileCount:N0} files   ·   Searching…";
                     });
                     batch.Clear();
