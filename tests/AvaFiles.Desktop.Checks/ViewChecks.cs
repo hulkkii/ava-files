@@ -79,20 +79,73 @@ static class ViewChecks
         var go = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Go to…"));
         var scroller = tabs.GetVisualAncestors().OfType<ScrollViewer>().First();
         double X(Control c) => c.TranslatePoint(default, window)!.Value.X;
+        IEnumerable<Button> ButtonsIn(Control chip) => chip.GetVisualDescendants().OfType<Button>();
+        Button? CloseIn(Control chip) => ButtonsIn(chip).SingleOrDefault(b => b.Classes.Contains("tab-close"));
+        Button LabelIn(Control chip) => ButtonsIn(chip).Single(b => b.Classes.Contains("tab-label"));
+        Border Active() => tabs.Children.OfType<Border>().Single(b => b.Classes.Contains("active"));
         wait(() => tabs.Children.Count == 1 && tabs.Bounds.Width > 0, "first tab arranged");
         var first = tabs.Children[0];
         check(Math.Abs(X(first) - X(back)) < 1, "tab strip aligns with navigation");
         check(Math.Abs(X(add) - X(first) - first.Bounds.Width - 4) < 1, "new tab follows the last tab");
+        check(CloseIn(first) == null, "a single tab has no close button");
         for (int count = 2; count <= 12; count++)
         {
             add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            wait(() => tabs.Children.Count == count + 1, "added tab and active close button");
+            wait(() => tabs.Children.Count == count && tabs.Children[^1].Classes.Contains("active"), "added tab becomes active");
         }
+        var newest = (Border)tabs.Children[^1];
+        wait(() => CloseIn(newest) is { Bounds.Width: > 0 }, "active close button arranged");
+        var close = CloseIn(newest)!;
+        var label = LabelIn(newest);
+        check(tabs.Children.Count(c => CloseIn(c) != null) == 1, "only the active tab has a close button");
+        check(!close.GetVisualAncestors().OfType<Button>().Any() && !label.GetVisualDescendants().OfType<Button>().Any(),
+            "label and close are sibling buttons, not nested");
+        check(AutomationProperties.GetName(close) == $"Close tab {label.Content}", "close button has an accessible name");
+        check(newest.Background != null && label.Background is Avalonia.Media.ISolidColorBrush { Color.A: 0 },
+            "active background belongs to the chip shared by label and close");
+        check(X(close) > X(label) + label.Bounds.Width - 1 && X(close) + close.Bounds.Width <= X(newest) + newest.Bounds.Width,
+            "close sits inside the active chip, right of the label");
+        check(X(add) >= X(newest) + newest.Bounds.Width, "new tab button stays outside the chip");
+        check(tabs.Children.Take(tabs.Children.Count - 1).All(c => c is Border { Background: null }), "inactive tabs keep a plain background");
         wait(() => scroller.Extent.Width > scroller.Viewport.Width, "tab strip overflows");
-        wait(() => scroller.Offset.X > 0 && X(tabs.Children[^1]) + tabs.Children[^1].Bounds.Width <= X(add),
+        wait(() => scroller.Offset.X > 0 && X(close) + close.Bounds.Width <= X(add),
             "newest tab and close button scroll into view");
         check(X(add) >= X(scroller) + scroller.Bounds.Width && X(add) + add.Bounds.Width <= X(go),
             "new tab stays visible between the overflowing tabs and fixed actions");
         if (capture != null) Save(window, capture, "tabs");
+
+        // Selecting an inactive label moves the active chip and its close button there.
+        var target = (Border)tabs.Children[2];
+        LabelIn(target).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        wait(() => tabs.Children.IndexOf(Active()) == 2 && CloseIn(tabs.Children[2]) != null, "clicking a tab label selects it");
+        check(tabs.Children.Count == 12 && CloseIn(tabs.Children[^1]) == null, "selecting a tab closes nothing");
+
+        // Closing removes only the active tab and activates the tab that took its place.
+        CloseIn(tabs.Children[2])!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        wait(() => tabs.Children.Count == 11 && tabs.Children.IndexOf(Active()) == 2, "close removes the active tab and selects its neighbour");
+        while (tabs.Children.Count > 1)
+        {
+            int before = tabs.Children.Count;
+            CloseIn(Active())!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            wait(() => tabs.Children.Count == before - 1, "closing tabs one by one");
+        }
+        check(CloseIn(tabs.Children[0]) == null && tabs.Children[0].Classes.Contains("active"), "last remaining tab loses its close button");
+
+        void OpenSecondTab()
+        {
+            window.KeyPressQwerty(PhysicalKey.T, RawInputModifiers.Control);
+            wait(() => tabs.Children.Count == 2 && CloseIn(Active()) is { Bounds.Width: > 0 }, "second tab is ready");
+        }
+        OpenSecondTab();
+        var targetClose = CloseIn(Active())!;
+        var centre = targetClose.TranslatePoint(new Point(targetClose.Bounds.Width / 2, targetClose.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(centre, MouseButton.Left);
+        window.MouseUp(centre, MouseButton.Left);
+        wait(() => tabs.Children.Count == 1, "pointer click inside the close button closes its tab");
+        OpenSecondTab();
+        window.KeyPressQwerty(PhysicalKey.W, RawInputModifiers.Control);
+        wait(() => tabs.Children.Count == 1, "Ctrl+W closes the active tab");
+        window.KeyPressQwerty(PhysicalKey.W, RawInputModifiers.Control);
+        check(tabs.Children.Count == 1 && window.IsVisible, "Ctrl+W keeps the final tab open");
     }
 }

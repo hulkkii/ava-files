@@ -147,18 +147,29 @@ public partial class MainWindow : Window
         Tabs.Children.Clear();
         foreach (var item in tabs)
         {
-            var button = new Button { Content = ArchiveAwareName(item.Folder), Classes = { "quiet" }, MaxWidth = 180 };
-            if (item == tab) button.Classes.Add("active");
+            // The label and × are sibling buttons inside one chip so the active background spans both
+            // without nesting interactive controls.
+            string name = ArchiveAwareName(item.Folder);
+            var chip = new StackPanel { Orientation = Orientation.Horizontal };
+            var shell = new Border { Child = chip, Classes = { "tab" } };
+            var button = new Button { Content = name, Classes = { "quiet", "tab-label" }, MaxWidth = 180 };
             ToolTip.SetTip(button, item.Folder);
             button.Click += async (_, _) => { if (item != tab) { tab = item; await Browse(tab.Folder); } };
-            Tabs.Children.Add(button);
-            if (item == tab && tabs.Count > 1)
+            chip.Children.Add(button);
+            if (item == tab)
             {
-                var close = new Button { Content = "×", Classes = { "quiet" } };
-                ToolTip.SetTip(close, "Close tab (Ctrl+W)");
-                close.Click += (_, _) => CloseTab();
-                Tabs.Children.Add(close);
+                shell.Classes.Add("active");
+                button.Classes.Add("active");
+                if (tabs.Count > 1)
+                {
+                    var close = new Button { Content = "×", Classes = { "quiet", "tab-close" } };
+                    AutomationProperties.SetName(close, $"Close tab {name}");
+                    ToolTip.SetTip(close, "Close tab (Ctrl+W)");
+                    close.Click += (_, _) => CloseTab();
+                    chip.Children.Add(close);
+                }
             }
+            Tabs.Children.Add(shell);
         }
         BackButton.IsEnabled = tab.Back.Count > 0;
         ForwardButton.IsEnabled = tab.Forward.Count > 0;

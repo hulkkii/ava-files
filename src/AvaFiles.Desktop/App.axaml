@@ -52,6 +52,10 @@
     <Style Selector="Button.quiet"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="Button.place"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Padding" Value="10,4"/></Style>
     <Style Selector="Button.active"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/></Style>
+    <Style Selector="Border.tab"><Setter Property="CornerRadius" Value="5"/></Style>
+    <Style Selector="Border.tab.active"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/></Style>
+    <Style Selector="Button.tab-label.active"><Setter Property="Background" Value="Transparent"/></Style>
+    <Style Selector="Button.tab-close"><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/><Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="22"/><Setter Property="Width" Value="22"/><Setter Property="Height" Value="22"/><Setter Property="Margin" Value="0,0,5,0"/><Setter Property="FontSize" Value="15"/><Setter Property="CornerRadius" Value="4"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
     <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/></Style>
     <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/></Style>
     <Style Selector="Button.column"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="MinHeight" Value="24"/><Setter Property="Padding" Value="2,2"/></Style>
