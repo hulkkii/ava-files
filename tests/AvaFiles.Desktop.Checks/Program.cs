@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 using Avalonia.Threading;
@@ -192,6 +193,39 @@ static void CheckDeveloperWorkflow(MainWindow window, string root)
     list.Focus();
     Key(PhysicalKey.C, RawInputModifiers.Control | RawInputModifiers.Shift);
     Wait(() => status.Text!.StartsWith("Copied src") && status.Text.EndsWith("MainWindow.Preview.cs:2"));
+    using (var remote = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+        "git", "remote add origin git@github.com:example/river-demo.git") { WorkingDirectory = repo })!)
+    { remote.WaitForExit(); Check(remote.ExitCode == 0, "fixture remote"); }
+    Check(RiverCodeDraft.GitHubRepository("https://example:secret@github.com/team/app.git") == "team/app" &&
+        RiverCodeDraft.GitHubRepository("ssh://git@github.com/team/app.git") == "team/app" &&
+        RiverCodeDraft.GitHubRepository("https://github.com.invalid/team/app") == null, "GitHub remote normalization");
+    var encoded = new RiverCodeDraft("Explain α & #1? a+b", null).Link;
+    Check(encoded.Query == "?prompt=" + Uri.EscapeDataString("Explain α & #1? a+b") && encoded.Fragment.Length == 0,
+        "draft prompt safely encoded without repository");
+    Uri? opened = null;
+    window.OpenRiverCode = uri => { opened = uri; return Task.FromResult(true); };
+    void Ask(ListBox pane) => pane.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Ask in River Code"))
+        .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+    Ask(list);
+    Wait(() => opened != null);
+    string expected = "Explain the code or text at line 2 in src/MainWindow.Preview.cs.";
+    Check(opened!.Scheme == "rivercode" && opened.Host == "new" &&
+        opened.Query == "?prompt=" + Uri.EscapeDataString(expected) + "&repo=example%2Friver-demo", "search hit draft URI");
+    window.OpenRiverCode = _ => Task.FromResult(false);
+    Key(PhysicalKey.P, RawInputModifiers.Control);
+    Find<TextBox>("PickerQuery").Text = ">ask in river";
+    Wait(() => Find<ListBox>("PickerList").SelectedItem?.ToString() == "Ask in River Code");
+    Key(PhysicalKey.Enter);
+    Wait(() => window.OwnedWindows.Any(w => w.Title == "Ask in River Code"));
+    var fallback = window.OwnedWindows.Single(w => w.Title == "Ask in River Code");
+    Check(fallback.GetVisualDescendants().OfType<TextBox>().Single().Text == expected, "fallback prompt retains hit");
+    fallback.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Copy prompt"))
+        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    Wait(() => status.Text == "Copied the River Code prompt.");
+    var copied = window.Clipboard!.TryGetTextAsync();
+    Wait(() => copied.IsCompleted);
+    Check(copied.Result == expected, "confirmed fallback copies plain text");
+    list.Focus();
     var previousEditor = Environment.GetEnvironmentVariable("AVAFILES_EDITOR");
     try
     {
@@ -231,6 +265,12 @@ static void CheckDeveloperWorkflow(MainWindow window, string root)
     var copyHere = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Copy here"));
     copyHere.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     Wait(() => other.ItemCount == 1 && File.Exists(Path.Combine(dest, "MainWindow.Preview.cs")));
+    other.SelectedIndex = 0;
+    opened = null;
+    window.OpenRiverCode = uri => { opened = uri; return Task.FromResult(true); };
+    Ask(other);
+    Wait(() => opened != null);
+    Check(Uri.UnescapeDataString(opened!.Query).Contains("dest/MainWindow.Preview.cs"), "right pane draft uses its selection");
     string move = Path.Combine(src, "cut me.txt");
     File.WriteAllText(move, "cut");
     Wait(() => list.Items.OfType<Entry>().Any(e => e.FullPath == move));

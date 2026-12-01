@@ -32,6 +32,10 @@ Press **Ctrl+P** and type parts of a filename in order. For example, `mw prev` f
 
 Click **Split** to browse a second folder while keeping search results on the left. Both lists use your chosen row height. **Copy here** and **Move here** transfer the left selection to the right folder. Each list also has **Copy to other pane** and **Move to other pane** in its context menu. Use **Ctrl+X**, navigate to a different pane or tab, then press **Ctrl+V** to move local files. A cut takes effect when you paste in Ava Files. Existing destination names stop the transfer.
 
+### Ask in River Code
+
+Right-click a file, folder or search hit in either pane and choose **Ask in River Code**, or press **Ctrl+P** and type `>ask`. Ava Files opens an editable River Code draft through the registered `rivercode://` handler. Search hits include their line number. For a GitHub repository, the draft uses the repo-relative path and identifies the repo (preferring the `origin` remote). Elsewhere it includes the local path. ZIP members include their path inside the archive. You decide when to send the draft. If the handler is unavailable, choose **Copy prompt** to put the draft text on the clipboard.
+
 ## Browse a ZIP
 
 Open a ZIP in either pane to browse its folders. In the main pane, use the usual name or content search and select a hit to preview its line. Images and source files use the same inspector as local files. The archive stays read-only and previews read directly from the selected member. **Alt+Up** at the archive root returns to its containing folder.

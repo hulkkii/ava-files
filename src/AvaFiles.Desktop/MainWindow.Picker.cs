@@ -62,6 +62,7 @@ public partial class MainWindow
             {
                 string filter = query[1..].Trim();
                 Choice[] actions = [
+                    new("Ask in River Code", () => AskInRiverCode(other)),
                     new("Open in editor at line", () => EditEntry(other ? OtherFiles.SelectedItem as Entry : Files.SelectedItem as Entry)),
                     new("Copy relative path and line", () => CopyEntryLocation(other ? OtherFiles.SelectedItem as Entry : Files.SelectedItem as Entry, other ? otherFolder! : tab.Folder)),
                     new("Open terminal here", () => OpenTerminal(other ? otherFolder! : tab.Folder)),

@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     {
         settings = Path.Combine(settingsDirectory, "pins.json");
         InitializeComponent();
+        OpenRiverCode = uri => RiverCodeDraft.Open(uri, Launcher.LaunchUriAsync);
         tab = new(Directory.Exists(start) ? Path.GetFullPath(start!) : home);
         string? startArchive = start != null && ArchiveLocation.IsZipFile(start) && File.Exists(start)
             ? Path.GetFullPath(start) : null;
@@ -66,7 +67,7 @@ public partial class MainWindow : Window
         var context = new ContextMenu
         {
             ItemsSource = (MenuItem[]) [
-            Menu("Open", OpenSelected), Menu("Open containing folder", () => Reveal(this, new())),
+            Menu("Open", OpenSelected), Menu("Ask in River Code", () => AskInRiverCode(false)), Menu("Open containing folder", () => Reveal(this, new())),
             Menu("Copy relative path and line   Ctrl+Shift+C", CopyLocation), ..physicalActions]
         };
         context.Opening += (_, _) =>
@@ -92,7 +93,7 @@ public partial class MainWindow : Window
         OtherAddress.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) UpdateAcrossButtons(); };
         OtherFiles.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
         OtherFiles.ContextMenu = new ContextMenu { ItemsSource = new[] {
-            Menu("Open", OpenOther), Menu("Copy to other pane", () => TransferAcross(true, false)),
+            Menu("Open", OpenOther), Menu("Ask in River Code", () => AskInRiverCode(true)), Menu("Copy to other pane", () => TransferAcross(true, false)),
             Menu("Move to other pane", () => TransferAcross(true, true)), Menu("Cut", () => PutFiles(OtherSelection, true)),
             Menu("Copy", () => PutFiles(OtherSelection, false)) } };
         Query.PropertyChanged += (_, change) =>
