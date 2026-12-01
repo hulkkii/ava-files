@@ -27,7 +27,7 @@ public partial class MainWindow : Window
     FolderTab tab;
     FolderTab? displayedTab;
     readonly List<string> pins = [];
-    readonly string settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvaFiles", "pins.json");
+    readonly string settings;
     readonly string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     readonly List<Entry> rows = [];
     readonly AvaloniaList<Entry> visibleHits = [];
@@ -39,8 +39,12 @@ public partial class MainWindow : Window
     int order;
     bool descending;
     public MainWindow() : this(null) { }
-    public MainWindow(string? start)
+    public MainWindow(string? start) : this(start, Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvaFiles")) { }
+
+    internal MainWindow(string? start, string settingsDirectory)
     {
+        settings = Path.Combine(settingsDirectory, "pins.json");
         InitializeComponent();
         tab = new(Directory.Exists(start) ? Path.GetFullPath(start!) : home);
         string? startArchive = start != null && ArchiveLocation.IsZipFile(start) && File.Exists(start)
@@ -241,7 +245,7 @@ public partial class MainWindow : Window
         var previous = Files.ItemsSource as List<Entry>;
         bool refreshCurrent = !results && tab == displayedTab && path == tab.Folder && previous != null;
         searching = false; results = false;
-        SearchButton.Content = "Search"; ExitSearch.IsVisible = false;
+        ShowScanning(false); ExitSearch.IsVisible = false;
         BrowseHeader.IsVisible = FolderActions.IsVisible = true;
         ResultsHeading.IsVisible = false;
         ResetSearchFeedback();
@@ -380,6 +384,14 @@ public partial class MainWindow : Window
     void QueryKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; _ = Search(); } }
     void StartSearch(object? s, RoutedEventArgs e) { if (searching) loading?.Cancel(); else _ = Search(); }
 
+    void ShowScanning(bool scanning)
+    {
+        SearchButton.Content = scanning ? "Stop" : "Search";
+        SearchButton.Classes.Set("stop", scanning);
+        AutomationProperties.SetName(SearchButton, scanning ? "Stop search" : "Search");
+        ToolTip.SetTip(SearchButton, scanning ? "Stop search and keep matches found so far (Esc)" : "Search (Enter)");
+    }
+
     async Task Search()
     {
         if (string.IsNullOrEmpty(Query.Text)) { await Browse(tab.Folder); Query.Focus(); return; }
@@ -394,7 +406,7 @@ public partial class MainWindow : Window
         ResultsHeading.IsVisible = true;
         ResultsHeading.Text = $"Searching in {ArchiveAwareName(options.Root)}…";
         searching = results = true;
-        ExitSearch.IsVisible = true; SearchButton.Content = "Stop"; Heading.Text = "Search results";
+        ExitSearch.IsVisible = true; ShowScanning(true); Heading.Text = "Search results";
         rows.Clear(); visibleHits.Clear(); Files.ItemsSource = visibleHits; EmptyMessage.Text = ""; Status.Text = $"Searching {tab.Folder}…";
         const int limit = 10000;
         var coverage = new SearchCoverage();
@@ -491,8 +503,7 @@ public partial class MainWindow : Window
         {
             if (loading == request)
             {
-                loading = null; searching = false; SearchButton.Content = "Search";
-
+                loading = null; searching = false; ShowScanning(false);
             }
         }
     }

@@ -1,6 +1,6 @@
 # Ava Files
 
-Ava Files is an Avalonia desktop file explorer with recursive text search. Open a folder, press **Ctrl+F**, type a phrase, and press **Enter**. Each result shows its relative path, line number, and matching text. Select a result to inspect it, or use **Show in folder** to reveal the file.
+Ava Files is an Avalonia desktop file explorer with recursive text search. Open a folder, press **Ctrl+F**, type a phrase, and press **Enter** or click **Search**. While a scan runs the button reads **Stop**. Each result shows the file name, its parent folder relative to the search root (for example `Archive/Meeting notes/`), the line number and the matching text. Select a result to inspect it, or use **Show in folder** to reveal the file.
 
 ## Run Ava Files
 
@@ -14,7 +14,7 @@ dotnet run --project src/AvaFiles.Desktop
 
 ## Search a folder
 
-Choose **Contents** for text or **File names** for names of files and folders. Open **Filters** (Ctrl+Shift+F) and use **File pattern** to narrow either search, for example to `*.cs`. **Match case** applies to both the query and the glob. **Regex** accepts a .NET regular expression. Select **Hidden files** to include hidden folders and their contents.
+Choose **Contents** for text or **File names** for names of files and folders. Open **Filters** (Ctrl+Shift+F); the button shows how many filters are active, for example **Filters (2)**. Use **File pattern** to narrow either search, for example to `*.cs`. **Match case** applies to both the query and the glob. **Regex** accepts a .NET regular expression. Select **Hidden files** to include hidden folders and their contents.
 
 Content search reads UTF-8 and BOM-marked UTF-16 or UTF-32 text, including extensionless files. This covers source code, logs, configuration files, Markdown and CSV. PDF and Office document text extraction are outside its scope.
 
@@ -40,11 +40,13 @@ ZIP content search has a 256 MiB read budget. **Over 16 MiB** raises the per-mem
 
 ## Browse and manage files
 
-Use tabs, the editable address bar, pinned folders and the drive list to navigate. Double-click a file to open it in its associated application. The folder list refreshes when files change. Click a column heading to sort. The file list defaults to 25-pixel rows. Click **Rows** in the sidebar to cycle through 22, 25 and 28 pixels. Content results group matching lines under each file. Click the match count to fold or unfold a group.
+Use tabs, the editable address bar, pinned folders and the drive list to navigate. Double-click a file to open it in its associated application. The folder list refreshes when files change. Click a column heading to sort. The file list defaults to 25-pixel rows. Open **View** at the bottom of the sidebar to choose 22, 25 or 28-pixel rows. Content results group matching lines under each file. Click the match count to fold or unfold a group.
 
-Select a source file to open the read-only AvaloniaEdit preview. TextMate highlights supported languages. Select a search hit to scroll to its line and select the matched text. **Wrap** toggles long-line wrapping. **Expand** gives the preview the width of the file list. Preview reads the first 256 KiB of text and shows the matching snippet when a hit is beyond that range. **Open file** launches the system-associated app. It also previews PNG, JPEG, WebP and BMP images up to 32 MiB and 24 megapixels, with fit and 1:1 views. At narrow window widths, press **Space** with a file selected to open the preview drawer. **F6** moves focus between code and the selected row. In the editor, **Esc** clears a selection and then returns to the row. At the row, **Esc** closes the drawer. **Pin** keeps it open as the window narrows.
+Select a source file to open the read-only AvaloniaEdit preview. TextMate highlights supported languages. Select a search hit to scroll to its line and select the matched text. **Wrap** toggles long-line wrapping. The expand button (F4) gives the preview the width of the file list and turns into a restore button. Preview reads the first 256 KiB of text and shows the matching snippet when a hit is beyond that range. **Open file** launches the system-associated app. It also previews PNG, JPEG, WebP and BMP images up to 32 MiB and 24 megapixels, with fit and 1:1 views. At narrow window widths, press **Space** with a file selected to open the preview drawer. **F6** moves focus between code and the selected row. In the editor, **Esc** clears a selection and then returns to the row. At the row, **Esc** closes the drawer. The pin button keeps it open as the window narrows and stays highlighted while pinned.
 
-Use the theme button in the sidebar to switch between River dark and River light. The app remembers the choice.
+**View** also switches between River dark and River light. The app remembers both choices.
+
+Refresh, New folder, expand/restore and pin use outline icons. Hover one to see its name and shortcut. Screen readers announce the same name, which follows the current state, such as **Restore preview** or **Unpin preview**.
 
 Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the system file clipboard. **Move to…** opens a destination picker. Copies refuse name collisions and symbolic links. Directory moves use the operating system's rename operation and require a destination on the same volume. For a cross-volume folder transfer, copy the folder, verify the destination, then delete the source. When a batch encounters an error, items already transferred stay at the destination.
 
@@ -73,7 +75,7 @@ dotnet run --project tests/AvaFiles.Desktop.Checks -c Release
 dotnet publish src/AvaFiles.Desktop -c Release -r win-x64 --self-contained false -o artifacts/windows-x64
 ```
 
-The desktop project owns the Avalonia views and file actions. AvaFiles.Core contains the search engine and has no GUI dependencies. The desktop checks exercise the window using Avalonia Headless and temporary files.
+The desktop project owns the Avalonia views and file actions. AvaFiles.Core contains the search engine and has no GUI dependencies. The desktop checks exercise the window using Avalonia Headless and temporary files. They write theme, row height and pins to a temporary settings folder. Pass a PNG path, for example `-- /tmp/ava.png`, to also save dark, light and compact frames beside it.
 
 ## Run the performance benchmark
 

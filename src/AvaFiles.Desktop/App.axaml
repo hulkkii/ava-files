@@ -14,6 +14,8 @@
 <SolidColorBrush x:Key="RiverSelection">#ffffff</SolidColorBrush>
 <SolidColorBrush x:Key="RiverCodeBackground">#f1f2ed</SolidColorBrush>
 <SolidColorBrush x:Key="RiverDanger">#b83d3d</SolidColorBrush>
+<SolidColorBrush x:Key="RiverSecondary">#4b5560</SolidColorBrush>
+<SolidColorBrush x:Key="RiverAccentBorder">#b3806600</SolidColorBrush>
 </ResourceDictionary>
 <ResourceDictionary x:Key="Dark">
 <SolidColorBrush x:Key="RiverTextSelection">#59ffcc00</SolidColorBrush>
@@ -29,8 +31,19 @@
 <SolidColorBrush x:Key="RiverSelection">#222c37</SolidColorBrush>
 <SolidColorBrush x:Key="RiverCodeBackground">#20262e</SolidColorBrush>
 <SolidColorBrush x:Key="RiverDanger">#f28b82</SolidColorBrush>
+<SolidColorBrush x:Key="RiverSecondary">#b9bec5</SolidColorBrush>
+<SolidColorBrush x:Key="RiverAccentBorder">#66ffcc00</SolidColorBrush>
 </ResourceDictionary>
-</ResourceDictionary.ThemeDictionaries></ResourceDictionary></Application.Resources>
+</ResourceDictionary.ThemeDictionaries>
+<!-- 16-unit outline icons, drawn with a 1.5 px stroke by the Path.icon style. -->
+<StreamGeometry x:Key="IconRefresh">M13,8 A5,5 0 1 1 11.5,4.5 M12,1.75 L12,4.75 L9,4.75</StreamGeometry>
+<StreamGeometry x:Key="IconNewFolder">M1.75,12.75 L1.75,3.25 L6,3.25 L7.5,4.75 L14.25,4.75 L14.25,12.75 Z M8,7 L8,11 M6,9 L10,9</StreamGeometry>
+<StreamGeometry x:Key="IconExpand">M9.5,2.25 L13.75,2.25 L13.75,6.5 M13.75,2.25 L9.25,6.75 M6.5,13.75 L2.25,13.75 L2.25,9.5 M2.25,13.75 L6.75,9.25</StreamGeometry>
+<StreamGeometry x:Key="IconRestore">M13.75,2.25 L9.5,6.5 M9.5,2.75 L9.5,6.5 L13.25,6.5 M2.25,13.75 L6.5,9.5 M2.75,9.5 L6.5,9.5 L6.5,13.25</StreamGeometry>
+<StreamGeometry x:Key="IconPin">M5.5,1.75 L10.5,1.75 M6.5,1.75 L6.5,6.25 L4,8.75 L4,9.75 L12,9.75 L12,8.75 L9.5,6.25 L9.5,1.75 M8,9.75 L8,14.25</StreamGeometry>
+<StreamGeometry x:Key="IconSearch">M6.75,1.75 A5,5 0 1 1 6.75,11.75 A5,5 0 1 1 6.75,1.75 Z M10.5,10.5 L14.25,14.25</StreamGeometry>
+<StreamGeometry x:Key="IconView">M1.75,3.25 L14.25,3.25 L14.25,12.75 L1.75,12.75 Z M1.75,6.25 L14.25,6.25 M1.75,9.5 L14.25,9.5</StreamGeometry>
+</ResourceDictionary></Application.Resources>
   <Application.Styles>
     <FluentTheme><FluentTheme.Palettes><ColorPaletteResources x:Key="Light" Accent="#806600"/><ColorPaletteResources x:Key="Dark" Accent="#ffcc00"/></FluentTheme.Palettes></FluentTheme>
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml"/>
@@ -45,6 +58,18 @@
     <Style Selector="ListBoxItem"><Setter Property="MinHeight" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Margin" Value="0"/></Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/><Setter Property="BorderThickness" Value="2,0,0,0"/></Style>
     <Style Selector="Border#Inspector:focus-within"><Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/></Style>
-    <Style Selector="ToggleButton:checked /template/ ContentPresenter"><Setter Property="Foreground" Value="{DynamicResource RiverAccentForeground}"/></Style>
+    <Style Selector="Path.icon"><Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="StrokeThickness" Value="1.5"/><Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/><Setter Property="Stroke" Value="{DynamicResource RiverForeground}"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Center"/></Style>
+    <Style Selector="Button.icon, ToggleButton.icon"><Setter Property="Padding" Value="7,6"/><Setter Property="MinWidth" Value="30"/></Style>
+    <Style Selector="ToggleButton"><Setter Property="CornerRadius" Value="5"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/></Style>
+    <Style Selector="ToggleButton:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverAccentBorder}"/></Style>
+    <Style Selector="ToggleButton:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource RiverSelection}"/><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/></Style>
+    <Style Selector="ToggleButton:checked:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/></Style>
+    <Style Selector=":disabled Path.icon"><Setter Property="Stroke" Value="{DynamicResource RiverMuted}"/></Style>
+    <Style Selector="ToggleButton:checked Path.icon"><Setter Property="Stroke" Value="{DynamicResource RiverAccent}"/></Style>
+    <Style Selector="ToggleButton:checked Path.fills"><Setter Property="Fill" Value="{DynamicResource RiverAccent}"/></Style>
+    <Style Selector="Button.subtle"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="MinWidth" Value="64"/></Style>
+    <Style Selector="Button.subtle.stop"><Setter Property="Foreground" Value="{DynamicResource RiverDanger}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverDanger}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="ComboBox.quiet"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/><Setter Property="MinHeight" Value="32"/></Style>
+    <Style Selector="TextBlock.parent"><Setter Property="Foreground" Value="{DynamicResource RiverSecondary}"/><Setter Property="FontSize" Value="12"/><Setter Property="TextTrimming" Value="LeadingCharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
   </Application.Styles>
 </Application>

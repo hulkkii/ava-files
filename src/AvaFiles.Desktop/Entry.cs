@@ -23,6 +23,9 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
     public string Match { get; init; } = "";
     public string Suffix { get; init; } = "";
     public bool HasDetail => Detail.Length > 0;
+    /// <summary>Folder of a result relative to the search root, with a trailing separator so it reads as a path rather than a name.</summary>
+    public string ParentLabel => Detail is "" or "." ? "." + Separator : Detail.EndsWith(Separator) ? Detail : Detail + Separator;
+    char Separator => IsArchiveMember ? '/' : Path.DirectorySeparatorChar;
     internal static string FormatBytes(long bytes) => bytes switch
     {
         < 1024 => $"{bytes} B",

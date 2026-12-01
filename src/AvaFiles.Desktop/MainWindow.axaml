@@ -7,8 +7,17 @@
      <Border Width="32" Height="32" Background="{DynamicResource RiverAccent}" CornerRadius="8"><PathIcon Width="19" Height="19" Foreground="{DynamicResource RiverAccentForeground}" Data="M2,5 L9,5 12,8 22,8 22,10 7,10 4,18 2,18 Z M8,12 L24,12 20,20 5,20 Z"/></Border>
      <TextBlock Text="Ava Files" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
     </StackPanel>
-    <Button DockPanel.Dock="Bottom" Name="DensityButton" Classes="quiet place" Content="Rows · 25 px" Click="CycleDensity" ToolTip.Tip="Cycle between 22, 25 and 28 pixel rows"/>
-    <Button DockPanel.Dock="Bottom" Name="ThemeButton" Classes="quiet place" Content="Theme · River dark" Click="ToggleTheme"/>
+    <Button DockPanel.Dock="Bottom" Name="ViewButton" Classes="quiet place" AutomationProperties.Name="View options" ToolTip.Tip="Theme and row height">
+     <Grid ColumnDefinitions="Auto,*,Auto"><Path Classes="icon" Data="{StaticResource IconView}"/><TextBlock Grid.Column="1" Text="View" Margin="8,0,6,0" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Name="ViewSummary" Classes="muted" FontSize="11" VerticalAlignment="Center"/></Grid>
+     <Button.Flyout><MenuFlyout Placement="RightEdgeAlignedBottom">
+      <MenuItem Name="DarkTheme" Header="River dark" ToggleType="Radio" GroupName="Theme" Click="ChooseTheme"/>
+      <MenuItem Name="LightTheme" Header="River light" ToggleType="Radio" GroupName="Theme" Click="ChooseTheme"/>
+      <Separator/>
+      <MenuItem Name="Rows22" Header="Compact rows · 22 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
+      <MenuItem Name="Rows25" Header="Default rows · 25 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
+      <MenuItem Name="Rows28" Header="Comfortable rows · 28 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
+     </MenuFlyout></Button.Flyout>
+    </Button>
     <Button DockPanel.Dock="Bottom" Classes="quiet place" Content="＋  Pin current folder" Name="PinButton" Click="TogglePin"/>
     <ScrollViewer><StackPanel Spacing="4">
      <TextBlock Classes="caption" Text="PLACES" Margin="12,0,0,7"/><StackPanel Name="Places"/>
@@ -19,29 +28,33 @@
   </Border>
   <Grid Grid.Column="1" Grid.ColumnSpan="2" RowDefinitions="Auto,Auto,*,Auto">
    <Border Background="{DynamicResource RiverSidebar}" Padding="16,8" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="0,0,0,1">
-    <DockPanel><Button DockPanel.Dock="Right" Name="SplitButton" Content="Split" Classes="quiet" Click="ToggleSplit"/><Button DockPanel.Dock="Right" Content="Go to…" Classes="quiet" ToolTip.Tip="Files and commands (Ctrl+P)" Click="PickerClick"/><Button DockPanel.Dock="Right" Classes="quiet" Content="＋" ToolTip.Tip="New tab (Ctrl+T)" Click="NewTab"/><ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Name="Tabs" Orientation="Horizontal" Spacing="4"/></ScrollViewer></DockPanel>
+    <DockPanel><Button DockPanel.Dock="Right" Name="SplitButton" Content="Split" Classes="quiet" Click="ToggleSplit"/><Button DockPanel.Dock="Right" Content="Go to…" Classes="quiet" ToolTip.Tip="Files and commands (Ctrl+P)" Click="PickerClick"/><Button DockPanel.Dock="Right" Classes="quiet" Content="＋" AutomationProperties.Name="New tab" ToolTip.Tip="New tab (Ctrl+T)" Click="NewTab"/><ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Name="Tabs" Orientation="Horizontal" Spacing="4"/></ScrollViewer></DockPanel>
    </Border>
    <Grid Grid.Row="1" Margin="14,6" ColumnDefinitions="Auto,*,Auto">
     <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
-     <Button Name="BackButton" Content="←" Classes="quiet" ToolTip.Tip="Back (Alt+Left)" Click="Back"/>
-     <Button Name="ForwardButton" Content="→" Classes="quiet" ToolTip.Tip="Forward (Alt+Right)" Click="Forward"/>
-     <Button Content="↑" Classes="quiet" ToolTip.Tip="Parent folder (Alt+Up)" Click="Up"/>
+     <Button Name="BackButton" Content="←" Classes="quiet" AutomationProperties.Name="Back" ToolTip.Tip="Back (Alt+Left)" Click="Back"/>
+     <Button Name="ForwardButton" Content="→" Classes="quiet" AutomationProperties.Name="Forward" ToolTip.Tip="Forward (Alt+Right)" Click="Forward"/>
+     <Button Content="↑" Classes="quiet" AutomationProperties.Name="Parent folder" ToolTip.Tip="Parent folder (Alt+Up)" Click="Up"/>
     </StackPanel>
-    <TextBox Name="Address" Grid.Column="1" PlaceholderText="Folder path" KeyDown="AddressKey"/>
-    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0"><Button Classes="quiet" Content="Refresh" Click="Refresh"/><ToggleButton Name="InspectorToggle" Content="Preview" IsChecked="True" Click="InspectorToggled"/></StackPanel>
+    <TextBox Name="Address" Grid.Column="1" AutomationProperties.Name="Folder path" PlaceholderText="Folder path" KeyDown="AddressKey"/>
+    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0">
+     <Button Name="RefreshButton" Classes="quiet icon" AutomationProperties.Name="Refresh" ToolTip.Tip="Refresh (F5)" Click="Refresh"><Path Classes="icon" Data="{StaticResource IconRefresh}"/></Button>
+     <ToggleButton Name="InspectorToggle" Content="Preview" IsChecked="True" Click="InspectorToggled"/></StackPanel>
    </Grid>
    <Grid Grid.Row="2" Name="Workspace" ColumnDefinitions="*,Auto,0">
     <Grid Name="Listing" RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="14,4,14,0">
      <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
       <TextBlock Name="Heading" Text="Files" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Name="FolderActions"><Button Classes="quiet" Content="Paste" Click="Paste"/><Button Name="CreateButton" Classes="quiet" Content="＋ New folder" Click="NewFolder"/></StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Name="FolderActions"><Button Classes="quiet" Content="Paste" ToolTip.Tip="Paste files (Ctrl+V)" Click="Paste"/>
+       <Button Name="CreateButton" Classes="quiet icon" AutomationProperties.Name="New folder" ToolTip.Tip="New folder (Ctrl+Shift+N)" Click="NewFolder"><Path Classes="icon" Data="{StaticResource IconNewFolder}"/></Button></StackPanel>
       <Button Grid.Column="2" Name="ExitSearch" Classes="quiet" Content="← Back to folder" Click="Refresh" IsVisible="False"/>
      </Grid>
      <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4" Margin="0,0,0,5">
-      <TextBox Name="Query" MinWidth="90" AutomationProperties.Name="Search query" PlaceholderText="Search this folder…   Ctrl+F" KeyDown="QueryKey"/>
-      <ComboBox Name="Mode" Grid.Column="1" AutomationProperties.Name="Search mode" SelectedIndex="0"><ComboBoxItem Content="Contents"/><ComboBoxItem Content="File names"/></ComboBox>
+      <TextBox Name="Query" MinWidth="90" AutomationProperties.Name="Search query" PlaceholderText="Search this folder…   Ctrl+F" KeyDown="QueryKey">
+       <TextBox.InnerLeftContent><Path Classes="icon" Stroke="{DynamicResource RiverMuted}" Margin="9,0,-2,0" Data="{StaticResource IconSearch}" IsHitTestVisible="False"/></TextBox.InnerLeftContent></TextBox>
+      <ComboBox Name="Mode" Grid.Column="1" Classes="quiet" AutomationProperties.Name="Search mode" ToolTip.Tip="Search file contents or file names" SelectedIndex="0"><ComboBoxItem Content="Contents"/><ComboBoxItem Content="File names"/></ComboBox>
       <ToggleButton Name="FilterToggle" Grid.Column="2" Content="Filters" ToolTip.Tip="Search options (Ctrl+Shift+F)" Click="FilterToggleClick"/>
-      <Button Name="SearchButton" Grid.Column="3" Background="{DynamicResource RiverAccent}" Foreground="{DynamicResource RiverAccentForeground}" Content="Search" Click="StartSearch"/>
+      <Button Name="SearchButton" Grid.Column="3" Classes="subtle" Content="Search" AutomationProperties.Name="Search" ToolTip.Tip="Search (Enter)" Click="StartSearch"/>
      </Grid>
      <StackPanel Grid.Row="2" Spacing="4">
       <WrapPanel Name="FilterPanel" IsVisible="False" Margin="0,1,0,5">
@@ -69,11 +82,11 @@
         <TextBlock Grid.Column="1" Text="{Binding Size}" Classes="muted" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Text="{Binding Modified}" Classes="muted" VerticalAlignment="Center"/>
        </Grid>
        <StackPanel IsVisible="{Binding HasDetail}" Margin="6,1">
-        <Grid IsVisible="{Binding GroupStart}" ColumnDefinitions="16,Auto,*,Auto" ColumnSpacing="7" Margin="0,3,0,2">
+        <Grid IsVisible="{Binding GroupStart}" ColumnDefinitions="16,Auto,*,Auto" ColumnSpacing="8" Margin="0,3,0,2">
          <PathIcon Data="{Binding Icon}" Foreground="{Binding Color}" Width="14" Height="14"/>
          <TextBlock Grid.Column="1" Text="{Binding Name}" MaxWidth="260" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
          <Button Grid.Column="3" Classes="quiet" Padding="5,0" MinHeight="19" FontSize="11" Content="{Binding Group.Label}" IsVisible="{Binding Group.Multiple,FallbackValue=False}" Click="ToggleGroup" ToolTip.Tip="Collapse or expand matches in this file"/>
-         <TextBlock Grid.Column="2" Text="{Binding Detail}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FullPath}"/>
+         <TextBlock Grid.Column="2" Text="{Binding ParentLabel}" Classes="parent" ToolTip.Tip="{Binding FullPath}"/>
         </Grid>
         <Grid IsVisible="{Binding Group.Expanded,FallbackValue=False}" ColumnDefinitions="48,*" Margin="0,0,0,2">
          <TextBlock Text="{Binding Line}" HorizontalAlignment="Right" Margin="0,0,9,0" Classes="caption"/>
@@ -99,8 +112,8 @@
     </Border>
     <Border ZIndex="2" Name="Inspector" Grid.Column="1" Width="410" IsVisible="False" Background="{DynamicResource RiverSurface}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="1,0,0,0">
      <Grid RowDefinitions="Auto,Auto,*,Auto">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="12,8,7,0"><TextBlock Text="PREVIEW" Classes="caption" VerticalAlignment="Center"/><ToggleButton Grid.Column="3" Name="PinPreview" FontSize="11" MinHeight="23" ToolTip.Tip="Keep the preview open when the window narrows" Content="Pin"/>
-       <ToggleButton Grid.Column="1" Name="WrapToggle" Content="Wrap" FontSize="11" MinHeight="23" ToolTip.Tip="Wrap long lines" Click="ToggleWrap"/><Button Name="ExpandPreview" Grid.Column="2" Classes="quiet" FontSize="11" Content="Expand" Click="ToggleExpanded" ToolTip.Tip="Expand or restore preview (F4)"/></Grid>
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="12,8,7,0"><TextBlock Text="PREVIEW" Classes="caption" VerticalAlignment="Center"/><ToggleButton Grid.Column="3" Name="PinPreview" Classes="icon" MinHeight="26" Padding="5,4" AutomationProperties.Name="Pin preview" ToolTip.Tip="Pin preview: keep it open when the window narrows" IsCheckedChanged="PinPreviewChanged"><Path Classes="icon fills" Data="{StaticResource IconPin}"/></ToggleButton>
+       <ToggleButton Grid.Column="1" Name="WrapToggle" Content="Wrap" FontSize="11" MinHeight="26" Padding="8,3" ToolTip.Tip="Wrap long lines" Click="ToggleWrap"/><Button Name="ExpandPreview" Grid.Column="2" Classes="quiet icon" MinHeight="26" Padding="5,4" AutomationProperties.Name="Expand preview" Click="ToggleExpanded" ToolTip.Tip="Expand preview (F4)"><Path Name="ExpandIcon" Classes="icon" Data="{StaticResource IconExpand}"/></Button></Grid>
       <StackPanel Grid.Row="1" Spacing="3" Margin="12,5,12,10">
        <StackPanel Name="DrawerNav" IsVisible="False" Orientation="Horizontal" Spacing="6">
         <Button Name="PrevItem" Classes="quiet" Padding="4,0" MinHeight="20" Content="↑" AutomationProperties.Name="Previous item" Click="PreviousPreview"/>

@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using SkiaSharp;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
@@ -96,7 +97,9 @@ public partial class MainWindow
         Grid.SetColumn(Inspector, (expanded || overlay) ? 0 : 1);
         Grid.SetColumnSpan(Inspector, (expanded || overlay) ? 2 : 1);
         Inspector.Width = expanded ? double.NaN : Math.Clamp(Bounds.Width * 0.35, 310, 640);
-        ExpandPreview.Content = expanded ? "Restore" : "Expand";
+        ExpandIcon.Data = (Avalonia.Media.Geometry)this.FindResource(expanded ? "IconRestore" : "IconExpand")!;
+        AutomationProperties.SetName(ExpandPreview, expanded ? "Restore preview" : "Expand preview");
+        ToolTip.SetTip(ExpandPreview, expanded ? "Restore preview (F4 or Esc)" : "Expand preview (F4)");
     }
 
     async void GoToPreviewLine()
@@ -129,9 +132,17 @@ public partial class MainWindow
         else CodeView.WordWrap = wrapCode = WrapToggle.IsChecked == true;
     }
 
-    void ToggleTheme(object? sender, RoutedEventArgs e)
+    void PinPreviewChanged(object? sender, RoutedEventArgs e)
     {
-        bool light = ActualThemeVariant != ThemeVariant.Light;
+        bool pinned = PinPreview.IsChecked == true;
+        AutomationProperties.SetName(PinPreview, pinned ? "Unpin preview" : "Pin preview");
+        ToolTip.SetTip(PinPreview, pinned ? "Pinned: the preview stays open when the window narrows. Click to unpin." : "Pin preview: keep it open when the window narrows");
+    }
+
+    void ChooseTheme(object? sender, RoutedEventArgs e)
+    {
+        bool light = sender == LightTheme;
+        if (light == (Application.Current!.RequestedThemeVariant == ThemeVariant.Light)) { LightTheme.IsChecked = light; DarkTheme.IsChecked = !light; return; }
         SetTheme(light);
         UpdateInspector();
         try { Directory.CreateDirectory(Path.GetDirectoryName(settings)!); File.WriteAllText(ThemeFile, light ? "light" : "dark"); }
@@ -141,8 +152,9 @@ public partial class MainWindow
     void SetTheme(bool light)
     {
         Application.Current!.RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark;
-        ThemeButton.Content = light ? "Theme · River light" : "Theme · River dark";
-        ToolTip.SetTip(ThemeButton, light ? "Switch to River dark" : "Switch to River light");
+        LightTheme.IsChecked = light;
+        DarkTheme.IsChecked = !light;
+        UpdateViewSummary();
         loadedSource = null;
         grammarRegistry = null;
         ReleaseHighlighting();

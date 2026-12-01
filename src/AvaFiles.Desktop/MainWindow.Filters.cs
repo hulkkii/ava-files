@@ -21,12 +21,21 @@ public partial class MainWindow
     void ApplyDensity()
     {
         Resources["FileRowHeight"] = (double)rowHeight;
-        DensityButton.Content = $"Rows · {rowHeight} px";
+        Rows22.IsChecked = rowHeight == 22;
+        Rows25.IsChecked = rowHeight == 25;
+        Rows28.IsChecked = rowHeight == 28;
+        UpdateViewSummary();
     }
 
-    void CycleDensity(object? s, RoutedEventArgs e)
+    void UpdateViewSummary()
     {
-        rowHeight = rowHeight switch { 25 => 22, 22 => 28, _ => 25 };
+        ViewSummary.Text = $"{(LightTheme.IsChecked ? "Light" : "Dark")} · {rowHeight}";
+        ToolTip.SetTip(ViewButton, $"Theme: River {(LightTheme.IsChecked ? "light" : "dark")} · Rows: {rowHeight} px");
+    }
+
+    void ChooseDensity(object? sender, RoutedEventArgs e)
+    {
+        rowHeight = sender == Rows22 ? 22 : sender == Rows28 ? 28 : 25;
         ApplyDensity();
         try { Directory.CreateDirectory(Path.GetDirectoryName(settings)!); File.WriteAllText(DensityFile, rowHeight.ToString()); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = ex.Message; }

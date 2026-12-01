@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using AvaFiles.Desktop;
 
 var sandbox = Directory.CreateTempSubdirectory("ava-checks-");
+var settingsHome = Directory.CreateTempSubdirectory("ava-settings-");
 try
 {
     var root = sandbox.FullName;
@@ -34,13 +35,19 @@ try
         .WithInterFont().SetupWithoutStarting();
     ArchiveChecks.Run(root, Wait, Check);
     Console.WriteLine("Passed ZIP browsing, search, preview and read-only checks.");
-    var window = new MainWindow(root);
+    var window = new MainWindow(root, settingsHome.FullName);
     window.Show();
     T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
     var list = Find<ListBox>("Files");
     var status = Find<TextBlock>("Status");
     Wait(() => list.ItemCount == 2 && status.Text!.StartsWith("2 items"));
     Find<TextBox>("Query").Text = "renewal";
+    var searchButton = Find<Button>("SearchButton");
+    searchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    Check(Equals(searchButton.Content, "Stop") && searchButton.Classes.Contains("stop")
+        && Avalonia.Automation.AutomationProperties.GetName(searchButton) == "Stop search", "active scan exposes Stop");
+    searchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    Wait(() => status.Text!.Contains("partial results") && Equals(searchButton.Content, "Search"));
     Find<Button>("SearchButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     Wait(() => list.ItemCount == 2 && status.Text!.StartsWith("2 matches") && Equals(Find<Button>("SearchButton").Content, "Search"));
     list.SelectedIndex = 0;
@@ -49,6 +56,7 @@ try
     Check(code.IsReadOnly && code.ShowLineNumbers && code.SelectedText == "renewal", "matching range in read-only editor");
     Check(!Find<WrapPanel>("FilterPanel").IsVisible, "filters collapsed by default");
     if (args.Length == 1) window.CaptureRenderedFrame()!.Save(args[0], Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+    ViewChecks.Run(window, (ready, label) => Wait(ready, label), Check, args.Length == 1 ? args[0] : null);
     Find<Button>("RevealButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     Wait(() => list.SelectedItem is Entry { Name: "Planning.txt", Line: null });
     var listingBeforeRefresh = list.ItemsSource;
@@ -85,6 +93,7 @@ try
     list.ContainerFromIndex(list.SelectedIndex)!.Focus();
     window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
     Wait(() => Find<Border>("Inspector").IsVisible && code.IsVisible);
+    if (args.Length == 1) ViewChecks.Save(window, args[0], "compact");
     Check(listWidth == list.Bounds.Width && list.SelectedItem == currentHit, "opening drawer preserves list width and selection");
     window.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.None);
     Wait(() => list.SelectedIndex == 0 && code.SelectedText == "alpha");
@@ -128,7 +137,10 @@ try
     window.Close();
     Console.WriteLine("Passed desktop checks for navigation, search, preview, ZIP browsing, editor handoff, picker, split transfers and cut/paste.");
 }
-finally { sandbox.Delete(true); }
+finally
+{
+    sandbox.Delete(true); settingsHome.Delete(true);
+}
 
 static void Check(bool success, string label)
 {
