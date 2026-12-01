@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:edit="using:AvaloniaEdit" x:Class="AvaFiles.Desktop.CompareWindow" Title="Compare files"
+ Width="1100" Height="640" MinWidth="580" MinHeight="280" WindowStartupLocation="CenterOwner">
+ <Window.Styles>
+  <Style Selector="edit|TextEditor"><Setter Property="IsReadOnly" Value="True"/><Setter Property="WordWrap" Value="False"/>
+   <Setter Property="FontFamily" Value="Cascadia Mono,DejaVu Sans Mono,monospace"/><Setter Property="FontSize" Value="13"/>
+   <Setter Property="Background" Value="{DynamicResource RiverCanvas}"/><Setter Property="Foreground" Value="{DynamicResource RiverForeground}"/></Style>
+ </Window.Styles>
+ <Grid RowDefinitions="Auto,Auto,*" ColumnDefinitions="*,1,*">
+  <DockPanel Grid.ColumnSpan="3" Margin="12,5"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+   <Button Name="Previous" Classes="quiet" Content="Previous" Click="PreviousClick" ToolTip.Tip="Previous change (Shift+F3)"/>
+   <Button Name="Next" Classes="quiet" Content="Next" Click="NextClick" ToolTip.Tip="Next change (F3)"/></StackPanel>
+   <TextBlock Name="Summary" VerticalAlignment="Center"/></DockPanel>
+  <TextBlock Name="LeftHeader" Grid.Row="1" Padding="10,5" TextTrimming="LeadingCharacterEllipsis" Background="{DynamicResource RiverSurface}"/>
+  <TextBlock Name="RightHeader" Grid.Row="1" Grid.Column="2" Padding="10,5" TextTrimming="LeadingCharacterEllipsis" Background="{DynamicResource RiverSurface}"/>
+  <Border Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Background="{DynamicResource RiverBorder}"/>
+  <edit:TextEditor Grid.Row="2" Name="LeftText" AutomationProperties.Name="Left file"/>
+  <edit:TextEditor Grid.Row="2" Grid.Column="2" Name="RightText" AutomationProperties.Name="Right file"/>
+ </Grid>
+</Window>

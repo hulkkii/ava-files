@@ -9,6 +9,12 @@ using Avalonia.VisualTree;
 using Avalonia.Threading;
 using AvaFiles.Desktop;
 
+if (args.FirstOrDefault() == "--everything-live")
+{
+    Environment.ExitCode = EverythingLiveCheck.Run(args);
+    return;
+}
+
 var sandbox = Directory.CreateTempSubdirectory("ava-checks-");
 var settingsHome = Directory.CreateTempSubdirectory("ava-settings-");
 try
@@ -135,7 +141,9 @@ try
     Wait(() => Find<ScrollViewer>("ImageScroll").IsVisible || !string.IsNullOrEmpty(Find<TextBlock>("PreviewText").Text) && Find<TextBlock>("PreviewText").Text != "Loading preview…");
     Check(Find<TextBlock>("PreviewStatus").Text!.Contains("3 × 2"), $"Image preview: {Find<TextBlock>("PreviewText").Text}");
     CheckDeveloperWorkflow(window, root);
+    CompareChecks.Run(window, Directory.CreateDirectory(Path.Combine(root, "comparison")).FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     window.Close();
+    EverythingChecks.Run();
     Console.WriteLine("Passed desktop checks for navigation, search, preview, ZIP browsing, editor handoff, picker, split transfers and cut/paste.");
 }
 finally

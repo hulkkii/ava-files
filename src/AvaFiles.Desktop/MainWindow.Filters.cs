@@ -84,6 +84,7 @@ public partial class MainWindow
     {
         ErrorBox.IsVisible = RecoverButton.IsVisible = RecoveryHint.IsVisible = false;
         EmptyMessage.Text = "";
+        EverythingCoverageText.IsVisible = false;
         Query.ClearValue(BorderBrushProperty);
     }
 

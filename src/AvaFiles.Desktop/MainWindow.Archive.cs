@@ -46,7 +46,8 @@ public partial class MainWindow
     }
 
     static IEnumerable<(SearchHit Hit, ArchiveItem? ArchiveItem)> ArchiveAwareSearch(
-        SearchOptions options, CancellationToken token, SearchCoverage coverage)
+        SearchOptions options, CancellationToken token, SearchCoverage coverage,
+        IEverythingIndex? index, EverythingSearch.Coverage indexCoverage)
     {
         if (ArchiveLocation.IsArchiveLocation(options.Root))
         {
@@ -56,8 +57,11 @@ public partial class MainWindow
         }
 
         var root = new DirectoryInfo(options.Root);
-        var actualRoot = root.ResolveLinkTarget(true)?.FullName ?? options.Root;
-        foreach (var hit in SearchService.Run(options with { Root = actualRoot }, token, coverage))
+        var actualRoot = Path.TrimEndingDirectorySeparator(root.ResolveLinkTarget(true)?.FullName ?? root.FullName);
+        var physicalOptions = options with { Root = actualRoot };
+        var hits = index == null ? SearchService.Run(physicalOptions, token, coverage)
+            : EverythingSearch.Run(physicalOptions, index, coverage, indexCoverage, token);
+        foreach (var hit in hits)
         {
             var logicalHit = actualRoot == options.Root ? hit :
                 hit with { Path = Path.Combine(options.Root, Path.GetRelativePath(actualRoot, hit.Path)) };

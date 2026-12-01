@@ -30,6 +30,11 @@ public sealed class RepositoryFilesTests
             File.WriteAllText(Path.Combine(nested.FullName, ".gitignore"), "private.txt");
             File.WriteAllText(Path.Combine(nested.FullName, "private.txt"), "needle");
             Assert.Equal(2, SearchService.Run(options, default).Count());
+            string[] indexed = ["bin/test.cs", "test.tmp", "keep.tmp", "good.cs", "nested/private.txt"];
+            var candidates = indexed.Select(name => Path.Combine(src.FullName, name));
+            Assert.Equal(new[] { "good.cs", "keep.tmp" },
+                IndexedFiles.InScope(candidates, options, default).Select(file => file.Name).Order());
+            Assert.Equal(indexed.Length, IndexedFiles.InScope(candidates, options with { IncludeIgnored = true }, default).Count());
             var insideIgnored = options with { Root = Path.Combine(src.FullName, "bin") };
             Assert.Empty(SearchService.Run(insideIgnored, default));
         }

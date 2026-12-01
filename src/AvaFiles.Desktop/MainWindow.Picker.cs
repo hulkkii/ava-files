@@ -28,6 +28,8 @@ public partial class MainWindow
         pickerRoot = !ArchiveLocation.IsArchiveLocation(folder) && Directory.Exists(folder) ? RepositoryFiles.FindRoot(folder) ?? folder : folder;
         pickerSession = new();
         pickerPaths = null;
+        IndexedPicker.IsVisible = EverythingOption.IsChecked;
+        if (!IndexedPicker.IsVisible) IndexedPicker.IsChecked = false;
         Picker.IsVisible = true;
         PickerQuery.Text = "";
         PickerQuery.Focus();
@@ -62,6 +64,7 @@ public partial class MainWindow
             {
                 string filter = query[1..].Trim();
                 Choice[] actions = [
+                    new("Compare files", () => CompareFiles(other)),
                     new("Ask in River Code", () => AskInRiverCode(other)),
                     new("Open in editor at line", () => EditEntry(other ? OtherFiles.SelectedItem as Entry : Files.SelectedItem as Entry)),
                     new("Copy relative path and line", () => CopyEntryLocation(other ? OtherFiles.SelectedItem as Entry : Files.SelectedItem as Entry, other ? otherFolder! : tab.Folder)),
@@ -75,22 +78,18 @@ public partial class MainWindow
             }
             else
             {
-                if (ArchiveLocation.IsArchiveLocation(root) || !Directory.Exists(root)) { PickerStatus.Text = "Use folder search here, or type > for commands."; return; }
-                PickerStatus.Text = "Finding files…";
-                bool hidden = Hidden.IsChecked == true, ignored = IncludeIgnored.IsChecked == true;
-                var session = pickerSession!.Token;
-                pickerPaths ??= Task.Run(() => SearchService.EnumerateEntries(root, hidden, ignored, session, new())
-                    .OfType<FileInfo>().Select(f => Path.GetRelativePath(root, f.FullName)).ToArray(), session);
-                string[] paths = await pickerPaths;
-                var matches = await Task.Run(() => paths.Select(path =>
+                string? indexStatus = null;
+                bool useFolder = true;
+                choices = [];
+                if (IndexedPicker.IsVisible && IndexedPicker.IsChecked == true)
                 {
+                    (choices, indexStatus, useFolder) = await FindIndexedChoices(query, other, request.Token);
                     request.Token.ThrowIfCancellationRequested();
-                    return (path, score: FuzzyScore(path, query));
-                }).Where(hit => hit.score >= 0).OrderByDescending(hit => hit.score)
-                    .ThenBy(hit => hit.path, StringComparer.OrdinalIgnoreCase).Take(100).ToArray(), request.Token);
-                if (request.IsCancellationRequested) return;
-                choices = matches.Select(hit => new Choice(hit.path, () => JumpToFile(Path.Combine(root, hit.path), other))).ToArray();
-                PickerStatus.Text = $"{choices.Length} shown · {root}";
+                }
+                if (useFolder)
+                    (choices, indexStatus) = await FindFolderChoices(query, root, other, indexStatus, request.Token);
+                request.Token.ThrowIfCancellationRequested();
+                PickerStatus.Text = indexStatus;
             }
             PickerList.ItemsSource = choices;
             PickerList.SelectedIndex = choices.Length == 0 ? -1 : 0;
@@ -98,6 +97,28 @@ public partial class MainWindow
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!request.IsCancellationRequested) PickerStatus.Text = ex.Message; }
         finally { if (pickerFilter == request) pickerFilter = null; }
+    }
+
+    async Task<(Choice[] Choices, string Status)> FindFolderChoices(
+        string query, string root, bool other, string? indexStatus, CancellationToken token)
+    {
+        string prefix = indexStatus == null ? "" : indexStatus + " · ";
+        if (ArchiveLocation.IsArchiveLocation(root) || !Directory.Exists(root))
+            return ([], prefix + "Use folder search here, or type > for commands.");
+        PickerStatus.Text = prefix + "Finding files in the current folder…";
+        bool hidden = Hidden.IsChecked == true, ignored = IncludeIgnored.IsChecked == true;
+        var session = pickerSession!.Token;
+        pickerPaths ??= Task.Run(() => SearchService.EnumerateEntries(root, hidden, ignored, session, new())
+            .OfType<FileInfo>().Select(f => Path.GetRelativePath(root, f.FullName)).ToArray(), session);
+        string[] paths = await pickerPaths.WaitAsync(token);
+        var matches = await Task.Run(() => paths.Select(path =>
+        {
+            token.ThrowIfCancellationRequested();
+            return (path, score: FuzzyScore(path, query));
+        }).Where(hit => hit.score >= 0).OrderByDescending(hit => hit.score)
+            .ThenBy(hit => hit.path, StringComparer.OrdinalIgnoreCase).Take(100).ToArray(), token);
+        return (matches.Select(hit => new Choice(hit.path, () => JumpToFile(Path.Combine(root, hit.path), other))).ToArray(),
+            $"{prefix}{matches.Length} shown · {root}");
     }
 
     internal static int FuzzyScore(string path, string query)
@@ -140,9 +161,15 @@ public partial class MainWindow
         {
             case Key.Escape: ClosePicker(); break;
             case Key.Tab:
-                if (PickerList.IsKeyboardFocusWithin) PickerQuery.Focus(); else PickerList.Focus();
+                Control[] targets = IndexedPicker.IsVisible ? [PickerQuery, IndexedPicker, PickerList] : [PickerQuery, PickerList];
+                int focused = Array.FindIndex(targets, c => c.IsKeyboardFocusWithin);
+                int step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1;
+                targets[(focused + step + targets.Length) % targets.Length].Focus();
                 break;
-            case Key.Enter: RunChoice(); break;
+            case Key.Enter:
+                if (IndexedPicker.IsKeyboardFocusWithin) IndexedPicker.IsChecked = IndexedPicker.IsChecked != true;
+                else RunChoice();
+                break;
             case Key.Up: case Key.Down:
                 if (PickerList.ItemCount > 0) {
                     PickerList.SelectedIndex = Math.Clamp(PickerList.SelectedIndex + (e.Key == Key.Up ? -1 : 1), 0, PickerList.ItemCount - 1);

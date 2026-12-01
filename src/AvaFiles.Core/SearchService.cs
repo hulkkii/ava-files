@@ -19,7 +19,10 @@ public record SearchOptions(
     bool Regex = false, string Glob = "*", bool IncludeHidden = false, bool LargeFiles = false, bool IncludeIgnored = false);
 
 /// <summary>A match with an absolute path and, for content hits, a 1-based line and snippet.</summary>
-public record SearchHit(string Path, bool IsDirectory, int? Line, string? Snippet);
+public record SearchHit(string Path, bool IsDirectory, int? Line, string? Snippet)
+{
+    public bool IsDocumentMatch { get; init; }
+}
 
 public sealed class SearchCoverage
 {
@@ -90,29 +93,41 @@ public static partial class SearchService
             yield break;
 
         coverage ??= new();
-        var pattern = new SearchPattern(options, coverage);
         var glob = options.Glob.Length == 0 ? "*" : options.Glob;
-        ContentBuffers? buffers = null;
+        var entries = EnumerateEntries(root, options.IncludeHidden, options.IncludeIgnored, token, coverage)
+            .Where(entry => FileSystemName.MatchesSimpleExpression(glob, entry.Name, ignoreCase: !options.MatchCase));
 
-        foreach (var entry in EnumerateEntries(root, options.IncludeHidden, options.IncludeIgnored, token, coverage))
+        if (options.Contents)
         {
-            if (!FileSystemName.MatchesSimpleExpression(glob, entry.Name, ignoreCase: !options.MatchCase))
-                continue;
+            foreach (var hit in RunContentFiles(options, entries.OfType<FileInfo>(), token, coverage))
+                yield return hit;
+            yield break;
+        }
 
-            if (!options.Contents)
+        var pattern = new SearchPattern(options, coverage);
+        foreach (var entry in entries)
+        {
+            if (pattern.TryFindMatch(entry.Name, out var index) && index >= 0)
             {
-                if (pattern.TryFindMatch(entry.Name, out var index) && index >= 0)
-                {
-                    token.ThrowIfCancellationRequested();
-                    yield return new SearchHit(entry.FullName, entry is DirectoryInfo, null, null);
-                }
+                token.ThrowIfCancellationRequested();
+                yield return new SearchHit(entry.FullName, entry is DirectoryInfo, null, null);
             }
-            else if (entry is FileInfo file)
-            {
-                buffers ??= new ContentBuffers();
-                foreach (var hit in SearchFile(file, pattern, buffers, options.LargeFiles, token, coverage))
-                    yield return hit;
-            }
+        }
+    }
+
+    /// <summary>Scans an ordered sequence of files already filtered by scope, visibility, ignore rules, and glob.</summary>
+    public static IEnumerable<SearchHit> RunContentFiles(SearchOptions options,
+        IEnumerable<FileInfo> files, CancellationToken token, SearchCoverage coverage)
+    {
+        token.ThrowIfCancellationRequested();
+        if (options.Query.Length == 0) yield break;
+        var pattern = new SearchPattern(options, coverage);
+        ContentBuffers? buffers = null;
+        foreach (var file in files)
+        {
+            buffers ??= new ContentBuffers();
+            foreach (var hit in SearchFile(file, pattern, buffers, options.LargeFiles, token, coverage))
+                yield return hit;
         }
     }
 
@@ -280,12 +295,10 @@ public static partial class SearchService
         FileStream? stream = null;
         try
         {
-            file.Refresh();
-            if ((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 ||
-                file.Length <= 0)
-                return null;
+            long candidateLength = ContentCandidateLength(file);
+            if (candidateLength <= 0) return null;
 
-            if (!largeFiles && file.Length > MaxFileBytes) { coverage.LargeFilesSkipped++; return null; }
+            if (!largeFiles && candidateLength > MaxFileBytes) { coverage.LargeFilesSkipped++; return null; }
 
             // Checking length before open also skips zero-length special files such as POSIX FIFOs.
             stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read,
@@ -308,6 +321,25 @@ public static partial class SearchService
             if (bytesRemaining == 0)
                 stream?.Dispose();
         }
+    }
+
+    public static bool IsContentCandidate(FileInfo file, bool largeFiles)
+    {
+        try
+        {
+            long length = ContentCandidateLength(file);
+            return length > 0 && (largeFiles || length <= MaxFileBytes);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static long ContentCandidateLength(FileInfo file)
+    {
+        file.Refresh();
+        return (file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) == 0 ? file.Length : 0;
     }
 
     private static int ReadTextBlock(

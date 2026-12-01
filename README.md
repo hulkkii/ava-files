@@ -16,7 +16,7 @@ dotnet run --project src/AvaFiles.Desktop
 
 Choose **Contents** for text or **File names** for names of files and folders. Open **Filters** (Ctrl+Shift+F); the button shows how many filters are active, for example **Filters (2)**. Use **File pattern** to narrow either search, for example to `*.cs`. **Match case** applies to both the query and the glob. **Regex** accepts a .NET regular expression. Select **Hidden files** to include hidden folders and their contents.
 
-Content search reads UTF-8 and BOM-marked UTF-16 or UTF-32 text, including extensionless files. This covers source code, logs, configuration files, Markdown and CSV. PDF and Office document text extraction are outside its scope.
+Content search reads UTF-8 and BOM-marked UTF-16 or UTF-32 text, including extensionless files. This covers source code, logs, configuration files, Markdown and CSV.
 
 Search scans on demand and streams results. Select **Over 16 MiB** to include larger files. The scanner skips unreadable entries, nested symbolic links and lines longer than 32,768 UTF-16 code units. A binary block or invalid encoding ends the scan of that file. Regex evaluation times out after 50 ms per candidate. The results list stops at 10,000 matches. **Stop** keeps matches already displayed.
 
@@ -25,6 +25,16 @@ Search scans on demand and streams results. Select **Over 16 MiB** to include la
 Inside a Git worktree, Ava Files uses Git’s ignore rules, including nested `.gitignore` files. **Filters → Repo root** searches the whole worktree from a subfolder. **Include ignored files** lets you search generated output. Hidden files have their own switch. Ignore filtering requires `git` on PATH. Turn on **Include ignored files** to search without it.
 
 Select a match and press **Ctrl+E** to open its line in VS Code. Set `AVAFILES_EDITOR` to an executable path to choose another editor. Rider, IntelliJ IDEA, Sublime Text and editors accepting VS Code’s `--goto path:line` syntax are supported. **Ctrl+Shift+C** copies the repo-relative path and line, or a path relative to the current folder outside Git.
+
+### Use Everything on Windows
+
+Start the Everything search client, version 1.4.1 or later, and wait for its index to load. In Ava Files, open **View** and turn on **Use Everything**. The setting is off by default. Ava Files connects to the default Everything instance or the `1.5a` instance through the SDK's Windows IPC. The integration needs the running client and works without an SDK DLL or `es.exe`. [Everything SDK](https://www.voidtools.com/support/everything/sdk/)
+
+- Press **Ctrl+P**, turn on **Indexed drives**, and type words from the filename. The picker shows up to 100 indexed file paths on drive letters, including mapped drives that Everything indexes. **Enter** reveals the selected file. If Everything is unavailable, the picker searches the current repo or folder.
+- **Contents** asks Everything for up to 4,096 candidate paths in the selected folder or repo and passes an extension filter when possible. Ava Files reads the files and shows matching lines. A complete, nonempty reply covers indexed files only. If Everything reports more candidates than the reply can hold, Ava Files reads those candidates first and scans the rest of the folder. An empty reply or unavailable client falls back to a folder scan. Turn off **Use Everything** to scan the entire folder for text on every search.
+- For a literal phrase, **Contents** also asks Everything to search PDF, Word, Excel, and PowerPoint files with `content:`. Everything uses the installed IFilters and may miss files absent from its index or text the filters cannot extract. A **Document match · Everything** row identifies the file. Open it in its associated app to read the match. [Everything content search](https://www.voidtools.com/support/everything/searching/#content_searching)
+
+Document search honors the folder, file pattern, hidden and ignored file settings, and the 16 MiB limit unless you turn on **Over 16 MiB**. It checks up to 500 eligible paths and stops waiting after about 12 seconds. The results header reports skipped or partial coverage. Use a narrower folder or file pattern when the document limit is reached. Regex and phrases containing double quotes, wildcards, square brackets, or control characters still run through the Ava Files text scanner. ZIP members use Ava Files search.
 
 ## Quick navigation and split panes
 
@@ -35,6 +45,10 @@ Click **Split** to browse a second folder while keeping search results on the le
 ### Ask in River Code
 
 Right-click a file, folder or search hit in either pane and choose **Ask in River Code**, or press **Ctrl+P** and type `>ask`. Ava Files opens an editable River Code draft through the registered `rivercode://` handler. Search hits include their line number. For a GitHub repository, the draft uses the repo-relative path and identifies the repo (preferring the `origin` remote). Elsewhere it includes the local path. ZIP members include their path inside the archive. You decide when to send the draft. If the handler is unavailable, choose **Copy prompt** to put the draft text on the clipboard.
+
+### Compare files
+
+Select two text files in the same list, or one in each open pane, then choose **Compare files** from the context menu or the command picker. The side-by-side view aligns inserted and removed lines, shows original line numbers, and scrolls both sides together. Press **F3** or **Shift+F3** to move between changes and **Esc** to close. Compare reads local files and ZIP members up to 1 MiB and 12,000 lines each. It compares decoded text, including case and whitespace, with line endings normalized.
 
 ## Browse a ZIP
 
@@ -80,6 +94,12 @@ dotnet publish src/AvaFiles.Desktop -c Release -r win-x64 --self-contained false
 ```
 
 The desktop project owns the Avalonia views and file actions. AvaFiles.Core contains the search engine and has no GUI dependencies. The desktop checks exercise the window using Avalonia Headless and temporary files. They write theme, row height and pins to a temporary settings folder. Pass a PNG path, for example `-- /tmp/ava.png`, to also save dark, light and compact frames beside it.
+
+On Windows, run the live Everything check against a uniquely named indexed file and a phrase you know it contains. Use a PDF or Office document to exercise the installed document filter.
+
+```powershell
+dotnet run --project tests/AvaFiles.Desktop.Checks -c Release -- --everything-live "C:\Projects\release-notes.pdf" "migration guide"
+```
 
 ## Run the performance benchmark
 

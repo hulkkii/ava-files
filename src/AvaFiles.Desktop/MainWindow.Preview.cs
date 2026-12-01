@@ -229,6 +229,12 @@ public partial class MainWindow
         RevealButton.IsVisible = results;
         if (entry.Folder) { PreviewText.Text = "Open folder to browse its contents."; return; }
         if (zipFile) { PreviewText.Text = "Open ZIP to browse its contents."; return; }
+        if (entry.IsDocumentMatch)
+        {
+            PreviewStatus.Text = "Document match · Everything";
+            PreviewText.Text = "Open the file to read the document. Everything reports file-level matches.";
+            return;
+        }
         PreviewText.Text = "Loading preview…";
         using var request = entry.IsArchiveMember ? new CancellationTokenSource() : null;
         archivePreview = request;

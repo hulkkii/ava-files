@@ -42,7 +42,7 @@ public partial class MainWindow : Window
     public MainWindow(string? start) : this(start, Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvaFiles")) { }
 
-    internal MainWindow(string? start, string settingsDirectory)
+    internal MainWindow(string? start, string settingsDirectory, IEverythingIndex? index = null)
     {
         settings = Path.Combine(settingsDirectory, "pins.json");
         InitializeComponent();
@@ -56,6 +56,8 @@ public partial class MainWindow : Window
         try { SetTheme(File.Exists(ThemeFile) && File.ReadAllText(ThemeFile).Trim() == "light"); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetTheme(false); }
         LoadDensity();
+        everythingIndex = index ?? (OperatingSystem.IsWindows() ? new EverythingIpc() : null);
+        LoadEverythingOption();
         pins.RemoveAll(string.IsNullOrWhiteSpace);
         Files.ItemsSource = rows;
         Files.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
@@ -67,7 +69,7 @@ public partial class MainWindow : Window
         var context = new ContextMenu
         {
             ItemsSource = (MenuItem[]) [
-            Menu("Open", OpenSelected), Menu("Ask in River Code", () => AskInRiverCode(false)), Menu("Open containing folder", () => Reveal(this, new())),
+            Menu("Open", OpenSelected), Menu("Compare files", () => CompareFiles(false)), Menu("Ask in River Code", () => AskInRiverCode(false)), Menu("Open containing folder", () => Reveal(this, new())),
             Menu("Copy relative path and line   Ctrl+Shift+C", CopyLocation), ..physicalActions]
         };
         context.Opening += (_, _) =>
@@ -93,7 +95,7 @@ public partial class MainWindow : Window
         OtherAddress.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) UpdateAcrossButtons(); };
         OtherFiles.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
         OtherFiles.ContextMenu = new ContextMenu { ItemsSource = new[] {
-            Menu("Open", OpenOther), Menu("Ask in River Code", () => AskInRiverCode(true)), Menu("Copy to other pane", () => TransferAcross(true, false)),
+            Menu("Open", OpenOther), Menu("Compare files", () => CompareFiles(true)), Menu("Ask in River Code", () => AskInRiverCode(true)), Menu("Copy to other pane", () => TransferAcross(true, false)),
             Menu("Move to other pane", () => TransferAcross(true, true)), Menu("Cut", () => PutFiles(OtherSelection, true)),
             Menu("Copy", () => PutFiles(OtherSelection, false)) } };
         Query.PropertyChanged += (_, change) =>
@@ -411,6 +413,8 @@ public partial class MainWindow : Window
         rows.Clear(); visibleHits.Clear(); Files.ItemsSource = visibleHits; EmptyMessage.Text = ""; Status.Text = $"Searching {tab.Folder}…";
         const int limit = 10000;
         var coverage = new SearchCoverage();
+        var index = options.Contents && EverythingOption.IsChecked ? everythingIndex : null;
+        var indexCoverage = new EverythingSearch.Coverage();
         int fileCount = 0;
         MatchGroup? group = null;
         Regex? expression = null;
@@ -426,7 +430,7 @@ public partial class MainWindow : Window
                 var timer = Stopwatch.StartNew();
                 int count = 0;
                 Entry? resultFile = null;
-                foreach (var (logicalHit, archiveItem) in ArchiveAwareSearch(options, token, coverage))
+                foreach (var (logicalHit, archiveItem) in ArchiveAwareSearch(options, token, coverage, index, indexCoverage))
                 {
                     token.ThrowIfCancellationRequested();
                     bool first = resultFile?.FullPath != logicalHit.Path;
@@ -475,7 +479,15 @@ public partial class MainWindow : Window
                 }
             }, token);
             if (loading != request) return;
-            ResultsHeading.Text = options.Contents ? $"{rows.Count:N0} matching lines  ·  {fileCount:N0} {(fileCount == 1 ? "file" : "files")}" : $"{rows.Count:N0} matching items";
+            int documents = rows.Count(entry => entry.IsDocumentMatch);
+            string documentCount = documents == 0 ? "" : $"  ·  {documents:N0} document {(documents == 1 ? "match" : "matches")}";
+            ResultsHeading.Text = options.Contents
+                ? $"{rows.Count - documents:N0} matching lines{documentCount}  ·  {fileCount:N0} {(fileCount == 1 ? "file" : "files")}"
+                : $"{rows.Count:N0} matching items";
+            EverythingCoverageText.Text = indexCoverage.Summary;
+            EverythingCoverageText.IsVisible = indexCoverage.Summary.Length > 0;
+            if (capped && indexCoverage.Summary.Length > 0)
+                EverythingCoverageText.Text += " · The search stopped at the result limit.";
             if (rows.Count == 0) ShowNoMatches(options, coverage);
             Status.Text = capped ? "Showing the first 10,000 matches. Narrow your search to see more." : $"{rows.Count:N0} matches   ·   {options.Root}";
             if (coverage.ArchiveReadLimitReached) Status.Text += "   ·   ZIP search size limit reached.";

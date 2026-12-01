@@ -19,6 +19,7 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
     public MatchGroup? Group { get; set; }
     public bool GroupStart { get; init; } = true;
     public bool HasLine => Line.HasValue;
+    public bool IsDocumentMatch { get; init; }
     public string Prefix { get; init; } = "";
     public string Match { get; init; } = "";
     public string Suffix { get; init; } = "";
@@ -73,6 +74,7 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
         return this with
         {
             Line = hit.Line,
+            IsDocumentMatch = hit.IsDocumentMatch,
             Snippet = hit.Snippet,
             GroupStart = groupStart,
             Prefix = start < 0 ? snippet : snippet[..start],

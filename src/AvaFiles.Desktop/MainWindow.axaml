@@ -16,6 +16,8 @@
       <MenuItem Name="Rows22" Header="Compact rows · 22 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
       <MenuItem Name="Rows25" Header="Default rows · 25 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
       <MenuItem Name="Rows28" Header="Comfortable rows · 28 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
+      <MenuItem Name="EverythingOption" Header="Use Everything" ToggleType="CheckBox" IsVisible="False" Click="ChooseEverything"
+                ToolTip.Tip="Enable the indexed-drive picker and PDF and Office search through the Windows Everything client"/>
      </MenuFlyout></Button.Flyout>
     </Button>
     <Button DockPanel.Dock="Bottom" Classes="quiet place" Content="＋  Pin current folder" Name="PinButton" Click="TogglePin"/>
@@ -73,7 +75,10 @@
       <Grid Name="BrowseHeader" ColumnDefinitions="*,92,130" Background="{DynamicResource RiverSurface}">
        <Button Classes="column" Content="Name" Click="SortName"/><Button Grid.Column="1" Classes="column" Content="Size" Click="SortSize"/><Button Grid.Column="2" Classes="column" Content="Modified" Click="SortDate"/>
       </Grid>
-      <TextBlock Name="ResultsHeading" IsVisible="False" Classes="caption" Margin="4,4,0,5"/>
+      <StackPanel>
+       <TextBlock Name="ResultsHeading" IsVisible="False" Classes="caption" Margin="4,4,0,5"/>
+       <TextBlock Name="EverythingCoverageText" IsVisible="False" Classes="muted" TextWrapping="Wrap" Margin="4,0,4,5"/>
+      </StackPanel>
      </Grid>
      <Grid Grid.Row="4"><ListBox Name="Files" Focusable="True" SelectionMode="Multiple" Background="Transparent" DoubleTapped="ActivateItem" SelectionChanged="SelectionChanged">
       <ListBox.ItemTemplate><DataTemplate x:DataType="local:Entry"><Panel>
@@ -88,6 +93,7 @@
          <Button Grid.Column="3" Classes="quiet" Padding="5,0" MinHeight="19" FontSize="11" Content="{Binding Group.Label}" IsVisible="{Binding Group.Multiple,FallbackValue=False}" Click="ToggleGroup" ToolTip.Tip="Collapse or expand matches in this file"/>
          <TextBlock Grid.Column="2" Text="{Binding ParentLabel}" Classes="parent" ToolTip.Tip="{Binding FullPath}"/>
         </Grid>
+        <TextBlock IsVisible="{Binding IsDocumentMatch}" Text="Document match · Everything" Classes="caption" Margin="24,0,0,2"/>
         <Grid IsVisible="{Binding Group.Expanded,FallbackValue=False}" ColumnDefinitions="48,*" Margin="0,0,0,2">
          <TextBlock Text="{Binding Line}" HorizontalAlignment="Right" Margin="0,0,9,0" Classes="caption"/>
          <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" FontFamily="Cascadia Mono,DejaVu Sans Mono,monospace" FontSize="12" ToolTip.Tip="{Binding Snippet}"><Run Text="{Binding Prefix}"/><Run Text="{Binding Match}" FontWeight="Bold" Foreground="{DynamicResource RiverAccent}"/><Run Text="{Binding Suffix}"/></TextBlock>
@@ -138,7 +144,14 @@
   </Grid>
   <Border Name="PickerBackdrop" Grid.ColumnSpan="3" IsVisible="{Binding #Picker.IsVisible}" ZIndex="9" Background="Transparent" PointerPressed="DismissPicker"/>
   <Border Name="Picker" Grid.ColumnSpan="3" IsVisible="False" ZIndex="10" VerticalAlignment="Top" HorizontalAlignment="Center" Width="560" Margin="0,40,0,0" Padding="8" CornerRadius="6" Background="{DynamicResource RiverSurface}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="1">
-   <Grid RowDefinitions="Auto,Auto,*"><TextBox Name="PickerQuery" PlaceholderText="Find a file, or type > for commands" TextChanged="PickerChanged"/><TextBlock Grid.Row="1" Name="PickerStatus" Classes="muted" Margin="4"/><ListBox Grid.Row="2" Name="PickerList" Focusable="True" MaxHeight="320" DoubleTapped="PickDoubleTap"/></Grid>
+   <Grid RowDefinitions="Auto,Auto,*">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+     <TextBox Name="PickerQuery" PlaceholderText="Find a file, or type > for commands" TextChanged="PickerChanged"/>
+     <ToggleButton Grid.Column="1" Name="IndexedPicker" IsVisible="False" Content="Indexed drives" IsCheckedChanged="IndexedPickerChanged"/>
+    </Grid>
+    <TextBlock Grid.Row="1" Name="PickerStatus" Classes="muted" TextWrapping="Wrap" Margin="4"/>
+    <ListBox Grid.Row="2" Name="PickerList" Focusable="True" MaxHeight="320" DoubleTapped="PickDoubleTap"/>
+   </Grid>
   </Border>
   <Border Grid.Row="1" Grid.ColumnSpan="3" Background="{DynamicResource RiverSidebar}" Padding="15,5"><TextBlock Name="Status" Classes="muted" TextTrimming="CharacterEllipsis" FontSize="12"/></Border>
  </Grid>
