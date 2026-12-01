@@ -3,10 +3,6 @@
  <Grid RowDefinitions="*,31" ColumnDefinitions="Auto,*,Auto">
   <Border Name="Sidebar" Width="160" Background="{DynamicResource RiverSidebar}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="0,0,1,0">
    <DockPanel Margin="9,16,9,10">
-    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="8,0,0,20">
-     <Border Width="32" Height="32" Background="{DynamicResource RiverAccent}" CornerRadius="8"><PathIcon Width="19" Height="19" Foreground="{DynamicResource RiverAccentForeground}" Data="M2,5 L9,5 12,8 22,8 22,10 7,10 4,18 2,18 Z M8,12 L24,12 20,20 5,20 Z"/></Border>
-     <TextBlock Text="Ava Files" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
-    </StackPanel>
     <Button DockPanel.Dock="Bottom" Name="ViewButton" Classes="quiet place" AutomationProperties.Name="View options" ToolTip.Tip="Theme and row height">
      <Grid ColumnDefinitions="Auto,*,Auto"><Path Classes="icon" Data="{StaticResource IconView}"/><TextBlock Grid.Column="1" Text="View" Margin="8,0,6,0" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Name="ViewSummary" Classes="muted" FontSize="11" VerticalAlignment="Center"/></Grid>
      <Button.Flyout><MenuFlyout Placement="RightEdgeAlignedBottom">
@@ -22,8 +18,8 @@
     </Button>
     <Button DockPanel.Dock="Bottom" Classes="quiet place" Content="＋  Pin current folder" Name="PinButton" Click="TogglePin"/>
     <ScrollViewer><StackPanel Spacing="4">
-     <TextBlock Classes="caption" Text="PLACES" Margin="12,0,0,7"/><StackPanel Name="Places"/>
-     <TextBlock Classes="caption" Text="PINNED" Margin="12,24,0,7"/><StackPanel Name="Pins"/>
+     <TextBlock Classes="caption" Text="PINNED" Margin="12,0,0,7"/><StackPanel Name="Pins"/>
+     <TextBlock Classes="caption" Text="PLACES" Margin="12,24,0,7"/><StackPanel Name="Places"/>
      <TextBlock Classes="caption" Text="DRIVES" Margin="12,24,0,7"/><StackPanel Name="Drives"/>
     </StackPanel></ScrollViewer>
    </DockPanel>
