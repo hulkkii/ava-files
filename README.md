@@ -1,0 +1,58 @@
+# Ava Files
+
+Ava Files is an Avalonia desktop file explorer with recursive text search. Open a folder, press **Ctrl+F**, type a phrase, and press **Enter**. Each result shows its relative path, line number, and matching text. Select a result to inspect it, or use **Show in folder** to reveal the file.
+
+## Run Ava Files
+
+Extract the Windows x64 release ZIP and run `AvaFiles.Desktop.exe`. The packaged app requires the x64 .NET 10 runtime, version 10.0.4 or later in the 10.0 series.
+
+To build and run from source, install the .NET 10 SDK and run this command from the project root. Append a folder path after `--` to choose the starting location.
+
+```sh
+dotnet run --project src/AvaFiles.Desktop
+```
+
+## Search a folder
+
+Choose **Contents** for text or **File names** for names of files and folders. Open **Filters** (Ctrl+Shift+F) and use **File pattern** to narrow either search, for example to `*.cs`. **Match case** applies to both the query and the glob. **Regex** accepts a .NET regular expression. Select **Hidden files** to include hidden folders and their contents.
+
+Content search reads UTF-8 and BOM-marked UTF-16 or UTF-32 text, including extensionless files. This covers source code, logs, configuration files, Markdown and CSV. PDF and Office document text extraction are outside its scope.
+
+Search scans on demand and streams results. Select **Over 16 MiB** to include larger files. The scanner skips unreadable entries, nested symbolic links and lines longer than 32,768 UTF-16 code units. A binary block or invalid encoding ends the scan of that file. Regex evaluation times out after 50 ms per candidate. The results list stops at 10,000 matches. **Stop** keeps matches already displayed.
+
+## Browse and manage files
+
+Use tabs, the editable address bar, pinned folders and the drive list to navigate. Double-click a file to open it in its associated application. The folder list refreshes when files change. Click a column heading to sort. The file list defaults to 25-pixel rows. Click **Rows** in the sidebar to cycle through 22, 25 and 28 pixels. Content results group matching lines under each file. Click the match count to fold or unfold a group.
+
+Select a source file to open the read-only AvaloniaEdit preview. TextMate highlights supported languages. Select a search hit to scroll to its line and select the matched text. **Wrap** toggles long-line wrapping. **Expand** gives the preview the width of the file list. Preview reads the first 256 KiB of text and shows the matching snippet when a hit is beyond that range. **Open file** launches the system-associated app. It also previews PNG, JPEG, WebP and BMP images up to 32 MiB and 24 megapixels, with fit and 1:1 views. At narrow window widths, press **Space** with a file selected to open the preview drawer. **F6** moves focus between code and the selected row. In the editor, **Esc** clears a selection and then returns to the row. At the row, **Esc** closes the drawer. **Pin** keeps it open as the window narrows.
+
+Use the theme button in the sidebar to switch between River dark and River light. The app remembers the choice.
+
+Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the system file clipboard. **Move to…** opens a destination picker. Copies refuse name collisions and symbolic links. Directory moves use the operating system's rename operation and require a destination on the same volume. For a cross-volume folder transfer, copy the folder, verify the destination, then delete the source. When a batch encounters an error, items already transferred stay at the destination.
+
+**Delete…** requests confirmation. On Windows it requests the Recycle Bin. Linux and macOS use permanent deletion.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+F / Ctrl+L | Focus search / address bar |
+| Ctrl+Shift+F | Toggle advanced search filters |
+| Space / F4 | Toggle preview from the file list / expand or restore preview |
+| F3 / Shift+F3 | Next / previous visible match |
+| Ctrl+Enter | Open selected item in its associated application |
+| Ctrl+G | Go to a line in the open code preview |
+| Ctrl+T / Ctrl+W | Open / close a folder tab |
+| Alt+Left / Alt+Right / Alt+Up | Back / forward / parent folder |
+| Ctrl+Shift+N / F2 | Create a folder / rename the selection |
+| Ctrl+C / Ctrl+V | Copy / paste files |
+| F5 / Esc | Refresh folder / stop search or leave results |
+
+## Build and verify
+
+```sh
+dotnet build AvaFiles.slnx -c Release
+dotnet test tests/AvaFiles.Core.Tests -c Release
+dotnet run --project tests/AvaFiles.Desktop.Checks -c Release
+dotnet publish src/AvaFiles.Desktop -c Release -r win-x64 --self-contained false -o artifacts/windows-x64
+```
+
+The desktop project owns the Avalonia views and file actions. AvaFiles.Core contains the search engine and has no GUI dependencies. The desktop checks exercise the window using Avalonia Headless and temporary files.

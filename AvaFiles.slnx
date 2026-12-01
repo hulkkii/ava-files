@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AvaFiles.Core/AvaFiles.Core.csproj" />
+    <Project Path="src/AvaFiles.Desktop/AvaFiles.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AvaFiles.Core.Tests/AvaFiles.Core.Tests.csproj" />
+    <Project Path="tests/AvaFiles.Desktop.Checks/AvaFiles.Desktop.Checks.csproj" />
+  </Folder>
+</Solution>

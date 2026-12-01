@@ -1,0 +1,74 @@
+using Avalonia.Media;
+using System.Text.RegularExpressions;
+using AvaFiles.Core;
+
+namespace AvaFiles.Desktop;
+
+public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime WriteTime,
+    string Detail = "", int? Line = null, string? Snippet = null)
+{
+    internal static readonly Geometry FolderIcon = Geometry.Parse("M2,5 L9,5 11,7 22,7 22,10 6,10 3,18 2,18 Z M7,12 L24,12 20,20 4,20 Z");
+    internal static readonly Geometry DocumentIcon = Geometry.Parse("M5,2 L14,2 20,8 20,22 5,22 Z M7,4 L7,20 18,20 18,10 13,10 13,4 Z M15,5 L15,8 18,8 Z");
+    public string Name => Path.GetFileName(FullPath) is { Length: > 0 } name ? name : FullPath;
+    public Geometry Icon => Folder ? FolderIcon : DocumentIcon;
+    public IBrush Color => Folder ? Brush.Parse("#E2BC79") : Brush.Parse("#8EBFC1");
+    public string Size => Folder || Bytes < 0 ? "—" : FormatBytes(Bytes);
+    public string Modified => WriteTime == default ? "" : WriteTime.ToString("yyyy-MM-dd HH:mm");
+    public MatchGroup? Group { get; set; }
+    public bool GroupStart { get; init; } = true;
+    public bool HasLine => Line.HasValue;
+    public string Prefix { get; init; } = "";
+    public string Match { get; init; } = "";
+    public string Suffix { get; init; } = "";
+    public bool HasDetail => Detail.Length > 0;
+    internal static string FormatBytes(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024d:0.#} KB",
+        < 1024L * 1024 * 1024 => $"{bytes / 1048576d:0.#} MB",
+        _ => $"{bytes / 1073741824d:0.##} GB"
+    };
+    public static Entry Read(FileSystemInfo info)
+    {
+        bool directory = info.Attributes.HasFlag(FileAttributes.Directory);
+        return new Entry(info.FullName, directory, directory ? -1 : ((FileInfo)info).Length, info.LastWriteTime);
+    }
+    public static Entry FromHit(SearchHit hit, string root, SearchOptions options, Regex? regex, bool groupStart)
+    {
+        string relative = Path.GetRelativePath(root, hit.Path);
+        string detail = Path.GetDirectoryName(relative) is { Length: > 0 } directory ? directory : ".";
+        string snippet = hit.Snippet ?? "";
+        int start = -1, length = 0;
+        if (hit.Line.HasValue)
+        {
+            if (regex == null)
+            {
+                start = snippet.IndexOf(options.Query, options.MatchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+                length = options.Query.Length;
+            }
+            else
+            {
+                try
+                {
+                    var match = regex.Match(snippet);
+                    if (match.Success) { start = match.Index; length = match.Length; }
+                }
+                catch (RegexMatchTimeoutException) { }
+            }
+        }
+        Entry entry;
+        try { entry = Read(hit.IsDirectory ? new DirectoryInfo(hit.Path) : new FileInfo(hit.Path)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { entry = new Entry(hit.Path, hit.IsDirectory, -1, default); }
+        return entry with
+        {
+            Detail = detail,
+            Line = hit.Line,
+            Snippet = hit.Snippet,
+            GroupStart = groupStart,
+            Prefix = start < 0 ? snippet : snippet[..start],
+            Match = start < 0 ? "" : snippet.Substring(start, length),
+            Suffix = start < 0 ? "" : snippet[(start + length)..]
+        };
+    }
+}

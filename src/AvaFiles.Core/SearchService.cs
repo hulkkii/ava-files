@@ -1,0 +1,396 @@
+using System.IO.Enumeration;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace AvaFiles.Core;
+
+/// <summary>Options for searching the entries below a directory.</summary>
+/// <param name="Root">The directory to search.</param>
+/// <param name="Query">A substring or regular expression. An empty query returns no hits.</param>
+/// <param name="Contents">Search file contents when true and entry names when false.</param>
+/// <param name="MatchCase">Use case-sensitive matching for the query and glob.</param>
+/// <param name="Regex">Interpret the query as a .NET regular expression.</param>
+/// <param name="Glob">A wildcard filter on each result's basename. Supports * and ?. An empty glob uses *.</param>
+/// <param name="LargeFiles">Include files larger than 16 MiB in content searches.</param>
+/// <param name="IncludeHidden">Include dot-prefixed entries and entries with the Hidden attribute.</param>
+public record SearchOptions(
+    string Root, string Query, bool Contents, bool MatchCase = false,
+    bool Regex = false, string Glob = "*", bool IncludeHidden = false, bool LargeFiles = false);
+
+/// <summary>A match with an absolute path and, for content hits, a 1-based line and snippet.</summary>
+public record SearchHit(string Path, bool IsDirectory, int? Line, string? Snippet);
+
+public sealed class SearchCoverage
+{
+    public int OpenedFiles { get; internal set; }
+    public int LargeFilesSkipped { get; internal set; }
+    public int UnreadableEntries { get; internal set; }
+    public int IncompleteFiles { get; internal set; }
+    public int LongLines { get; internal set; }
+    public int RegexTimeouts { get; internal set; }
+}
+
+public static class SearchService
+{
+    private const int MaxFileBytes = 16 * 1024 * 1024;
+    private const int MaxLineLength = 32 * 1024;
+    private const int MaxSnippetLength = 240;
+    private const int ReadBufferSize = 4096;
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(50);
+    private static readonly Encoding Utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
+
+    // Test UTF-32 before UTF-16 because their little-endian BOMs share a prefix.
+    private static readonly Encoding[] BomEncodings =
+    [
+        new UTF32Encoding(bigEndian: false, byteOrderMark: true, throwOnInvalidCharacters: true),
+        new UTF32Encoding(bigEndian: true, byteOrderMark: true, throwOnInvalidCharacters: true),
+        new UnicodeEncoding(bigEndian: false, byteOrderMark: true, throwOnInvalidBytes: true),
+        new UnicodeEncoding(bigEndian: true, byteOrderMark: true, throwOnInvalidBytes: true),
+        Utf8,
+    ];
+
+    private static readonly EnumerationOptions Enumeration = new()
+    {
+        AttributesToSkip = FileAttributes.ReparsePoint,
+        IgnoreInaccessible = false,
+    };
+
+    /// <summary>Streams matches in filesystem order. Enumerate on a background thread.</summary>
+    /// <remarks>
+    /// The root itself is excluded. Globs filter hits and do not prune traversal.
+    /// Hidden directories are pruned unless requested. Symbolic links and other reparse points
+    /// are skipped, including a reparse point passed as the root. Unreadable entries are skipped.
+    ///
+    /// Content search defaults to files up to 16 MiB. LargeFiles removes the size limit. It accepts UTF-8 and BOM-marked UTF-16 and
+    /// UTF-32. A block with invalid encoding or a control character other than tab, CR, LF or
+    /// form feed stops the current file. Any hits yielded before that block are kept.
+    /// Each matching line yields one hit. Lines longer than 32,768 UTF-16 code units are skipped.
+    /// Snippets contain up to 240 UTF-16 code units around the first match.
+    /// A 50 ms regex timeout skips the current name or the rest of the current file.
+    /// Cancellation is checked between entry reads, content blocks and regex evaluations.
+    /// A blocking filesystem call must return before enumeration can observe cancellation.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The root path or regex syntax is invalid.</exception>
+    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
+    public static IEnumerable<SearchHit> Run(SearchOptions options, CancellationToken token, SearchCoverage? coverage = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(options.Query);
+        ArgumentNullException.ThrowIfNull(options.Glob);
+        token.ThrowIfCancellationRequested();
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.Root));
+        if (options.Query.Length == 0)
+            yield break;
+
+        coverage ??= new();
+        var pattern = new SearchPattern(options, coverage);
+        var glob = options.Glob.Length == 0 ? "*" : options.Glob;
+        ContentBuffers? buffers = null;
+
+        foreach (var entry in EnumerateEntries(root, options.IncludeHidden, token, coverage))
+        {
+            if (!FileSystemName.MatchesSimpleExpression(glob, entry.Name, ignoreCase: !options.MatchCase))
+                continue;
+
+            if (!options.Contents)
+            {
+                if (pattern.TryFindMatch(entry.Name, out var index) && index >= 0)
+                {
+                    token.ThrowIfCancellationRequested();
+                    yield return new SearchHit(entry.FullName, entry is DirectoryInfo, null, null);
+                }
+            }
+            else if (entry is FileInfo file)
+            {
+                buffers ??= new ContentBuffers();
+                foreach (var hit in SearchFile(file, pattern, buffers, options.LargeFiles, token, coverage))
+                    yield return hit;
+            }
+        }
+    }
+
+    private static IEnumerable<FileSystemInfo> EnumerateEntries(
+        string root, bool includeHidden, CancellationToken token, SearchCoverage coverage)
+    {
+        var rootEntries = OpenDirectory(root, coverage);
+        if (rootEntries is null)
+            yield break;
+
+        var directories = new Stack<IEnumerator<FileSystemInfo>>();
+        directories.Push(rootEntries);
+        try
+        {
+            while (directories.TryPeek(out var entries))
+            {
+                token.ThrowIfCancellationRequested();
+                if (!TryMoveNext(entries, coverage))
+                {
+                    directories.Pop().Dispose();
+                    continue;
+                }
+
+                var entry = entries.Current;
+                if (!includeHidden && (entry.Name.StartsWith('.') ||
+                    (entry.Attributes & FileAttributes.Hidden) != 0))
+                    continue;
+
+                yield return entry;
+
+                token.ThrowIfCancellationRequested();
+                if (entry is DirectoryInfo && OpenDirectory(entry.FullName, coverage) is { } children)
+                    directories.Push(children);
+            }
+        }
+        finally
+        {
+            while (directories.TryPop(out var entries))
+                entries.Dispose();
+        }
+    }
+
+    private static IEnumerator<FileSystemInfo>? OpenDirectory(string path, SearchCoverage coverage)
+    {
+        try
+        {
+            var attributes = File.GetAttributes(path);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                return null;
+
+            return new DirectoryInfo(path).EnumerateFileSystemInfos("*", Enumeration).GetEnumerator();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            coverage.UnreadableEntries++;
+            return null;
+        }
+    }
+
+    private static bool TryMoveNext(IEnumerator<FileSystemInfo> entries, SearchCoverage coverage)
+    {
+        try
+        {
+            return entries.MoveNext();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            coverage.UnreadableEntries++;
+            return false;
+        }
+    }
+
+    private static IEnumerable<SearchHit> SearchFile(
+        FileInfo file, SearchPattern pattern, ContentBuffers buffers, bool largeFiles, CancellationToken token, SearchCoverage coverage)
+    {
+        token.ThrowIfCancellationRequested();
+        using var stream = OpenTextCandidate(file, largeFiles, coverage, out var bytesRemaining);
+        if (stream is null)
+            yield break;
+
+        Decoder? decoder = null;
+        var lineNumber = 1;
+        var lineLength = 0;
+        var lineTooLong = false;
+        var skipLf = false;
+
+        while (bytesRemaining > 0)
+        {
+            token.ThrowIfCancellationRequested();
+            var charCount = ReadTextBlock(stream, buffers, ref decoder, ref bytesRemaining);
+            if (charCount < 0) { coverage.IncompleteFiles++; yield break; }
+
+            for (var index = 0; index < charCount; index++)
+            {
+                var character = buffers.Chars[index];
+                if (skipLf && character == '\n')
+                {
+                    skipLf = false;
+                    continue;
+                }
+
+                skipLf = character == '\r';
+                if (character is '\r' or '\n')
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (!lineTooLong)
+                    {
+                        if (!pattern.TryFindMatch(buffers.Line.AsSpan(0, lineLength), out var match))
+                            yield break;
+                        if (match >= 0)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            yield return CreateContentHit(file.FullName, lineNumber, buffers.Line.AsSpan(0, lineLength), match);
+                        }
+                    }
+
+                    lineNumber++;
+                    lineLength = 0;
+                    lineTooLong = false;
+                }
+                else if (lineLength < MaxLineLength)
+                {
+                    buffers.Line[lineLength++] = character;
+                }
+                else
+                {
+                    if (!lineTooLong) coverage.LongLines++;
+                    lineTooLong = true;
+                }
+            }
+        }
+
+        token.ThrowIfCancellationRequested();
+        if (!lineTooLong && lineLength > 0 &&
+            pattern.TryFindMatch(buffers.Line.AsSpan(0, lineLength), out var lastMatch) && lastMatch >= 0)
+        {
+            token.ThrowIfCancellationRequested();
+            yield return CreateContentHit(file.FullName, lineNumber, buffers.Line.AsSpan(0, lineLength), lastMatch);
+        }
+    }
+
+    private static FileStream? OpenTextCandidate(FileInfo file, bool largeFiles, SearchCoverage coverage, out long bytesRemaining)
+    {
+        bytesRemaining = 0;
+        FileStream? stream = null;
+        try
+        {
+            file.Refresh();
+            if ((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 ||
+                file.Length <= 0)
+                return null;
+
+            if (!largeFiles && file.Length > MaxFileBytes) { coverage.LargeFilesSkipped++; return null; }
+
+            // Checking length before open also skips zero-length special files such as POSIX FIFOs.
+            stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.SequentialScan);
+            var length = stream.Length;
+            if (length <= 0 || (!largeFiles && length > MaxFileBytes))
+                return null;
+
+            coverage.OpenedFiles++;
+            bytesRemaining = length;
+            return stream;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            coverage.UnreadableEntries++;
+            return null;
+        }
+        finally
+        {
+            if (bytesRemaining == 0)
+                stream?.Dispose();
+        }
+    }
+
+    private static int ReadTextBlock(
+        FileStream stream, ContentBuffers buffers, ref Decoder? decoder, ref long bytesRemaining)
+    {
+        try
+        {
+            var bytes = buffers.Bytes.AsSpan(0, (int)Math.Min(bytesRemaining, buffers.Bytes.Length));
+            var count = decoder is null
+                ? stream.ReadAtLeast(bytes, Math.Min(4, bytes.Length), throwOnEndOfStream: false)
+                : stream.Read(bytes);
+            bytesRemaining = count == 0 ? 0 : bytesRemaining - count;
+
+            var data = bytes[..count];
+            if (decoder is null)
+            {
+                decoder = DetectEncoding(data, out var bomLength).GetDecoder();
+                data = data[bomLength..];
+            }
+
+            var charCount = decoder.GetChars(data, buffers.Chars, flush: bytesRemaining == 0);
+            foreach (var character in buffers.Chars.AsSpan(0, charCount))
+            {
+                if (char.IsControl(character) && character is not ('\t' or '\r' or '\n' or '\f'))
+                    return -1;
+            }
+
+            return charCount;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
+        {
+            return -1;
+        }
+    }
+
+    private static Encoding DetectEncoding(ReadOnlySpan<byte> prefix, out int bomLength)
+    {
+        foreach (var encoding in BomEncodings)
+        {
+            if (prefix.StartsWith(encoding.Preamble))
+            {
+                bomLength = encoding.Preamble.Length;
+                return encoding;
+            }
+        }
+
+        bomLength = 0;
+        return Utf8;
+    }
+
+    private static SearchHit CreateContentHit(string path, int lineNumber, ReadOnlySpan<char> line, int match)
+    {
+        var start = Math.Clamp(match - MaxSnippetLength / 3, 0, Math.Max(0, line.Length - MaxSnippetLength));
+        var end = Math.Min(start + MaxSnippetLength, line.Length);
+        if (start > 0 && char.IsLowSurrogate(line[start]))
+            start++;
+        if (end < line.Length && char.IsLowSurrogate(line[end]))
+            end--;
+
+        return new SearchHit(path, false, lineNumber, new string(line[start..end]));
+    }
+
+    private sealed class ContentBuffers
+    {
+        public readonly byte[] Bytes = new byte[ReadBufferSize];
+        public readonly char[] Chars = new char[Encoding.UTF8.GetMaxCharCount(ReadBufferSize)];
+        public readonly char[] Line = new char[MaxLineLength];
+    }
+
+    private sealed class SearchPattern
+    {
+        private readonly string _query;
+        private readonly StringComparison _comparison;
+        private readonly Regex? _regex;
+
+        readonly SearchCoverage coverage;
+        public SearchPattern(SearchOptions options, SearchCoverage coverage)
+        {
+            this.coverage = coverage;
+            _query = options.Query;
+            _comparison = options.MatchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            if (options.Regex)
+            {
+                var flags = RegexOptions.CultureInvariant;
+                if (!options.MatchCase)
+                    flags |= RegexOptions.IgnoreCase;
+                _regex = new Regex(_query, flags, RegexTimeout);
+            }
+        }
+
+        public bool TryFindMatch(ReadOnlySpan<char> text, out int index)
+        {
+            if (_regex is null)
+            {
+                index = text.IndexOf(_query, _comparison);
+                return true;
+            }
+
+            try
+            {
+                var matches = _regex.EnumerateMatches(text);
+                index = matches.MoveNext() ? matches.Current.Index : -1;
+                return true;
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                coverage.RegexTimeouts++;
+                index = -1;
+                return false;
+            }
+        }
+    }
+}

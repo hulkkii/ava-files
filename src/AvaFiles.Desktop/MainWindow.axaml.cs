@@ -1,0 +1,438 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using AvaFiles.Core;
+
+namespace AvaFiles.Desktop;
+
+public partial class MainWindow : Window
+{
+    sealed class FolderTab(string folder)
+    {
+        public string Folder = folder;
+        public Stack<string> Back { get; } = new();
+        public Stack<string> Forward { get; } = new();
+    }
+
+    readonly List<FolderTab> tabs = [];
+    FolderTab tab;
+    readonly List<string> pins = [];
+    readonly string settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvaFiles", "pins.json");
+    readonly string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    readonly ObservableCollection<Entry> rows = [];
+    readonly ObservableCollection<Entry> visibleHits = [];
+    CancellationTokenSource? loading;
+    FileSystemWatcher? watcher;
+    bool refreshQueued;
+    long viewVersion;
+    bool searching, results, busy;
+    int order;
+    bool descending;
+    public MainWindow() : this(null) { }
+    public MainWindow(string? start)
+    {
+        InitializeComponent();
+        tab = new(Directory.Exists(start) ? Path.GetFullPath(start!) : home);
+        tabs.Add(tab);
+        try { if (File.Exists(settings)) pins.AddRange(JsonSerializer.Deserialize<string[]>(File.ReadAllText(settings)) ?? []); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        try { SetTheme(File.Exists(ThemeFile) && File.ReadAllText(ThemeFile).Trim() == "light"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetTheme(false); }
+        LoadDensity();
+        pins.RemoveAll(string.IsNullOrWhiteSpace);
+        Files.ItemsSource = rows;
+        Files.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
+        Files.ContextMenu = new ContextMenu
+        {
+            ItemsSource = new[] {
+            Menu("Open", OpenSelected), Menu("Open containing folder", () => Reveal(this, new())),
+            Menu("Copy", () => Copy(this,new())), Menu("Move to…", () => Move(this,new())),
+            Menu("Rename", () => Rename(this,new())), Menu("Delete…", () => Delete(this,new())) }
+        };
+        SizeChanged += (_, e) =>
+        {
+            bool compact = e.NewSize.Width < (compactLayout ? 1080 : 1020);
+            if (compact != compactLayout)
+            {
+                compactLayout = compact;
+                InspectorToggle.IsChecked = PinPreview.IsChecked == true || (!compact && preferPreview);
+                UpdateInspector();
+            }
+            else LayoutPreview();
+        };
+        foreach (var filter in new[] { MatchCase, UseRegex, Hidden, LargeFiles })
+            filter.IsCheckedChanged += (_, _) => UpdateFilterLabels();
+        Glob.TextChanged += (_, _) => UpdateFilterLabels();
+        Query.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == TextBox.TextProperty && ErrorBox.IsVisible) { ErrorBox.IsVisible = false; Query.ClearValue(BorderBrushProperty); }
+        };
+        CodeView.TextArea.Bind(AvaloniaEdit.Editing.TextArea.SelectionBrushProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("RiverTextSelection"));
+        CodeView.TextArea.SelectionForeground = null;
+        Opened += async (_, _) => await Browse(tab.Folder);
+        Closed += (_, _) => { previewVersion++; highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
+        AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
+        BuildSidebar();
+    }
+
+    static MenuItem Menu(string label, Action action)
+    {
+        var item = new MenuItem { Header = label };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    void BuildSidebar()
+    {
+        Places.Children.Clear(); Drives.Children.Clear(); Pins.Children.Clear();
+        var known = new[] { ("Home", home), ("Desktop", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)),
+            ("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)), ("Downloads", Path.Combine(home,"Downloads")),
+            ("Pictures",Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)) };
+        foreach (var (name, path) in known.Where(x => Directory.Exists(x.Item2)).DistinctBy(x => x.Item2))
+            AddPlace(Places, name, path);
+        foreach (var path in pins) AddPlace(Pins, new DirectoryInfo(path).Name, path);
+        if (pins.Count == 0) Pins.Children.Add(new TextBlock { Text = "No pinned folders", Margin = new Thickness(12, 5), Classes = { "muted" } });
+        foreach (var drive in DriveInfo.GetDrives().Where(d => OperatingSystem.IsWindows() || d.Name == "/" || d.Name.StartsWith("/media/") || d.Name.StartsWith("/Volumes/") || d.Name.StartsWith("/run/media/")))
+            AddPlace(Drives, drive.Name, drive.Name);
+        PinButton.Content = pins.Contains(tab.Folder) ? "−  Unpin folder" : "＋  Pin folder";
+    }
+
+    void AddPlace(StackPanel panel, string label, string path)
+    {
+        var button = new Button { Content = label, Classes = { "quiet", "place" } };
+        ToolTip.SetTip(button, path);
+        if (tab.Folder == path) button.Classes.Add("active");
+        button.Click += async (_, _) => await Browse(path);
+        panel.Children.Add(button);
+    }
+
+    void TabStrip()
+    {
+        Tabs.Children.Clear();
+        foreach (var item in tabs)
+        {
+            var button = new Button { Content = new DirectoryInfo(item.Folder).Name, Classes = { "quiet" }, MaxWidth = 180 };
+            if (item == tab) button.Classes.Add("active");
+            ToolTip.SetTip(button, item.Folder);
+            button.Click += async (_, _) => { if (item != tab) { tab = item; await Browse(tab.Folder); } };
+            Tabs.Children.Add(button);
+            if (item == tab && tabs.Count > 1)
+            {
+                var close = new Button { Content = "×", Classes = { "quiet" } };
+                ToolTip.SetTip(close, "Close tab (Ctrl+W)");
+                close.Click += (_, _) => CloseTab();
+                Tabs.Children.Add(close);
+            }
+        }
+        BackButton.IsEnabled = tab.Back.Count > 0;
+        ForwardButton.IsEnabled = tab.Forward.Count > 0;
+    }
+
+    async void NewTab(object? sender, RoutedEventArgs e)
+    {
+        tab = new(tab.Folder); tabs.Add(tab);
+        await Browse(tab.Folder);
+    }
+    async void CloseTab()
+    {
+        if (tabs.Count < 2) return;
+        int index = tabs.IndexOf(tab);
+        tabs.Remove(tab);
+        tab = tabs[Math.Min(index, tabs.Count - 1)];
+        await Browse(tab.Folder);
+    }
+
+    async void TogglePin(object? sender, RoutedEventArgs e)
+    {
+        PinButton.IsEnabled = false;
+        if (!pins.Remove(tab.Folder)) pins.Add(tab.Folder);
+        BuildSidebar();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+            var temp = settings + "." + Guid.NewGuid().ToString("N");
+            await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(pins));
+            File.Move(temp, settings, true);
+        }
+        catch (Exception ex) { Status.Text = ex.Message; }
+        finally { PinButton.IsEnabled = true; }
+    }
+
+    void StopWatching()
+    {
+        refreshQueued = false;
+        watcher?.Dispose();
+        watcher = null;
+    }
+
+    void WatchFolder(string path)
+    {
+        try
+        {
+            watcher = new FileSystemWatcher(path) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite };
+            watcher.Created += FolderChanged;
+            watcher.Deleted += FolderChanged;
+            watcher.Renamed += FolderChanged;
+            watcher.Changed += FolderChanged;
+            watcher.EnableRaisingEvents = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException or ArgumentException)
+        {
+            StopWatching();
+        }
+    }
+
+    void FolderChanged(object sender, FileSystemEventArgs args)
+    {
+        Dispatcher.UIThread.Post(async () =>
+        {
+            if (sender != watcher || refreshQueued) return;
+            refreshQueued = true;
+            await Task.Delay(250);
+            if (sender != watcher) return;
+            refreshQueued = false;
+            if (loading == null && !busy && !results)
+                await Browse(tab.Folder, backgroundRefresh: true);
+        });
+    }
+
+    CancellationTokenSource BeginLoad()
+    {
+        StopWatching();
+        viewVersion++;
+        loading?.Cancel();
+        return loading = new();
+    }
+
+    async Task Browse(string path, int history = 0, string? select = null, bool backgroundRefresh = false)
+    {
+        using var request = BeginLoad();
+        bool hidden = Hidden.IsChecked == true;
+        searching = false; results = false;
+        SearchButton.Content = "Search"; ExitSearch.IsVisible = false;
+        BrowseHeader.IsVisible = FolderActions.IsVisible = true;
+        ResultsHeading.IsVisible = false;
+        ResetSearchFeedback();
+        var selection = backgroundRefresh ? Selected.Select(e => e.FullPath).ToHashSet() : [];
+        if (!backgroundRefresh)
+        {
+            Files.ItemsSource = null;
+            EmptyMessage.Text = "";
+            Address.Text = path;
+            Heading.Text = "Opening folder…";
+            TabStrip();
+            BuildSidebar();
+            Status.Text = "Reading folder…";
+        }
+        try
+        {
+            path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path == "~" ? home : path, tab.Folder));
+            var entries = await Task.Run(() =>
+            {
+                List<Entry> list = [];
+                foreach (var item in new DirectoryInfo(path).EnumerateFileSystemInfos())
+                {
+                    request.Token.ThrowIfCancellationRequested();
+                    try
+                    {
+                        if (hidden || (!item.Name.StartsWith('.') && !item.Attributes.HasFlag(FileAttributes.Hidden)))
+                            list.Add(Entry.Read(item));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+                return SortEntries(list);
+            }, request.Token);
+            if (request.IsCancellationRequested) return;
+            if (path != tab.Folder)
+            {
+                if (history == -1) { tab.Back.Pop(); tab.Forward.Push(tab.Folder); }
+                else { tab.Back.Push(tab.Folder); if (history == 1) tab.Forward.Pop(); else tab.Forward.Clear(); }
+                tab.Folder = path;
+            }
+            Files.ItemsSource = entries;
+            rows.Clear(); visibleHits.Clear();
+            if (selection.Count > 0)
+                foreach (var item in entries.Where(item => selection.Contains(item.FullPath))) Files.SelectedItems?.Add(item);
+            if (select != null) { Files.SelectedItem = entries.FirstOrDefault(e => e.FullPath == select); if (Files.SelectedItem != null) Files.ScrollIntoView(Files.SelectedItem); }
+            if (!backgroundRefresh) Address.Text = path;
+            Heading.Text = new DirectoryInfo(path).Name;
+            Title = $"{Heading.Text} · Ava Files";
+            Status.Text = $"{entries.Count:N0} items   ·   {path}";
+            EmptyMessage.Text = entries.Count == 0 ? "This folder is empty." : "";
+            if (!backgroundRefresh) { TabStrip(); BuildSidebar(); }
+            UpdateInspector();
+            WatchFolder(path);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (!request.IsCancellationRequested)
+            {
+                Status.Text = ex.Message; Address.Text = tab.Folder; Heading.Text = new DirectoryInfo(tab.Folder).Name;
+                EmptyMessage.Text = "Could not open folder. Choose a location or refresh.";
+            }
+        }
+        finally { if (loading == request) loading = null; }
+    }
+
+    List<Entry> SortEntries(IEnumerable<Entry> items)
+    {
+        var grouped = items.OrderByDescending(e => e.Folder);
+        return (order switch
+        {
+            1 => descending ? grouped.ThenByDescending(e => e.Bytes) : grouped.ThenBy(e => e.Bytes),
+            2 => descending ? grouped.ThenByDescending(e => e.WriteTime) : grouped.ThenBy(e => e.WriteTime),
+            _ => descending ? grouped.ThenByDescending(e => e.Name, StringComparer.OrdinalIgnoreCase) : grouped.ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+        }).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    async void Sort(int field)
+    {
+        descending = field == order && !descending; order = field;
+        if (!results) await Browse(tab.Folder);
+        else if (!searching) Files.ItemsSource = SortEntries(rows);
+    }
+    void ToggleGroup(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: Entry { Group: { } group } header }) return;
+        e.Handled = true;
+        group.Toggle();
+        int at = visibleHits.IndexOf(header) + 1;
+        for (int i = 1; i < group.Hits.Count; i++)
+        {
+            if (group.Expanded) visibleHits.Insert(at++, group.Hits[i]);
+            else visibleHits.RemoveAt(at);
+        }
+    }
+
+    void SortName(object? s, RoutedEventArgs e) => Sort(0);
+    void SortSize(object? s, RoutedEventArgs e) => Sort(1);
+    void SortDate(object? s, RoutedEventArgs e) => Sort(2);
+    async void Back(object? s, RoutedEventArgs e) { if (tab.Back.TryPeek(out var path)) await Browse(path, -1); }
+    async void Forward(object? s, RoutedEventArgs e) { if (tab.Forward.TryPeek(out var path)) await Browse(path, 1); }
+    async void Up(object? s, RoutedEventArgs e) { if (Directory.GetParent(tab.Folder) is { } p) await Browse(p.FullName); }
+    async void Refresh(object? s, RoutedEventArgs e) => await Browse(tab.Folder);
+    void HiddenChanged(object? s, RoutedEventArgs e) { if (results) _ = Search(); else Refresh(s, e); }
+    async void AddressKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter && Address.Text is { } path) { e.Handled = true; await Browse(path); Files.Focus(); } }
+    bool compactLayout, preferPreview = true;
+    void InspectorToggled(object? s, RoutedEventArgs e)
+    {
+        if (!compactLayout) preferPreview = InspectorToggle.IsChecked == true;
+        UpdateInspector();
+        if (compactLayout) FocusSelectedRow();
+    }
+    void QueryKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; _ = Search(); } }
+    void StartSearch(object? s, RoutedEventArgs e) { if (searching) loading?.Cancel(); else _ = Search(); }
+
+    async Task Search()
+    {
+        if (string.IsNullOrEmpty(Query.Text)) { await Browse(tab.Folder); Query.Focus(); return; }
+        using var request = BeginLoad();
+        var options = new SearchOptions(tab.Folder, Query.Text, Mode.SelectedIndex == 0, MatchCase.IsChecked == true,
+            UseRegex.IsChecked == true, string.IsNullOrWhiteSpace(Glob.Text) ? "*" : Glob.Text, Hidden.IsChecked == true, LargeFiles.IsChecked == true);
+        ResetSearchFeedback();
+        BrowseHeader.IsVisible = FolderActions.IsVisible = false;
+        ResultsHeading.IsVisible = true;
+        ResultsHeading.Text = $"Searching in {new DirectoryInfo(options.Root).Name}…";
+        searching = results = true;
+        ExitSearch.IsVisible = true; SearchButton.Content = "Stop"; Heading.Text = "Search results";
+        rows.Clear(); visibleHits.Clear(); Files.ItemsSource = visibleHits; EmptyMessage.Text = ""; Status.Text = $"Searching {tab.Folder}…";
+        const int limit = 10000;
+        var coverage = new SearchCoverage();
+        int fileCount = 0;
+        MatchGroup? group = null;
+        Regex? expression = null;
+        try
+        {
+            if (options.Regex)
+                expression = new Regex(options.Query, RegexOptions.CultureInvariant | (options.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase), TimeSpan.FromMilliseconds(50));
+            var token = request.Token;
+            var capped = await Task.Run(async () =>
+            {
+                var batch = new List<Entry>(64);
+                var timer = Stopwatch.StartNew();
+                int count = 0;
+                string? previous = null;
+                var root = new DirectoryInfo(options.Root);
+                var actualRoot = root.ResolveLinkTarget(true)?.FullName ?? options.Root;
+                foreach (var hit in SearchService.Run(options with { Root = actualRoot }, token, coverage))
+                {
+                    token.ThrowIfCancellationRequested();
+                    var logicalHit = actualRoot == options.Root ? hit : hit with { Path = Path.Combine(options.Root, Path.GetRelativePath(actualRoot, hit.Path)) };
+                    bool first = previous != logicalHit.Path;
+                    if (first) fileCount++;
+                    previous = logicalHit.Path;
+                    batch.Add(Entry.FromHit(logicalHit, options.Root, options, expression, first)); count++;
+                    if (batch.Count == 64 || count == 1 || timer.ElapsedMilliseconds >= 80 || count == limit)
+                    {
+                        await Flush(); timer.Restart();
+                    }
+                    if (count == limit) return true;
+                }
+                if (batch.Count > 0) await Flush();
+                return false;
+                async Task Flush()
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        if (token.IsCancellationRequested) return;
+                        foreach (var entry in batch)
+                        {
+                            if (entry.HasLine)
+                            {
+                                if (entry.GroupStart || group == null) group = new();
+                                entry.Group = group;
+                                group.Add(entry);
+                            }
+                            rows.Add(entry);
+                            if (group?.Expanded != false || entry.GroupStart) visibleHits.Add(entry);
+                        }
+                        ResultsHeading.Text = Status.Text = $"{rows.Count:N0} matches in {fileCount:N0} files   ·   Searching…";
+                    });
+                    batch.Clear();
+                }
+            }, token);
+            if (loading != request) return;
+            ResultsHeading.Text = options.Contents ? $"{rows.Count:N0} matching lines  ·  {fileCount:N0} {(fileCount == 1 ? "file" : "files")}" : $"{rows.Count:N0} matching items";
+            if (rows.Count == 0) ShowNoMatches(options, coverage);
+            Status.Text = capped ? "Showing the first 10,000 matches. Narrow your search to see more." : $"{rows.Count:N0} matches   ·   {options.Root}";
+        }
+        catch (OperationCanceledException)
+        {
+            if (loading == request) Status.Text = ResultsHeading.Text = $"Search stopped · partial results   ·   {rows.Count:N0} matches";
+        }
+        catch (RegexParseException ex)
+        {
+            if (loading == request)
+            {
+                ResultsHeading.IsVisible = false;
+                QueryError.Text = ex.Error == RegexParseError.UnterminatedBracket
+                    ? "Missing ] in the .NET regex. Close the character class or use literal text."
+                    : $"Check the .NET regex near character {ex.Offset}. {ex.Message}";
+                ErrorBox.IsVisible = true;
+                Query.BorderBrush = Brush.Parse("#E79F84");
+                Status.Text = "Invalid pattern · Search did not run";
+                Query.Focus();
+                Query.CaretIndex = Math.Min(ex.Offset, Query.Text?.Length ?? 0);
+            }
+        }
+        catch (Exception ex) { if (loading == request) { ResultsHeading.Text = "Search interrupted"; Status.Text = EmptyMessage.Text = ex.Message; } }
+        finally
+        {
+            if (loading == request)
+            {
+                loading = null; searching = false; SearchButton.Content = "Search";
+
+            }
+        }
+    }
+}

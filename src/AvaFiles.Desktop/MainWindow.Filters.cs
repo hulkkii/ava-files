@@ -1,0 +1,112 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using AvaFiles.Core;
+
+namespace AvaFiles.Desktop;
+
+public partial class MainWindow
+{
+    int rowHeight = 25;
+    string DensityFile => Path.Combine(Path.GetDirectoryName(settings)!, "row-height.txt");
+    void LoadDensity()
+    {
+        try
+        {
+            if (File.Exists(DensityFile) && int.TryParse(File.ReadAllText(DensityFile), out int saved) && saved is 22 or 25 or 28)
+                rowHeight = saved;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        ApplyDensity();
+    }
+    void ApplyDensity()
+    {
+        Resources["FileRowHeight"] = (double)rowHeight;
+        DensityButton.Content = $"Rows · {rowHeight} px";
+    }
+
+    void CycleDensity(object? s, RoutedEventArgs e)
+    {
+        rowHeight = rowHeight switch { 25 => 22, 22 => 28, _ => 25 };
+        ApplyDensity();
+        try { Directory.CreateDirectory(Path.GetDirectoryName(settings)!); File.WriteAllText(DensityFile, rowHeight.ToString()); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = ex.Message; }
+    }
+
+    void FilterToggleClick(object? sender, RoutedEventArgs e) => FilterPanel.IsVisible = FilterToggle.IsChecked == true;
+
+    void UpdateFilterLabels()
+    {
+        ActiveFilters.Children.Clear();
+        if (MatchCase.IsChecked == true) Chip("Case sensitive", () => MatchCase.IsChecked = false);
+        if (UseRegex.IsChecked == true) Chip("Regex", () => UseRegex.IsChecked = false);
+        if (Hidden.IsChecked == true) Chip("Hidden files", () => Hidden.IsChecked = false);
+        if (LargeFiles.IsChecked == true) Chip("Large files", () => LargeFiles.IsChecked = false);
+        if (!string.IsNullOrWhiteSpace(Glob.Text) && Glob.Text != "*") Chip(Glob.Text, () => Glob.Text = "");
+        int count = ActiveFilters.Children.Count;
+        FilterToggle.Content = count == 0 ? "Filters" : $"Filters ({count})";
+        if (count > 1) Chip("Clear all", () =>
+        {
+            MatchCase.IsChecked = UseRegex.IsChecked = Hidden.IsChecked = LargeFiles.IsChecked = false;
+            Glob.Text = "";
+        });
+    }
+
+    void Chip(string label, Action clear)
+    {
+        var chip = new Button
+        {
+            Content = $"{label}   ×",
+            Classes = { "active" },
+            MinHeight = 22,
+            Padding = new Avalonia.Thickness(7, 1),
+            Margin = new Avalonia.Thickness(0, 0, 4, 4),
+            MaxWidth = 210,
+            FontSize = 12
+        };
+        chip.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Delete) { e.Handled = true; chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); } };
+        ToolTip.SetTip(chip, $"Remove {label}");
+        chip.Click += async (_, _) => { clear(); if (results) await Search(); else if (label is "Hidden files" or "Clear all") await Browse(tab.Folder); };
+        ActiveFilters.Children.Add(chip);
+    }
+
+    void ResetSearchFeedback()
+    {
+        ErrorBox.IsVisible = RecoverButton.IsVisible = RecoveryHint.IsVisible = false;
+        EmptyMessage.Text = "";
+        Query.ClearValue(BorderBrushProperty);
+    }
+
+    void ShowNoMatches(SearchOptions options, SearchCoverage coverage)
+    {
+        EmptyMessage.Text = $"No matches for “{options.Query}”";
+        string scope = new DirectoryInfo(options.Root).Name;
+        bool pattern = options.Glob != "*";
+        RecoveryHint.Text = pattern ? $"Searched {scope} and its subfolders for {options.Glob}." :
+            $"Searched {scope} and its subfolders by {(options.Contents ? "file contents" : "file name")}.";
+        var details = new List<string>();
+        if (options.Contents) details.Add($"{coverage.OpenedFiles:N0} files opened");
+        if (coverage.LargeFilesSkipped > 0) details.Add($"{coverage.LargeFilesSkipped:N0} over 16 MiB skipped");
+        if (coverage.UnreadableEntries > 0) details.Add($"{coverage.UnreadableEntries:N0} inaccessible entries");
+        if (coverage.IncompleteFiles > 0) details.Add($"{coverage.IncompleteFiles:N0} binary or unreadable files");
+        if (coverage.LongLines > 0) details.Add($"{coverage.LongLines:N0} oversized lines");
+        if (coverage.RegexTimeouts > 0) details.Add($"{coverage.RegexTimeouts:N0} regex timeouts");
+        if (details.Count > 0) RecoveryHint.Text += "\n" + string.Join("  ·  ", details);
+        RecoverButton.Content = pattern ? "Search all file types" : coverage.LargeFilesSkipped > 0 ? "Include large files" : options.MatchCase || options.Regex ? "Try a plain text search" : "Edit search";
+        RecoveryHint.IsVisible = RecoverButton.IsVisible = true;
+    }
+
+    async void Recover(object? sender, RoutedEventArgs e)
+    {
+        if (RecoverButton.Content as string == "Search all file types") Glob.Text = "";
+        else if (RecoverButton.Content as string == "Include large files") LargeFiles.IsChecked = true;
+        else if (RecoverButton.Content as string == "Try a plain text search") { MatchCase.IsChecked = UseRegex.IsChecked = false; }
+        else { Query.Focus(); Query.SelectAll(); return; }
+        await Search();
+    }
+
+    async void LiteralSearch(object? sender, RoutedEventArgs e)
+    {
+        UseRegex.IsChecked = false;
+        await Search();
+    }
+}
