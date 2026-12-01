@@ -143,6 +143,10 @@ try
     CheckDeveloperWorkflow(window, root);
     CompareChecks.Run(window, Directory.CreateDirectory(Path.Combine(root, "comparison")).FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     window.Close();
+    var tabWindow = new MainWindow(root, settingsHome.FullName) { Width = 860 };
+    tabWindow.Show();
+    try { ViewChecks.CheckTabLayout(tabWindow, Wait, Check, args.Length == 1 ? args[0] : null); }
+    finally { tabWindow.Close(); }
     EverythingChecks.Run();
     Console.WriteLine("Passed desktop checks for navigation, search, preview, ZIP browsing, editor handoff, picker, split transfers and cut/paste.");
 }

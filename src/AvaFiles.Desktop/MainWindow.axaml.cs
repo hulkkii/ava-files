@@ -166,8 +166,12 @@ public partial class MainWindow : Window
 
     async void NewTab(object? sender, RoutedEventArgs e)
     {
-        tab = new(tab.Folder); tabs.Add(tab);
+        var added = tab = new(tab.Folder); tabs.Add(added);
         await Browse(tab.Folder);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (tab == added && Tabs.Children.Count > 0) Tabs.Children[^1].BringIntoView();
+        }, DispatcherPriority.Loaded);
     }
     async void CloseTab()
     {

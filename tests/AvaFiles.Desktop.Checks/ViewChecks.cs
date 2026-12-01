@@ -6,6 +6,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using AvaFiles.Desktop;
 
 static class ViewChecks
@@ -68,5 +69,30 @@ static class ViewChecks
     {
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         window.CaptureRenderedFrame()!.Save(Path.ChangeExtension(path, null) + "-" + suffix + ".png", Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+    }
+
+    public static void CheckTabLayout(MainWindow window, Action<Func<bool>, string?> wait, Action<bool, string> check, string? capture)
+    {
+        var tabs = window.FindControl<StackPanel>("Tabs")!;
+        var back = window.FindControl<Button>("BackButton")!;
+        var add = window.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == "New tab");
+        var go = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Go to…"));
+        var scroller = tabs.GetVisualAncestors().OfType<ScrollViewer>().First();
+        double X(Control c) => c.TranslatePoint(default, window)!.Value.X;
+        wait(() => tabs.Children.Count == 1 && tabs.Bounds.Width > 0, "first tab arranged");
+        var first = tabs.Children[0];
+        check(Math.Abs(X(first) - X(back)) < 1, "tab strip aligns with navigation");
+        check(Math.Abs(X(add) - X(first) - first.Bounds.Width - 4) < 1, "new tab follows the last tab");
+        for (int count = 2; count <= 12; count++)
+        {
+            add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            wait(() => tabs.Children.Count == count + 1, "added tab and active close button");
+        }
+        wait(() => scroller.Extent.Width > scroller.Viewport.Width, "tab strip overflows");
+        wait(() => scroller.Offset.X > 0 && X(tabs.Children[^1]) + tabs.Children[^1].Bounds.Width <= X(add),
+            "newest tab and close button scroll into view");
+        check(X(add) >= X(scroller) + scroller.Bounds.Width && X(add) + add.Bounds.Width <= X(go),
+            "new tab stays visible between the overflowing tabs and fixed actions");
+        if (capture != null) Save(window, capture, "tabs");
     }
 }

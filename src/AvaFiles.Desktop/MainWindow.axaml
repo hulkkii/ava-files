@@ -19,14 +19,21 @@
     <Button DockPanel.Dock="Bottom" Classes="quiet place" Content="＋  Pin current folder" Name="PinButton" Click="TogglePin"/>
     <ScrollViewer><StackPanel Spacing="4">
      <TextBlock Classes="caption" Text="PINNED" Margin="12,0,0,7"/><StackPanel Name="Pins"/>
-     <TextBlock Classes="caption" Text="PLACES" Margin="12,24,0,7"/><StackPanel Name="Places"/>
-     <TextBlock Classes="caption" Text="DRIVES" Margin="12,24,0,7"/><StackPanel Name="Drives"/>
+     <TextBlock Classes="caption" Text="PLACES" Margin="12,16,0,7"/><StackPanel Name="Places"/>
+     <TextBlock Classes="caption" Text="DRIVES" Margin="12,16,0,7"/><StackPanel Name="Drives"/>
     </StackPanel></ScrollViewer>
    </DockPanel>
   </Border>
   <Grid Grid.Column="1" Grid.ColumnSpan="2" RowDefinitions="Auto,Auto,*,Auto">
-   <Border Background="{DynamicResource RiverSidebar}" Padding="16,8" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="0,0,0,1">
-    <DockPanel><Button DockPanel.Dock="Right" Name="SplitButton" Content="Split" Classes="quiet" Click="ToggleSplit"/><Button DockPanel.Dock="Right" Content="Go to…" Classes="quiet" ToolTip.Tip="Files and commands (Ctrl+P)" Click="PickerClick"/><Button DockPanel.Dock="Right" Classes="quiet" Content="＋" AutomationProperties.Name="New tab" ToolTip.Tip="New tab (Ctrl+T)" Click="NewTab"/><ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Name="Tabs" Orientation="Horizontal" Spacing="4"/></ScrollViewer></DockPanel>
+   <Border Background="{DynamicResource RiverSidebar}" Padding="14,8" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="0,0,0,1">
+    <DockPanel>
+     <Button DockPanel.Dock="Right" Name="SplitButton" Content="Split" Classes="quiet" Click="ToggleSplit"/>
+     <Button DockPanel.Dock="Right" Content="Go to…" Classes="quiet" ToolTip.Tip="Files and commands (Ctrl+P)" Click="PickerClick"/>
+     <DockPanel HorizontalAlignment="Left">
+      <Button DockPanel.Dock="Right" Classes="quiet" Content="＋" Margin="4,0,0,0" AutomationProperties.Name="New tab" ToolTip.Tip="New tab (Ctrl+T)" Click="NewTab"/>
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Name="Tabs" Orientation="Horizontal" Spacing="4"/></ScrollViewer>
+     </DockPanel>
+    </DockPanel>
    </Border>
    <Grid Grid.Row="1" Margin="14,6" ColumnDefinitions="Auto,*,Auto">
     <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
