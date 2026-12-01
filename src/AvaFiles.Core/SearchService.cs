@@ -16,7 +16,7 @@ namespace AvaFiles.Core;
 /// <param name="IncludeHidden">Include dot-prefixed entries and entries with the Hidden attribute.</param>
 public record SearchOptions(
     string Root, string Query, bool Contents, bool MatchCase = false,
-    bool Regex = false, string Glob = "*", bool IncludeHidden = false, bool LargeFiles = false);
+    bool Regex = false, string Glob = "*", bool IncludeHidden = false, bool LargeFiles = false, bool IncludeIgnored = false);
 
 /// <summary>A match with an absolute path and, for content hits, a 1-based line and snippet.</summary>
 public record SearchHit(string Path, bool IsDirectory, int? Line, string? Snippet);
@@ -29,9 +29,10 @@ public sealed class SearchCoverage
     public int IncompleteFiles { get; internal set; }
     public int LongLines { get; internal set; }
     public int RegexTimeouts { get; internal set; }
+    public bool ArchiveReadLimitReached { get; internal set; }
 }
 
-public static class SearchService
+public static partial class SearchService
 {
     private const int MaxFileBytes = 16 * 1024 * 1024;
     private const int MaxLineLength = 32 * 1024;
@@ -93,7 +94,7 @@ public static class SearchService
         var glob = options.Glob.Length == 0 ? "*" : options.Glob;
         ContentBuffers? buffers = null;
 
-        foreach (var entry in EnumerateEntries(root, options.IncludeHidden, token, coverage))
+        foreach (var entry in EnumerateEntries(root, options.IncludeHidden, options.IncludeIgnored, token, coverage))
         {
             if (!FileSystemName.MatchesSimpleExpression(glob, entry.Name, ignoreCase: !options.MatchCase))
                 continue;
@@ -115,27 +116,31 @@ public static class SearchService
         }
     }
 
-    private static IEnumerable<FileSystemInfo> EnumerateEntries(
-        string root, bool includeHidden, CancellationToken token, SearchCoverage coverage)
+    public static IEnumerable<FileSystemInfo> EnumerateEntries(
+        string root, bool includeHidden, bool includeIgnored, CancellationToken token, SearchCoverage coverage)
     {
+        var ignored = includeIgnored ? null : RepositoryFiles.Ignored(root, token);
+        if (ignored?.Contains(root) == true) yield break;
         var rootEntries = OpenDirectory(root, coverage);
         if (rootEntries is null)
             yield break;
 
-        var directories = new Stack<IEnumerator<FileSystemInfo>>();
-        directories.Push(rootEntries);
+        var directories = new Stack<(IEnumerator<FileSystemInfo> Entries, HashSet<string>? Ignored)>();
+        directories.Push((rootEntries, ignored));
         try
         {
-            while (directories.TryPeek(out var entries))
+            while (directories.TryPeek(out var directory))
             {
                 token.ThrowIfCancellationRequested();
+                var entries = directory.Entries;
                 if (!TryMoveNext(entries, coverage))
                 {
-                    directories.Pop().Dispose();
+                    directories.Pop().Entries.Dispose();
                     continue;
                 }
 
                 var entry = entries.Current;
+                if (directory.Ignored != null && (directory.Ignored.Contains(entry.FullName) || entry.Name == ".git")) continue;
                 if (!includeHidden && (entry.Name.StartsWith('.') ||
                     (entry.Attributes & FileAttributes.Hidden) != 0))
                     continue;
@@ -143,14 +148,19 @@ public static class SearchService
                 yield return entry;
 
                 token.ThrowIfCancellationRequested();
-                if (entry is DirectoryInfo && OpenDirectory(entry.FullName, coverage) is { } children)
-                    directories.Push(children);
+                if (entry is DirectoryInfo)
+                {
+                    var childIgnore = !includeIgnored && RepositoryFiles.IsRoot(entry.FullName)
+                        ? RepositoryFiles.Ignored(entry.FullName, token) : directory.Ignored;
+                    if (OpenDirectory(entry.FullName, coverage) is { } children)
+                        directories.Push((children, childIgnore));
+                }
             }
         }
         finally
         {
-            while (directories.TryPop(out var entries))
-                entries.Dispose();
+            while (directories.TryPop(out var directory))
+                directory.Entries.Dispose();
         }
     }
 
@@ -192,6 +202,13 @@ public static class SearchService
         if (stream is null)
             yield break;
 
+        foreach (var hit in SearchText(stream, file.FullName, bytesRemaining, pattern, buffers, token, coverage))
+            yield return hit;
+    }
+
+    private static IEnumerable<SearchHit> SearchText(Stream stream, string path, long bytesRemaining,
+        SearchPattern pattern, ContentBuffers buffers, CancellationToken token, SearchCoverage coverage)
+    {
         Decoder? decoder = null;
         var lineNumber = 1;
         var lineLength = 0;
@@ -237,7 +254,7 @@ public static class SearchService
                     if (match >= 0)
                     {
                         token.ThrowIfCancellationRequested();
-                        yield return CreateContentHit(file.FullName, lineNumber, line, match);
+                        yield return CreateContentHit(path, lineNumber, line, match);
                     }
                 }
                 index += length;
@@ -253,7 +270,7 @@ public static class SearchService
             pattern.TryFindMatch(buffers.Line.AsSpan(0, lineLength), out var lastMatch) && lastMatch >= 0)
         {
             token.ThrowIfCancellationRequested();
-            yield return CreateContentHit(file.FullName, lineNumber, buffers.Line.AsSpan(0, lineLength), lastMatch);
+            yield return CreateContentHit(path, lineNumber, buffers.Line.AsSpan(0, lineLength), lastMatch);
         }
     }
 
@@ -294,7 +311,7 @@ public static class SearchService
     }
 
     private static int ReadTextBlock(
-        FileStream stream, ContentBuffers buffers, ref Decoder? decoder, ref long bytesRemaining)
+        Stream stream, ContentBuffers buffers, ref Decoder? decoder, ref long bytesRemaining)
     {
         try
         {
@@ -316,7 +333,7 @@ public static class SearchService
 
             return charCount;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or DecoderFallbackException)
         {
             return -1;
         }

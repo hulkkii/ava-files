@@ -9,7 +9,9 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
 {
     internal static readonly Geometry FolderIcon = Geometry.Parse("M2,5 L9,5 11,7 22,7 22,10 6,10 3,18 2,18 Z M7,12 L24,12 20,20 4,20 Z");
     internal static readonly Geometry DocumentIcon = Geometry.Parse("M5,2 L14,2 20,8 20,22 5,22 Z M7,4 L7,20 18,20 18,10 13,10 13,4 Z M15,5 L15,8 18,8 Z");
-    public string Name => Path.GetFileName(FullPath) is { Length: > 0 } name ? name : FullPath;
+    public bool IsArchiveMember => ArchiveLocation.IsArchiveLocation(FullPath);
+    public string Name => IsArchiveMember ? FullPath[(FullPath.LastIndexOf('/') + 1)..] :
+        Path.GetFileName(FullPath) is { Length: > 0 } name ? name : FullPath;
     public Geometry Icon => Folder ? FolderIcon : DocumentIcon;
     public IBrush Color => Folder ? Brush.Parse("#E2BC79") : Brush.Parse("#8EBFC1");
     public string Size => Folder || Bytes < 0 ? "—" : FormatBytes(Bytes);

@@ -43,6 +43,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         tab = new(Directory.Exists(start) ? Path.GetFullPath(start!) : home);
+        string? startArchive = start != null && ArchiveLocation.IsZipFile(start) && File.Exists(start)
+            ? Path.GetFullPath(start) : null;
         tabs.Add(tab);
         try { if (File.Exists(settings)) pins.AddRange(JsonSerializer.Deserialize<string[]>(File.ReadAllText(settings)) ?? []); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
@@ -52,13 +54,23 @@ public partial class MainWindow : Window
         pins.RemoveAll(string.IsNullOrWhiteSpace);
         Files.ItemsSource = rows;
         Files.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
-        Files.ContextMenu = new ContextMenu
+        var physicalActions = new[] {
+            Menu("Open in editor at line   Ctrl+E", OpenAtLine),
+            Menu("Copy to other pane", () => TransferAcross(false, false)), Menu("Move to other pane", () => TransferAcross(false, true)),
+            Menu("Cut", () => Cut(this,new())), Menu("Copy", () => Copy(this,new())), Menu("Move to…", () => Move(this,new())),
+            Menu("Rename", () => Rename(this,new())), Menu("Delete…", () => Delete(this,new())) };
+        var context = new ContextMenu
         {
-            ItemsSource = new[] {
+            ItemsSource = (MenuItem[]) [
             Menu("Open", OpenSelected), Menu("Open containing folder", () => Reveal(this, new())),
-            Menu("Copy", () => Copy(this,new())), Menu("Move to…", () => Move(this,new())),
-            Menu("Rename", () => Rename(this,new())), Menu("Delete…", () => Delete(this,new())) }
+            Menu("Copy relative path and line   Ctrl+Shift+C", CopyLocation), ..physicalActions]
         };
+        context.Opening += (_, _) =>
+        {
+            bool physical = !Selected.Any(entry => entry.IsArchiveMember);
+            foreach (var action in physicalActions) action.IsEnabled = physical;
+        };
+        Files.ContextMenu = context;
         SizeChanged += (_, e) =>
         {
             bool compact = e.NewSize.Width < (compactLayout ? 1080 : 1020);
@@ -70,17 +82,23 @@ public partial class MainWindow : Window
             }
             else LayoutPreview();
         };
-        foreach (var filter in new[] { MatchCase, UseRegex, Hidden, LargeFiles })
+        foreach (var filter in new[] { MatchCase, UseRegex, Hidden, LargeFiles, IncludeIgnored, RepoScope })
             filter.IsCheckedChanged += (_, _) => UpdateFilterLabels();
         Glob.TextChanged += (_, _) => UpdateFilterLabels();
+        OtherAddress.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) UpdateAcrossButtons(); };
+        OtherFiles.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
+        OtherFiles.ContextMenu = new ContextMenu { ItemsSource = new[] {
+            Menu("Open", OpenOther), Menu("Copy to other pane", () => TransferAcross(true, false)),
+            Menu("Move to other pane", () => TransferAcross(true, true)), Menu("Cut", () => PutFiles(OtherSelection, true)),
+            Menu("Copy", () => PutFiles(OtherSelection, false)) } };
         Query.PropertyChanged += (_, change) =>
         {
             if (change.Property == TextBox.TextProperty && ErrorBox.IsVisible) { ErrorBox.IsVisible = false; Query.ClearValue(BorderBrushProperty); }
         };
         CodeView.TextArea.Bind(AvaloniaEdit.Editing.TextArea.SelectionBrushProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("RiverTextSelection"));
         CodeView.TextArea.SelectionForeground = null;
-        Opened += async (_, _) => await Browse(tab.Folder);
-        Closed += (_, _) => { previewVersion++; highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
+        Opened += async (_, _) => await Browse(startArchive ?? tab.Folder);
+        Closed += (_, _) => { pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; archivePreview?.Cancel(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
         AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
         BuildSidebar();
     }
@@ -105,6 +123,7 @@ public partial class MainWindow : Window
         foreach (var drive in DriveInfo.GetDrives().Where(d => OperatingSystem.IsWindows() || d.Name == "/" || d.Name.StartsWith("/media/") || d.Name.StartsWith("/Volumes/") || d.Name.StartsWith("/run/media/")))
             AddPlace(Drives, drive.Name, drive.Name);
         PinButton.Content = pins.Contains(tab.Folder) ? "−  Unpin folder" : "＋  Pin folder";
+        PinButton.IsEnabled = !ArchiveLocation.IsArchiveLocation(tab.Folder);
     }
 
     void AddPlace(StackPanel panel, string label, string path)
@@ -121,7 +140,7 @@ public partial class MainWindow : Window
         Tabs.Children.Clear();
         foreach (var item in tabs)
         {
-            var button = new Button { Content = new DirectoryInfo(item.Folder).Name, Classes = { "quiet" }, MaxWidth = 180 };
+            var button = new Button { Content = ArchiveAwareName(item.Folder), Classes = { "quiet" }, MaxWidth = 180 };
             if (item == tab) button.Classes.Add("active");
             ToolTip.SetTip(button, item.Folder);
             button.Click += async (_, _) => { if (item != tab) { tab = item; await Browse(tab.Folder); } };
@@ -154,6 +173,7 @@ public partial class MainWindow : Window
 
     async void TogglePin(object? sender, RoutedEventArgs e)
     {
+        if (ArchiveDestinationBlocked(tab.Folder)) return;
         PinButton.IsEnabled = false;
         if (!pins.Remove(tab.Folder)) pins.Add(tab.Folder);
         BuildSidebar();
@@ -165,7 +185,7 @@ public partial class MainWindow : Window
             File.Move(temp, settings, true);
         }
         catch (Exception ex) { Status.Text = ex.Message; }
-        finally { PinButton.IsEnabled = true; }
+        finally { PinButton.IsEnabled = !ArchiveLocation.IsArchiveLocation(tab.Folder); }
     }
 
     void StopWatching()
@@ -238,9 +258,13 @@ public partial class MainWindow : Window
         if (!backgroundRefresh) Status.Text = "Reading folder…";
         try
         {
-            path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path == "~" ? home : path, tab.Folder));
+            path = ArchiveAwareAddress(path, tab.Folder, home);
+            bool archiveFolder = ArchiveLocation.IsArchiveLocation(path);
+            FolderActions.IsVisible = !archiveFolder;
+            if (archiveFolder) loadedSource = null;
             var (entries, keepListing) = await Task.Run(() =>
             {
+                if (archiveFolder) return (SortEntries(ReadArchiveFolder(path, hidden, request.Token)), false);
                 List<Entry> list = [];
                 foreach (var item in new DirectoryInfo(path).EnumerateFileSystemInfos())
                 {
@@ -272,7 +296,7 @@ public partial class MainWindow : Window
             rows.Clear(); visibleHits.Clear();
             if (select != null) { Files.SelectedItem = entries.FirstOrDefault(e => e.FullPath == select); if (Files.SelectedItem != null) Files.ScrollIntoView(Files.SelectedItem); }
             if (!backgroundRefresh) Address.Text = path;
-            Heading.Text = new DirectoryInfo(path).Name;
+            Heading.Text = ArchiveAwareName(path);
             Title = $"{Heading.Text} · Ava Files";
             Status.Text = $"{entries.Count:N0} items   ·   {path}";
             EmptyMessage.Text = entries.Count == 0 ? "This folder is empty." : "";
@@ -282,7 +306,7 @@ public partial class MainWindow : Window
                 BuildSidebar();
             }
             if (!keepListing) UpdateInspector();
-            WatchFolder(path);
+            if (!archiveFolder) WatchFolder(path);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -290,7 +314,8 @@ public partial class MainWindow : Window
             if (!request.IsCancellationRequested)
             {
                 Files.ItemsSource = null; displayedTab = null;
-                Status.Text = ex.Message; Address.Text = tab.Folder; Heading.Text = new DirectoryInfo(tab.Folder).Name;
+                Status.Text = ex.Message; Address.Text = tab.Folder; Heading.Text = ArchiveAwareName(tab.Folder);
+                FolderActions.IsVisible = !ArchiveLocation.IsArchiveLocation(tab.Folder);
                 EmptyMessage.Text = "Could not open folder. Choose a location or refresh.";
             }
         }
@@ -330,7 +355,18 @@ public partial class MainWindow : Window
     void SortDate(object? s, RoutedEventArgs e) => Sort(2);
     async void Back(object? s, RoutedEventArgs e) { if (tab.Back.TryPeek(out var path)) await Browse(path, -1); }
     async void Forward(object? s, RoutedEventArgs e) { if (tab.Forward.TryPeek(out var path)) await Browse(path, 1); }
-    async void Up(object? s, RoutedEventArgs e) { if (Directory.GetParent(tab.Folder) is { } p) await Browse(p.FullName); }
+    async void Up(object? s, RoutedEventArgs e)
+    {
+        string parent = ArchiveAwareParent(tab.Folder);
+        if (parent.Length == 0) return;
+        string? select = null;
+        if (ArchiveLocation.IsArchiveLocation(tab.Folder))
+        {
+            var location = ArchiveLocation.Parse(tab.Folder);
+            select = location.MemberPath.Length == 0 ? location.ArchivePath : tab.Folder;
+        }
+        await Browse(parent, select: select);
+    }
     async void Refresh(object? s, RoutedEventArgs e) => await Browse(tab.Folder);
     void HiddenChanged(object? s, RoutedEventArgs e) { if (results) _ = Search(); else Refresh(s, e); }
     async void AddressKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter && Address.Text is { } path) { e.Handled = true; await Browse(path); Files.Focus(); } }
@@ -348,12 +384,15 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrEmpty(Query.Text)) { await Browse(tab.Folder); Query.Focus(); return; }
         using var request = BeginLoad();
-        var options = new SearchOptions(tab.Folder, Query.Text, Mode.SelectedIndex == 0, MatchCase.IsChecked == true,
-            UseRegex.IsChecked == true, string.IsNullOrWhiteSpace(Glob.Text) ? "*" : Glob.Text, Hidden.IsChecked == true, LargeFiles.IsChecked == true);
+        var rootPath = RepoScope.IsChecked == true && !ArchiveLocation.IsArchiveLocation(tab.Folder) && Directory.Exists(tab.Folder)
+            ? RepositoryFiles.FindRoot(tab.Folder) ?? tab.Folder : tab.Folder;
+        if (ArchiveLocation.IsArchiveLocation(rootPath)) loadedSource = null;
+        var options = new SearchOptions(rootPath, Query.Text, Mode.SelectedIndex == 0, MatchCase.IsChecked == true,
+            UseRegex.IsChecked == true, string.IsNullOrWhiteSpace(Glob.Text) ? "*" : Glob.Text, Hidden.IsChecked == true, LargeFiles.IsChecked == true, IncludeIgnored.IsChecked == true);
         ResetSearchFeedback();
         BrowseHeader.IsVisible = FolderActions.IsVisible = false;
         ResultsHeading.IsVisible = true;
-        ResultsHeading.Text = $"Searching in {new DirectoryInfo(options.Root).Name}…";
+        ResultsHeading.Text = $"Searching in {ArchiveAwareName(options.Root)}…";
         searching = results = true;
         ExitSearch.IsVisible = true; SearchButton.Content = "Stop"; Heading.Text = "Search results";
         rows.Clear(); visibleHits.Clear(); Files.ItemsSource = visibleHits; EmptyMessage.Text = ""; Status.Text = $"Searching {tab.Folder}…";
@@ -374,16 +413,13 @@ public partial class MainWindow : Window
                 var timer = Stopwatch.StartNew();
                 int count = 0;
                 Entry? resultFile = null;
-                var root = new DirectoryInfo(options.Root);
-                var actualRoot = root.ResolveLinkTarget(true)?.FullName ?? options.Root;
-                foreach (var hit in SearchService.Run(options with { Root = actualRoot }, token, coverage))
+                foreach (var (logicalHit, archiveItem) in ArchiveAwareSearch(options, token, coverage))
                 {
                     token.ThrowIfCancellationRequested();
-                    var logicalHit = actualRoot == options.Root ? hit : hit with { Path = Path.Combine(options.Root, Path.GetRelativePath(actualRoot, hit.Path)) };
                     bool first = resultFile?.FullPath != logicalHit.Path;
                     if (first)
                     {
-                        resultFile = Entry.ReadResultFile(logicalHit, options.Root);
+                        resultFile = archiveItem == null ? Entry.ReadResultFile(logicalHit, options.Root) : ReadArchiveResult(archiveItem, options.Root);
                         fileCount++;
                     }
                     batch.Add(resultFile!.WithMatch(logicalHit, options, expression, first)); count++;
@@ -429,6 +465,7 @@ public partial class MainWindow : Window
             ResultsHeading.Text = options.Contents ? $"{rows.Count:N0} matching lines  ·  {fileCount:N0} {(fileCount == 1 ? "file" : "files")}" : $"{rows.Count:N0} matching items";
             if (rows.Count == 0) ShowNoMatches(options, coverage);
             Status.Text = capped ? "Showing the first 10,000 matches. Narrow your search to see more." : $"{rows.Count:N0} matches   ·   {options.Root}";
+            if (coverage.ArchiveReadLimitReached) Status.Text += "   ·   ZIP search size limit reached.";
         }
         catch (OperationCanceledException)
         {

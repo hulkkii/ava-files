@@ -1,0 +1,53 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text;
+
+namespace AvaFiles.Core;
+
+public static class RepositoryFiles
+{
+    internal static bool IsRoot(string folder)
+    {
+        string marker = Path.Combine(folder, ".git");
+        return File.Exists(Path.Combine(marker, "HEAD")) || File.Exists(marker);
+    }
+
+    public static string? FindRoot(string folder)
+    {
+        for (var dir = new DirectoryInfo(folder); dir != null; dir = dir.Parent)
+        {
+            if (IsRoot(dir.FullName)) return dir.FullName;
+        }
+        return null;
+    }
+
+    // Ask Git for the excluded paths, including nested ignore files and negations.
+    // --directory lets the scanner prune a whole ignored subtree in one lookup.
+    internal static HashSet<string>? Ignored(string folder, CancellationToken token)
+    {
+        if (FindRoot(folder) == null) return null;
+        var start = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8
+        };
+        foreach (var arg in new[] { "-c", "core.fsmonitor=false", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", "." })
+            start.ArgumentList.Add(arg);
+        using var git = new Process { StartInfo = start };
+        try { git.Start(); }
+        catch (Win32Exception ex) { throw new IOException("Install Git or turn on Include ignored files to search this repository.", ex); }
+        using var cancel = token.Register(() =>
+        {
+            try { if (!git.HasExited) git.Kill(); } catch (InvalidOperationException) { }
+        });
+        var error = git.StandardError.ReadToEndAsync();
+        string output = git.StandardOutput.ReadToEnd();
+        git.WaitForExit();
+        token.ThrowIfCancellationRequested();
+        if (git.ExitCode != 0) throw new IOException($"Git could not read ignore rules. {error.GetAwaiter().GetResult().Trim()}");
+        return output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(name => Path.GetFullPath(name.TrimEnd('/'), folder))
+            .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    }
+}

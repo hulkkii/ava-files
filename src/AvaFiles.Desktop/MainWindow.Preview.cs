@@ -11,12 +11,15 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using AvaloniaEdit.TextMate;
 using TextMateSharp.Grammars;
+using AvaFiles.Core;
 
 namespace AvaFiles.Desktop;
 
 public partial class MainWindow
 {
     const int PreviewLimit = 256 * 1024;
+    const int ImagePreviewLimit = 32 * 1024 * 1024;
+    CancellationTokenSource? archivePreview;
     int previewVersion;
     RegistryOptions? grammarRegistry;
     TextMate.Installation? highlighting;
@@ -81,10 +84,10 @@ public partial class MainWindow
     {
         if (!Inspector.IsVisible) expanded = false;
         Listing.IsVisible = !expanded;
-        Sidebar.IsVisible = !expanded;
+        Sidebar.IsVisible = !expanded && !(OtherPane.IsVisible && Bounds.Width < 1100);
         InspectorToggle.Content = compactLayout && !Inspector.IsVisible ? "Preview · Space" : "Preview";
         ToolTip.SetTip(InspectorToggle, "F6: focus code or list · Space in list: preview · ↑/↓: next item · Esc: return to row · Pin: keep open on resize · F4: expand");
-        bool overlay = compactLayout && !expanded;
+        bool overlay = (compactLayout || OtherPane.IsVisible) && !expanded;
         DrawerNav.IsVisible = compactLayout && Inspector.IsVisible;
         DrawerPosition.Text = $"{Files.SelectedIndex + 1:N0} of {Files.ItemCount:N0}";
         PrevItem.IsEnabled = Files.SelectedIndex > 0;
@@ -183,9 +186,11 @@ public partial class MainWindow
     async void UpdateInspector()
     {
         int version = ++previewVersion;
+        archivePreview?.Cancel();
+        archivePreview = null;
         var entry = Files.SelectedItem as Entry;
         int selected = Files.SelectedItems?.Count ?? 0;
-        SelectionBar.IsVisible = selected > 0;
+        SelectionBar.IsVisible = selected > 0 && !Selected.Any(item => item.IsArchiveMember);
         SelectionCount.Text = $"{selected} selected";
         RenameAction.IsEnabled = Selected.Length == 1;
         InspectorToggle.IsEnabled = entry != null && selected == 1;
@@ -200,7 +205,10 @@ public partial class MainWindow
         PreviewStatus.Text = "";
         if (!Inspector.IsVisible || entry == null) return;
 
-        ExternalOpen.IsVisible = !entry.Folder;
+        bool zipFile = !entry.Folder && !entry.IsArchiveMember && ArchiveLocation.IsZipFile(entry.FullPath);
+        ExternalOpen.IsVisible = !entry.Folder && !entry.IsArchiveMember;
+        ExternalOpen.Content = zipFile ? "Browse ZIP" : "Open file";
+        ToolTip.SetTip(ExternalOpen, zipFile ? "Browse ZIP contents (Ctrl+Enter)" : "Open in the system-associated application (Ctrl+Enter)");
         WrapToggle.Content = "Wrap";
         WrapToggle.IsChecked = wrapCode;
         PreviewName.Text = entry.Name;
@@ -208,24 +216,20 @@ public partial class MainWindow
         ToolTip.SetTip(PreviewName, entry.FullPath);
         RevealButton.IsVisible = results;
         if (entry.Folder) { PreviewText.Text = "Open folder to browse its contents."; return; }
+        if (zipFile) { PreviewText.Text = "Open ZIP to browse its contents."; return; }
         PreviewText.Text = "Loading preview…";
+        using var request = entry.IsArchiveMember ? new CancellationTokenSource() : null;
+        archivePreview = request;
+        var token = request?.Token ?? CancellationToken.None;
         try
         {
             if (entry.Bytes == 0) { PreviewText.Text = "Empty file"; return; }
-            var extension = Path.GetExtension(entry.FullPath);
+            var extension = Path.GetExtension(entry.Name);
             bool raster = extension.ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp" or ".bmp";
-            if (raster && entry.Bytes <= 32 * 1024 * 1024)
+            if (raster && entry.Bytes <= ImagePreviewLimit)
             {
-                var decoded = await Task.Run(() =>
-                {
-                    using var stream = OpenPreview(entry.FullPath);
-                    using var metadata = SKCodec.Create(stream);
-                    if (metadata == null) throw new IOException("Unsupported image format.");
-                    var dimensions = metadata.Info;
-                    if ((long)dimensions.Width * dimensions.Height > 24_000_000) throw new IOException("Image exceeds the 24 megapixel preview limit.");
-                    using var pixels = OpenPreview(entry.FullPath);
-                    return new Bitmap(pixels);
-                });
+                var decoded = await Task.Run(() => entry.IsArchiveMember ? ReadArchiveImage(entry.FullPath, token) :
+                    DecodePreviewImage(() => OpenPreview(entry.FullPath)), token);
                 if (version != previewVersion) { decoded.Dispose(); return; }
                 ImageView.Source = image = decoded;
                 ImageScroll.IsVisible = WrapToggle.IsVisible = true;
@@ -240,7 +244,8 @@ public partial class MainWindow
             var key = (entry.FullPath, entry.Bytes, entry.WriteTime);
             if (loadedSource != key)
             {
-                var (text, clipped, format) = await Task.Run(() => ReadPreview(entry.FullPath));
+                var (text, clipped, format) = await Task.Run(() => entry.IsArchiveMember ? ReadArchiveTextPreview(entry.FullPath, token) :
+                    ReadPreview(entry.FullPath), token);
                 if (version != previewVersion) return;
                 if (text == null) { PreviewText.Text = "Binary file · No text preview"; return; }
                 CodeView.Document = new AvaloniaEdit.Document.TextDocument(text);
@@ -283,6 +288,7 @@ public partial class MainWindow
         {
             if (version == previewVersion) { CodeView.IsVisible = WrapToggle.IsVisible = false; PreviewText.IsVisible = true; PreviewText.Text = ex.Message; }
         }
+        finally { if (archivePreview == request) archivePreview = null; }
     }
 
     static FileStream OpenPreview(string path)
@@ -291,13 +297,28 @@ public partial class MainWindow
         return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
     }
 
+    static Bitmap DecodePreviewImage(Func<Stream> open)
+    {
+        using var stream = open();
+        using var metadata = SKCodec.Create(stream);
+        if (metadata == null) throw new IOException("Unsupported image format.");
+        var dimensions = metadata.Info;
+        if ((long)dimensions.Width * dimensions.Height > 24_000_000) throw new IOException("Image exceeds the 24 megapixel preview limit.");
+        using var pixels = open();
+        return new Bitmap(pixels);
+    }
+
     static (string? Text, bool Truncated, string Format) ReadPreview(string path)
     {
         using var stream = OpenPreview(path);
         int size = (int)Math.Min(PreviewLimit, stream.Length);
         byte[] bytes = new byte[size];
         int count = stream.ReadAtLeast(bytes, size, false);
-        bool truncated = stream.Length > count;
+        return DecodePreviewText(bytes, count, stream.Length > count);
+    }
+
+    static (string? Text, bool Truncated, string Format) DecodePreviewText(byte[] bytes, int count, bool truncated)
+    {
         using var reader = new StreamReader(new MemoryStream(bytes, 0, count), Encoding.UTF8, true);
         string text = reader.ReadToEnd();
         if (text.Any(c => char.IsControl(c) && c is not ('\n' or '\t' or '\r' or '\f'))) return (null, truncated, "binary");

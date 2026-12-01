@@ -32,6 +32,8 @@ try
 
     AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
         .WithInterFont().SetupWithoutStarting();
+    ArchiveChecks.Run(root, Wait, Check);
+    Console.WriteLine("Passed ZIP browsing, search, preview and read-only checks.");
     var window = new MainWindow(root);
     window.Show();
     T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
@@ -122,8 +124,9 @@ try
     previewToggle.IsChecked=true; previewToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     Wait(() => Find<ScrollViewer>("ImageScroll").IsVisible || !string.IsNullOrEmpty(Find<TextBlock>("PreviewText").Text) && Find<TextBlock>("PreviewText").Text != "Loading preview…");
     Check(Find<TextBlock>("PreviewStatus").Text!.Contains("3 × 2"), $"Image preview: {Find<TextBlock>("PreviewText").Text}");
+    CheckDeveloperWorkflow(window, root);
     window.Close();
-    Console.WriteLine("Passed file operations, content search, inspector, reveal and history checks.");
+    Console.WriteLine("Passed desktop checks for navigation, search, preview, ZIP browsing, editor handoff, picker, split transfers and cut/paste.");
 }
 finally { sandbox.Delete(true); }
 
@@ -131,7 +134,7 @@ static void Check(bool success, string label)
 {
     if (!success) throw new Exception(label);
 }
-static void Wait(Func<bool> ready)
+static void Wait(Func<bool> ready, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(ready))] string? condition = null)
 {
     var timer = System.Diagnostics.Stopwatch.StartNew();
     do
@@ -140,5 +143,96 @@ static void Wait(Func<bool> ready)
         if (ready()) return;
         Thread.Sleep(10);
     } while (timer.Elapsed < TimeSpan.FromSeconds(8));
-    throw new TimeoutException("Desktop state did not settle.");
+    throw new TimeoutException($"Desktop state did not settle: {condition}");
+}
+
+static void CheckDeveloperWorkflow(MainWindow window, string root)
+{
+    T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+    void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    void Key(PhysicalKey key, RawInputModifiers mods = RawInputModifiers.None) => window.KeyPressQwerty(key, mods);
+    var list = Find<ListBox>("Files");
+    var other = Find<ListBox>("OtherFiles");
+    var status = Find<TextBlock>("Status");
+    window.Width = 1280;
+    string repo = Directory.CreateDirectory(Path.Combine(root, "workflow")).FullName;
+    using (var git = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", "init -q") { WorkingDirectory = repo })!)
+    { git.WaitForExit(); Check(git.ExitCode == 0, "test repository"); }
+    string src = Directory.CreateDirectory(Path.Combine(repo, "src")).FullName;
+    string dest = Directory.CreateDirectory(Path.Combine(repo, "dest")).FullName;
+    File.WriteAllText(Path.Combine(repo, ".gitignore"), "*.generated\n");
+    string source = Path.Combine(src, "MainWindow.Preview.cs");
+    File.WriteAllText(source, "first line\nunique_phrase");
+    File.WriteAllText(Path.Combine(repo, "omit.generated"), "unique_phrase");
+    File.WriteAllText(Path.Combine(repo, "readme.md"), "unique_phrase");
+    void Address(string control, string path)
+    {
+        var box = Find<TextBox>(control);
+        box.Focus(); box.Text = path; Key(PhysicalKey.Enter);
+    }
+    Address("Address", src);
+    Wait(() => list.Items.OfType<Entry>().Any(e => e.FullPath == source));
+    Find<TextBox>("Query").Text = "unique_phrase";
+    Find<CheckBox>("RepoScope").IsChecked = true;
+    Click("SearchButton");
+    Wait(() => status.Text!.StartsWith("2 matches"));
+    list.SelectedItem = list.Items.OfType<Entry>().Single(e => e.Line == 2);
+    list.Focus();
+    Key(PhysicalKey.C, RawInputModifiers.Control | RawInputModifiers.Shift);
+    Wait(() => status.Text!.StartsWith("Copied src") && status.Text.EndsWith("MainWindow.Preview.cs:2"));
+    var previousEditor = Environment.GetEnvironmentVariable("AVAFILES_EDITOR");
+    try
+    {
+        Environment.SetEnvironmentVariable("AVAFILES_EDITOR", "code");
+        var editor = MainWindow.EditorCommand((Entry)list.SelectedItem!);
+        Check(editor.ArgumentList.SequenceEqual(new[] { "--goto", source + ":2" }), "editor arguments");
+        if (!OperatingSystem.IsWindows())
+        {
+            string stub = Path.Combine(root, "test editor");
+            File.WriteAllText(stub, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\n");
+            File.SetUnixFileMode(stub, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Environment.SetEnvironmentVariable("AVAFILES_EDITOR", stub);
+            Key(PhysicalKey.E, RawInputModifiers.Control);
+            Wait(() => File.Exists(stub + ".args") && File.ReadAllLines(stub + ".args").SequenceEqual(editor.ArgumentList));
+        }
+    }
+    finally { Environment.SetEnvironmentVariable("AVAFILES_EDITOR", previousEditor); }
+    Find<CheckBox>("IncludeIgnored").IsChecked = true;
+    Click("SearchButton");
+    Wait(() => status.Text!.StartsWith("3 matches"));
+    Key(PhysicalKey.P, RawInputModifiers.Control);
+    Find<TextBox>("PickerQuery").Text = "mw prev";
+    Wait(() => Find<ListBox>("PickerList").ItemCount == 1);
+    Key(PhysicalKey.Enter);
+    Wait(() => list.SelectedItem is Entry { Name: "MainWindow.Preview.cs", Line: null });
+    Key(PhysicalKey.P, RawInputModifiers.Control);
+    Find<TextBox>("PickerQuery").Text = ">split";
+    Wait(() => Find<ListBox>("PickerList").SelectedItem?.ToString() == "Split pane");
+    Key(PhysicalKey.Enter);
+    Wait(() => other.ItemCount == 1);
+    Address("OtherAddress", dest);
+    Wait(() => other.ItemCount == 0 && Find<TextBox>("OtherAddress").Text == dest);
+    Find<TextBox>("OtherAddress").Text = src;
+    Wait(() => !Find<StackPanel>("AcrossButtons").IsEnabled);
+    Find<TextBox>("OtherAddress").Text = dest;
+    Wait(() => Find<StackPanel>("AcrossButtons").IsEnabled);
+    var copyHere = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Copy here"));
+    copyHere.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    Wait(() => other.ItemCount == 1 && File.Exists(Path.Combine(dest, "MainWindow.Preview.cs")));
+    string move = Path.Combine(src, "cut me.txt");
+    File.WriteAllText(move, "cut");
+    Wait(() => list.Items.OfType<Entry>().Any(e => e.FullPath == move));
+    list.SelectedItems?.Clear();
+    list.SelectedItem = list.Items.OfType<Entry>().Single(e => e.FullPath == move);
+    list.Focus();
+    Key(PhysicalKey.X, RawInputModifiers.Control);
+    Wait(() => status.Text!.StartsWith("Cut 1"));
+    Key(PhysicalKey.T, RawInputModifiers.Control);
+    Wait(() => Find<StackPanel>("Tabs").Children.Count > 1 && status.Text!.StartsWith("2 items"));
+    Address("Address", dest);
+    Wait(() => list.Items.OfType<Entry>().Any(e => e.FullPath == Path.Combine(dest, "MainWindow.Preview.cs")));
+    list.Focus(); Key(PhysicalKey.V, RawInputModifiers.Control);
+    Wait(() => list.ItemCount == 2 && !File.Exists(move) && File.Exists(Path.Combine(dest, "cut me.txt")));
+    list.Focus(); Key(PhysicalKey.V, RawInputModifiers.Control);
+    Wait(() => status.Text!.Contains("already been moved") || status.Text.Contains("no files"));
 }

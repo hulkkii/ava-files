@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using AvaFiles.Core;
 
 namespace AvaFiles.Desktop;
 
@@ -19,9 +20,15 @@ public partial class MainWindow
     void Shortcut(object? sender, KeyEventArgs e)
     {
         bool ctrl = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
+        if (Picker.IsVisible) { PickerShortcut(e); return; }
+        if (OtherPane.IsKeyboardFocusWithin && HandleOtherShortcut(e)) return;
         bool editing = CodeView.IsKeyboardFocusWithin || e.Source is TextBox || (e.Source as Visual)?.GetVisualAncestors().OfType<TextBox>().Any() == true;
         Action? action = (e.Key, ctrl, e.KeyModifiers) switch
         {
+            (Key.P, true, _) => ShowPicker,
+            (Key.E, true, _) when !editing => OpenAtLine,
+            (Key.C, _, KeyModifiers.Control | KeyModifiers.Shift) when !editing => CopyLocation,
+            (Key.X, true, _) when !editing => () => Cut(this, new()),
             (Key.F, true, _) => () => { if (expanded) ToggleExpanded(this, new()); Query.Focus(); Query.SelectAll(); }
             ,
             (Key.F, _, KeyModifiers.Control | KeyModifiers.Shift) => () => { FilterToggle.IsChecked = FilterToggle.IsChecked != true; FilterToggleClick(this, new()); }
@@ -71,10 +78,10 @@ public partial class MainWindow
 
     void SelectContextItem(object? sender, PointerPressedEventArgs e)
     {
-        if (!e.GetCurrentPoint(Files).Properties.IsRightButtonPressed) return;
+        if (sender is not ListBox list || !e.GetCurrentPoint(list).Properties.IsRightButtonPressed) return;
         var row = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true);
-        if (row?.DataContext is Entry entry && !row.IsSelected) Files.SelectedItem = entry;
-        if (row == null) Files.SelectedItems?.Clear();
+        if (row?.DataContext is Entry entry && !row.IsSelected) list.SelectedItem = entry;
+        if (row == null) list.SelectedItems?.Clear();
     }
 
     void ActivateItem(object? sender, TappedEventArgs e)
@@ -88,6 +95,8 @@ public partial class MainWindow
         try
         {
             if (entry.Folder) await Browse(entry.FullPath);
+            else if (entry.IsArchiveMember) OpenArchiveMemberPreview();
+            else if (ArchiveLocation.IsZipFile(entry.FullPath)) await Browse(entry.FullPath);
             else Process.Start(new ProcessStartInfo(entry.FullPath) { UseShellExecute = true })?.Dispose();
         }
         catch (Exception ex) { Status.Text = ex.Message; }
@@ -95,8 +104,9 @@ public partial class MainWindow
 
     async void Reveal(object? sender, RoutedEventArgs e)
     {
-        if (Files.SelectedItem is Entry item && Path.GetDirectoryName(item.FullPath) is { } parent)
-            await Browse(parent, select: item.FullPath);
+        if (Files.SelectedItem is not Entry item) return;
+        string parent = ArchiveAwareParent(item.FullPath);
+        if (parent.Length > 0) await Browse(parent, select: item.FullPath);
     }
 
     void SelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdateInspector();
@@ -138,6 +148,7 @@ public partial class MainWindow
     async void NewFolder(object? sender, RoutedEventArgs e)
     {
         string folder = tab.Folder;
+        if (ArchiveDestinationBlocked(folder)) return;
         if (await Prompt("New folder", "Folder name", "New folder", "Create") is { } name)
             await ChangeFiles("Creating folder…", () => FileActions.CreateFolder(folder, name));
     }
@@ -145,6 +156,7 @@ public partial class MainWindow
     async void Rename(object? sender, RoutedEventArgs e)
     {
         if (Selected is not [var entry]) { Status.Text = "Select one item to rename."; return; }
+        if (ArchiveActionsBlocked([entry])) return;
         if (await Prompt("Rename", "New name", entry.Name, "Rename") is not { } name || name == entry.Name) return;
         await ChangeFiles("Renaming…", () =>
         {
@@ -156,6 +168,7 @@ public partial class MainWindow
     async void Delete(object? sender, RoutedEventArgs e)
     {
         var items = Selected;
+        if (ArchiveActionsBlocked(items)) return;
         if (items.Length == 0) { Status.Text = "Select an item to delete."; return; }
         string what = items.Length == 1 ? items[0].FullPath : $"{items.Length} selected items";
         bool recycle = OperatingSystem.IsWindows();
@@ -177,9 +190,15 @@ public partial class MainWindow
         });
     }
 
-    async void Copy(object? sender, RoutedEventArgs e)
+    static readonly DataFormat<string> CutFormat = DataFormat.CreateStringApplicationFormat("avafiles-cut");
+    static string? cutToken;
+    static HashSet<string> pendingCut = [];
+    void Copy(object? sender, RoutedEventArgs e) => PutFiles(Selected, false);
+    void Cut(object? sender, RoutedEventArgs e) => PutFiles(Selected, true);
+
+    async void PutFiles(Entry[] selected, bool cut)
     {
-        var selected = Selected;
+        if (ArchiveActionsBlocked(selected)) return;
         if (selected.Length == 0 || Clipboard == null) { Status.Text = "Select files or folders to copy."; return; }
         try
         {
@@ -190,20 +209,57 @@ public partial class MainWindow
                 if (storage == null) throw new IOException($"Could not access {entry.Name}.");
                 items.Add(storage);
             }
-            await Clipboard.SetFilesAsync(items);
-            Status.Text = $"Copied {items.Count} items to the clipboard.";
+            var transfer = new DataTransfer();
+            string token = Guid.NewGuid().ToString("N");
+            foreach (var storage in items)
+            {
+                var item = DataTransferItem.CreateFile(storage);
+                if (cut) item.Set(CutFormat, token);
+                transfer.Add(item);
+            }
+            await Clipboard.SetDataAsync(transfer);
+            cutToken = cut ? token : null;
+            pendingCut = cut ? FileActions.TopLevel(selected.Select(e => e.FullPath)).ToHashSet() : [];
+            Status.Text = cut ? $"Cut {items.Count} items. Paste in the destination folder." : $"Copied {items.Count} items to the clipboard.";
         }
         catch (Exception ex) { Status.Text = ex.Message; }
     }
 
-    async void Paste(object? sender, RoutedEventArgs e)
+    bool PrimaryDestinationReady()
     {
-        string folder = tab.Folder;
+        if (displayedTab == tab && (loading == null || results) && Address.Text == tab.Folder) return true;
+        Status.Text = "Open the destination folder before transferring files.";
+        return false;
+    }
+
+    void Paste(object? sender, RoutedEventArgs e)
+    {
+        if (PrimaryDestinationReady()) PasteInto(tab.Folder);
+    }
+
+    async void PasteInto(string folder)
+    {
+        if (ArchiveDestinationBlocked(folder)) return;
         try
         {
-            var paths = (await Clipboard!.TryGetFilesAsync())?.Select(i => i.TryGetLocalPath() ?? throw new IOException("Only local files can be pasted.")).ToArray();
+            using var data = await Clipboard!.TryGetDataAsync();
+            var paths = (data == null ? null : await data.TryGetFilesAsync())?.Select(i => i.TryGetLocalPath() ?? throw new IOException("Only local files can be pasted.")).ToArray();
             if (paths == null || paths.Length == 0) { Status.Text = "The clipboard contains no files."; return; }
-            await ChangeFiles("Copying…", () => { foreach (var path in FileActions.TopLevel(paths)) FileActions.Transfer(path, folder, false); });
+            string? marker = await data!.TryGetValueAsync(CutFormat);
+            bool move = marker != null && marker == cutToken;
+            var remaining = pendingCut;
+            if (busy) { Status.Text = "A file operation is already running."; return; }
+            var sources = FileActions.TopLevel(paths).Where(path => !move || remaining.Contains(path)).ToArray();
+            if (sources.Length == 0) { Status.Text = "These items have already been moved."; return; }
+            await ChangeFiles(move ? "Moving…" : "Copying…", () =>
+            {
+                foreach (var path in sources)
+                {
+                    FileActions.Transfer(path, folder, move);
+                    if (move) remaining.Remove(path);
+                }
+            });
+            await RefreshOther();
         }
         catch (Exception ex) { Status.Text = ex.Message; }
     }
@@ -211,6 +267,7 @@ public partial class MainWindow
     async void Move(object? sender, RoutedEventArgs e)
     {
         var selected = Selected;
+        if (ArchiveActionsBlocked(selected)) return;
         if (selected.Length == 0) { Status.Text = "Select items to move."; return; }
         try
         {

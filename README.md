@@ -20,6 +20,24 @@ Content search reads UTF-8 and BOM-marked UTF-16 or UTF-32 text, including exten
 
 Search scans on demand and streams results. Select **Over 16 MiB** to include larger files. The scanner skips unreadable entries, nested symbolic links and lines longer than 32,768 UTF-16 code units. A binary block or invalid encoding ends the scan of that file. Regex evaluation times out after 50 ms per candidate. The results list stops at 10,000 matches. **Stop** keeps matches already displayed.
 
+### Search a repository
+
+Inside a Git worktree, Ava Files uses Git’s ignore rules, including nested `.gitignore` files. **Filters → Repo root** searches the whole worktree from a subfolder. **Include ignored files** lets you search generated output. Hidden files have their own switch. Ignore filtering requires `git` on PATH. Turn on **Include ignored files** to search without it.
+
+Select a match and press **Ctrl+E** to open its line in VS Code. Set `AVAFILES_EDITOR` to an executable path to choose another editor. Rider, IntelliJ IDEA, Sublime Text and editors accepting VS Code’s `--goto path:line` syntax are supported. **Ctrl+Shift+C** copies the repo-relative path and line, or a path relative to the current folder outside Git.
+
+## Quick navigation and split panes
+
+Press **Ctrl+P** and type parts of a filename in order. For example, `mw prev` finds `MainWindow.Preview.cs`. The picker searches the current repo, or the current folder outside Git. Use the arrow keys and **Enter** to reveal a file. Type `>` for commands such as **Open terminal here** and **Split pane**.
+
+Click **Split** to browse a second folder while keeping search results on the left. Both lists use your chosen row height. **Copy here** and **Move here** transfer the left selection to the right folder. Each list also has **Copy to other pane** and **Move to other pane** in its context menu. Use **Ctrl+X**, navigate to a different pane or tab, then press **Ctrl+V** to move local files. A cut takes effect when you paste in Ava Files. Existing destination names stop the transfer.
+
+## Browse a ZIP
+
+Open a ZIP in either pane to browse its folders. In the main pane, use the usual name or content search and select a hit to preview its line. Images and source files use the same inspector as local files. The archive stays read-only and previews read directly from the selected member. **Alt+Up** at the archive root returns to its containing folder.
+
+ZIP content search has a 256 MiB read budget. **Over 16 MiB** raises the per-member limit to 128 MiB. Nested ZIPs appear as files.
+
 ## Browse and manage files
 
 Use tabs, the editable address bar, pinned folders and the drive list to navigate. Double-click a file to open it in its associated application. The folder list refreshes when files change. Click a column heading to sort. The file list defaults to 25-pixel rows. Click **Rows** in the sidebar to cycle through 22, 25 and 28 pixels. Content results group matching lines under each file. Click the match count to fold or unfold a group.

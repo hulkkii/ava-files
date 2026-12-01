@@ -37,6 +37,8 @@ public partial class MainWindow
     void UpdateFilterLabels()
     {
         ActiveFilters.Children.Clear();
+        if (RepoScope.IsChecked == true) Chip("Repo root", () => RepoScope.IsChecked = false);
+        if (IncludeIgnored.IsChecked == true) Chip("Include ignored", () => IncludeIgnored.IsChecked = false);
         if (MatchCase.IsChecked == true) Chip("Case sensitive", () => MatchCase.IsChecked = false);
         if (UseRegex.IsChecked == true) Chip("Regex", () => UseRegex.IsChecked = false);
         if (Hidden.IsChecked == true) Chip("Hidden files", () => Hidden.IsChecked = false);
@@ -46,7 +48,7 @@ public partial class MainWindow
         FilterToggle.Content = count == 0 ? "Filters" : $"Filters ({count})";
         if (count > 1) Chip("Clear all", () =>
         {
-            MatchCase.IsChecked = UseRegex.IsChecked = Hidden.IsChecked = LargeFiles.IsChecked = false;
+            MatchCase.IsChecked = UseRegex.IsChecked = Hidden.IsChecked = LargeFiles.IsChecked = RepoScope.IsChecked = IncludeIgnored.IsChecked = false;
             Glob.Text = "";
         });
     }
@@ -79,7 +81,7 @@ public partial class MainWindow
     void ShowNoMatches(SearchOptions options, SearchCoverage coverage)
     {
         EmptyMessage.Text = $"No matches for “{options.Query}”";
-        string scope = new DirectoryInfo(options.Root).Name;
+        string scope = ArchiveAwareName(options.Root);
         bool pattern = options.Glob != "*";
         RecoveryHint.Text = pattern ? $"Searched {scope} and its subfolders for {options.Glob}." :
             $"Searched {scope} and its subfolders by {(options.Contents ? "file contents" : "file name")}.";

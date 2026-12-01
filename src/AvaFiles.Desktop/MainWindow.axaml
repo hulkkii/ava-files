@@ -19,7 +19,7 @@
   </Border>
   <Grid Grid.Column="1" Grid.ColumnSpan="2" RowDefinitions="Auto,Auto,*,Auto">
    <Border Background="{DynamicResource RiverSidebar}" Padding="16,8" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="0,0,0,1">
-    <DockPanel><Button DockPanel.Dock="Right" Classes="quiet" Content="＋" ToolTip.Tip="New tab (Ctrl+T)" Click="NewTab"/><ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Name="Tabs" Orientation="Horizontal" Spacing="4"/></ScrollViewer></DockPanel>
+    <DockPanel><Button DockPanel.Dock="Right" Name="SplitButton" Content="Split" Classes="quiet" Click="ToggleSplit"/><Button DockPanel.Dock="Right" Content="Go to…" Classes="quiet" ToolTip.Tip="Files and commands (Ctrl+P)" Click="PickerClick"/><Button DockPanel.Dock="Right" Classes="quiet" Content="＋" ToolTip.Tip="New tab (Ctrl+T)" Click="NewTab"/><ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Name="Tabs" Orientation="Horizontal" Spacing="4"/></ScrollViewer></DockPanel>
    </Border>
    <Grid Grid.Row="1" Margin="14,6" ColumnDefinitions="Auto,*,Auto">
     <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
@@ -30,7 +30,7 @@
     <TextBox Name="Address" Grid.Column="1" PlaceholderText="Folder path" KeyDown="AddressKey"/>
     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0"><Button Classes="quiet" Content="Refresh" Click="Refresh"/><ToggleButton Name="InspectorToggle" Content="Preview" IsChecked="True" Click="InspectorToggled"/></StackPanel>
    </Grid>
-   <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+   <Grid Grid.Row="2" Name="Workspace" ColumnDefinitions="*,Auto,0">
     <Grid Name="Listing" RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="14,4,14,0">
      <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
       <TextBlock Name="Heading" Text="Files" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -46,6 +46,7 @@
      <StackPanel Grid.Row="2" Spacing="4">
       <WrapPanel Name="FilterPanel" IsVisible="False" Margin="0,1,0,5">
        <CheckBox Name="MatchCase" Content="Match case" Margin="0,0,12,0"/><CheckBox Name="UseRegex" Content="Regex" Margin="0,0,12,0"/><CheckBox Name="Hidden" Content="Hidden files" Click="HiddenChanged" Margin="0,0,12,0"/>
+       <CheckBox Name="RepoScope" Content="Repo root" Margin="0,0,12,0"/><CheckBox Name="IncludeIgnored" Content="Include ignored files" Margin="0,0,12,0"/>
        <CheckBox Name="LargeFiles" Content="Over 16 MiB" Margin="0,0,12,0"/>
        <TextBox Name="Glob" Width="140" AutomationProperties.Name="File pattern" PlaceholderText="File pattern: *.cs" KeyDown="QueryKey"/>
       </WrapPanel>
@@ -61,7 +62,7 @@
       </Grid>
       <TextBlock Name="ResultsHeading" IsVisible="False" Classes="caption" Margin="4,4,0,5"/>
      </Grid>
-     <Grid Grid.Row="4"><ListBox Name="Files" SelectionMode="Multiple" Background="Transparent" DoubleTapped="ActivateItem" SelectionChanged="SelectionChanged">
+     <Grid Grid.Row="4"><ListBox Name="Files" Focusable="True" SelectionMode="Multiple" Background="Transparent" DoubleTapped="ActivateItem" SelectionChanged="SelectionChanged">
       <ListBox.ItemTemplate><DataTemplate x:DataType="local:Entry"><Panel>
        <Grid IsVisible="{Binding !HasDetail}" ColumnDefinitions="*,92,130" Height="{DynamicResource FileRowHeight}">
         <Grid ColumnDefinitions="22,*" Margin="3,0"><PathIcon Data="{Binding Icon}" Foreground="{Binding Color}" Width="15" Height="15"/><TextBlock Grid.Column="1" Margin="5,0" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Grid>
@@ -87,6 +88,15 @@
       </StackPanel>
      </Grid>
     </Grid>
+    <Border Name="OtherPane" Grid.Column="2" IsVisible="False" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource RiverBorder}" Padding="8,4">
+     <Grid RowDefinitions="Auto,Auto,*">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><Button Classes="quiet" Content="↑" Click="OtherUp" ToolTip.Tip="Parent folder"/><TextBox Grid.Column="1" Name="OtherAddress" AutomationProperties.Name="Other pane folder" KeyDown="OtherAddressKey"/></Grid>
+      <StackPanel Name="AcrossButtons" Grid.Row="1" Orientation="Horizontal"><Button Classes="quiet" Content="Copy here" Click="CopyAcross"/><Button Classes="quiet" Content="Move here" Click="MoveAcross"/></StackPanel>
+      <ListBox Grid.Row="2" Name="OtherFiles" Focusable="True" AutomationProperties.Name="Other pane files" SelectionMode="Multiple" DoubleTapped="OtherDoubleTap">
+       <ListBox.ItemTemplate><DataTemplate x:DataType="local:Entry"><Grid Height="{DynamicResource FileRowHeight}" ColumnDefinitions="22,*"><PathIcon Data="{Binding Icon}" Foreground="{Binding Color}" Width="15" Height="15"/><TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Grid></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+     </Grid>
+    </Border>
     <Border ZIndex="2" Name="Inspector" Grid.Column="1" Width="410" IsVisible="False" Background="{DynamicResource RiverSurface}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="1,0,0,0">
      <Grid RowDefinitions="Auto,Auto,*,Auto">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="12,8,7,0"><TextBlock Text="PREVIEW" Classes="caption" VerticalAlignment="Center"/><ToggleButton Grid.Column="3" Name="PinPreview" FontSize="11" MinHeight="23" ToolTip.Tip="Keep the preview open when the window narrows" Content="Pin"/>
@@ -113,6 +123,10 @@
     <Button Classes="quiet" Content="Copy" Click="Copy"/><Button Classes="quiet" Content="Move to…" Click="Move"/><Button Name="RenameAction" Classes="quiet" Content="Rename" Click="Rename"/><Button Classes="quiet" Content="Delete…" Click="Delete"/>
    </StackPanel>
   </Grid>
+  <Border Name="PickerBackdrop" Grid.ColumnSpan="3" IsVisible="{Binding #Picker.IsVisible}" ZIndex="9" Background="Transparent" PointerPressed="DismissPicker"/>
+  <Border Name="Picker" Grid.ColumnSpan="3" IsVisible="False" ZIndex="10" VerticalAlignment="Top" HorizontalAlignment="Center" Width="560" Margin="0,40,0,0" Padding="8" CornerRadius="6" Background="{DynamicResource RiverSurface}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="1">
+   <Grid RowDefinitions="Auto,Auto,*"><TextBox Name="PickerQuery" PlaceholderText="Find a file, or type > for commands" TextChanged="PickerChanged"/><TextBlock Grid.Row="1" Name="PickerStatus" Classes="muted" Margin="4"/><ListBox Grid.Row="2" Name="PickerList" Focusable="True" MaxHeight="320" DoubleTapped="PickDoubleTap"/></Grid>
+  </Border>
   <Border Grid.Row="1" Grid.ColumnSpan="3" Background="{DynamicResource RiverSidebar}" Padding="15,5"><TextBlock Name="Status" Classes="muted" TextTrimming="CharacterEllipsis" FontSize="12"/></Border>
  </Grid>
 </Window>
