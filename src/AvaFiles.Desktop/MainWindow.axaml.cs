@@ -162,7 +162,7 @@ public partial class MainWindow : Window
                 button.Classes.Add("active");
                 if (tabs.Count > 1)
                 {
-                    var close = new Button { Content = "×", Classes = { "quiet", "tab-close" } };
+                    var close = new Button { Content = new Avalonia.Controls.Shapes.Path { Classes = { "icon", "tab-dismiss" } }, Classes = { "quiet", "tab-close" } };
                     AutomationProperties.SetName(close, $"Close tab {name}");
                     ToolTip.SetTip(close, "Close tab (Ctrl+W)");
                     close.Click += (_, _) => CloseTab();

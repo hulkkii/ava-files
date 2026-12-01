@@ -30,7 +30,7 @@
      <Button DockPanel.Dock="Right" Name="SplitButton" Content="Split" Classes="quiet" Click="ToggleSplit"/>
      <Button DockPanel.Dock="Right" Content="Go to…" Classes="quiet" ToolTip.Tip="Files and commands (Ctrl+P)" Click="PickerClick"/>
      <DockPanel HorizontalAlignment="Left">
-      <Button DockPanel.Dock="Right" Classes="quiet" Content="＋" Margin="4,0,0,0" AutomationProperties.Name="New tab" ToolTip.Tip="New tab (Ctrl+T)" Click="NewTab"/>
+      <Button DockPanel.Dock="Right" Classes="quiet icon" VerticalContentAlignment="Center" Margin="4,0,0,0" AutomationProperties.Name="New tab" ToolTip.Tip="New tab (Ctrl+T)" Click="NewTab"><Path Classes="icon tab-add"/></Button>
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Name="Tabs" Orientation="Horizontal" Spacing="4"/></ScrollViewer>
      </DockPanel>
     </DockPanel>
