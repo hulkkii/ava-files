@@ -146,8 +146,11 @@ static class ViewChecks
             add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             wait(() => tabs.Children.Count == count && tabs.Children[^1].Classes.Contains("active"), "added tab becomes active");
         }
-        var newest = (Border)tabs.Children[^1];
-        wait(() => CloseIn(newest).Bounds.Width > 0, "active close button arranged");
+        // Navigation rebuilds the strip, then posts BringIntoView for the new active tab.
+        wait(() => status.Text!.EndsWith("items") && scroller.Offset.X > 0 &&
+            CloseIn(Active()).Bounds.Width > 0 && X(Active()) + Active().Bounds.Width <= X(add),
+            "final tab loaded, arranged and scrolled into view");
+        var newest = Active();
         var close = CloseIn(newest);
         var label = LabelIn(newest);
         check(tabs.Children.All(c => CloseIn(c).Bounds.Width > 0), "every tab has a close button");
