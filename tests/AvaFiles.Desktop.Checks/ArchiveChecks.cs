@@ -12,7 +12,7 @@ internal static class ArchiveChecks
 {
     public delegate void WaitFor(Func<bool> ready, [CallerArgumentExpression(nameof(ready))] string? condition = null);
 
-    public static void Run(string root, WaitFor wait, Action<bool, string> check)
+    public static void Run(string root, string settingsDirectory, WaitFor wait, Action<bool, string> check)
     {
         string folder = Directory.CreateDirectory(Path.Combine(root, "zip checks")).FullName;
         string zip = Path.Combine(folder, "bundle!.ZIP");
@@ -25,7 +25,7 @@ internal static class ArchiveChecks
         }
 
         var original = File.ReadAllBytes(zip);
-        var window = new MainWindow(folder) { Width = 1280 };
+        var window = new MainWindow(folder, settingsDirectory) { Width = 1280 };
         window.Show();
         try
         {

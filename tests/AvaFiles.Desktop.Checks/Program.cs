@@ -40,7 +40,7 @@ try
 
     AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
         .WithInterFont().SetupWithoutStarting();
-    ArchiveChecks.Run(root, Wait, Check);
+    ArchiveChecks.Run(root, settingsHome.FullName, Wait, Check);
     Console.WriteLine("Passed ZIP browsing, search, preview and read-only checks.");
     var window = new MainWindow(root, settingsHome.FullName);
     window.Show();

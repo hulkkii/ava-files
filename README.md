@@ -86,10 +86,17 @@ Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the syste
 
 ## Build and verify
 
+From the repository root with the .NET 10 SDK and Git on PATH, run the same Release build, core tests, and headless desktop checks as Windows and Linux CI.
+
 ```sh
-dotnet build AvaFiles.slnx -c Release
-dotnet test tests/AvaFiles.Core.Tests -c Release
-dotnet run --project tests/AvaFiles.Desktop.Checks -c Release
+dotnet msbuild eng/verify.proj
+```
+
+Add `-p:CaptureScreenshots=true` to save the rendered frames under `artifacts/ui-review/`. See the [UI review skill](.agents/skills/review-avalonia-ui/SKILL.md) for the available states.
+
+To package a framework-dependent Windows x64 build, run
+
+```sh
 dotnet publish src/AvaFiles.Desktop -c Release -r win-x64 --self-contained false -o artifacts/windows-x64
 ```
 

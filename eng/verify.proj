@@ -1,0 +1,13 @@
+<Project DefaultTargets="Verify">
+  <PropertyGroup>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</RepoRoot>
+    <CaptureDir>$(RepoRoot)/artifacts/ui-review</CaptureDir>
+    <CaptureArgs Condition="'$(CaptureScreenshots)' == 'true'">-- &quot;$(CaptureDir)/desktop.png&quot;</CaptureArgs>
+  </PropertyGroup>
+  <Target Name="Verify">
+    <Exec WorkingDirectory="$(RepoRoot)" Command="dotnet build AvaFiles.slnx -c Release" />
+    <Exec WorkingDirectory="$(RepoRoot)" Command="dotnet test tests/AvaFiles.Core.Tests -c Release --no-build" />
+    <MakeDir Condition="'$(CaptureScreenshots)' == 'true'" Directories="$(CaptureDir)" />
+    <Exec WorkingDirectory="$(RepoRoot)" Command="dotnet run --project tests/AvaFiles.Desktop.Checks -c Release --no-build $(CaptureArgs)" />
+  </Target>
+</Project>

@@ -13,7 +13,7 @@ public class IndexedFilesTests
             var root = temp.CreateSubdirectory("search").FullName;
             string Create(string path)
             {
-                path = Path.Combine(root, path);
+                path = Path.GetFullPath(path, root);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, "match");
                 return path;

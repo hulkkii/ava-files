@@ -269,7 +269,7 @@ public sealed class SearchServiceTests : IDisposable
 
     private string Write(string relativePath, string content)
     {
-        var path = Path.Combine(_root.FullName, relativePath);
+        var path = Path.GetFullPath(relativePath, _root.FullName);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, content);
         return path;
