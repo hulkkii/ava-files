@@ -172,14 +172,16 @@ public partial class MainWindow
         return await dialog.ShowDialog<string?>(this);
     }
 
-    async Task ChangeFiles(string label, Action operation)
+    Task ChangeFiles(string label, Action operation) => ChangeFiles(label, () => Task.Run(operation));
+
+    async Task<bool> ChangeFiles(string label, Func<Task> operation)
     {
-        if (busy) { Status.Text = "A file operation is already running."; return; }
+        if (busy) { Status.Text = "A file operation is already running."; return false; }
         long version = viewVersion;
         busy = true;
         Status.Text = label;
         string? failure = null;
-        try { await Task.Run(operation); }
+        try { await operation(); }
         catch (Exception ex) { failure = ex.Message; }
         finally { busy = false; }
         if (version == viewVersion)
@@ -187,6 +189,52 @@ public partial class MainWindow
             if (results) await Search(); else await Browse(tab.Folder);
         }
         if (failure != null) Status.Text = failure;
+        return failure == null;
+    }
+
+    enum PasteChoice { Cancel, Skip, Replace }
+    sealed record PasteConflict(string Target, string? BlockedReason);
+
+    Task<(PasteChoice Choice, bool ApplyToAll)> PromptPasteConflict(PasteConflict conflict)
+    {
+        var dialog = new Window
+        {
+            Title = "Paste conflict", Width = 440, SizeToContent = SizeToContent.Height,
+            CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        var body = new StackPanel { Margin = new Thickness(22), Spacing = 12 };
+        body.Children.Add(new TextBlock
+        {
+            Text = $"An item named “{Path.GetFileName(conflict.Target)}” already exists.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        });
+        body.Children.Add(new TextBlock
+        {
+            Text = Path.GetDirectoryName(conflict.Target), Classes = { "muted" },
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        });
+        if (conflict.BlockedReason is { } reason)
+            body.Children.Add(new TextBlock { Text = reason, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        var applyToAll = new CheckBox { Content = "Apply to all" };
+        ToolTip.SetTip(applyToAll, "Use this choice for the remaining conflicts in this paste.");
+        body.Children.Add(applyToAll);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
+        var cancel = new Button { Content = "Cancel", IsCancel = true };
+        var skip = new Button { Content = "Skip", IsDefault = true };
+        cancel.Click += (_, _) => dialog.Close((PasteChoice.Cancel, false));
+        skip.Click += (_, _) => dialog.Close((PasteChoice.Skip, applyToAll.IsChecked == true));
+        buttons.Children.Add(cancel);
+        if (conflict.BlockedReason == null)
+        {
+            var replace = new Button { Content = "Replace" };
+            replace.Click += (_, _) => dialog.Close((PasteChoice.Replace, applyToAll.IsChecked == true));
+            buttons.Children.Add(replace);
+        }
+        buttons.Children.Add(skip);
+        body.Children.Add(buttons);
+        dialog.Content = body;
+        dialog.Opened += (_, _) => skip.Focus();
+        return dialog.ShowDialog<(PasteChoice, bool)>(this);
     }
 
     async void NewFolder(object? sender, RoutedEventArgs e)
@@ -284,28 +332,80 @@ public partial class MainWindow
     async void PasteInto(string folder)
     {
         if (ArchiveDestinationBlocked(folder)) return;
+        if (Clipboard is not { } clipboard) { Status.Text = "Clipboard unavailable."; return; }
         try
         {
-            using var data = await Clipboard!.TryGetDataAsync();
-            var paths = (data == null ? null : await data.TryGetFilesAsync())?.Select(i => i.TryGetLocalPath() ?? throw new IOException("Only local files can be pasted.")).ToArray();
-            if (paths == null || paths.Length == 0) { Status.Text = "The clipboard contains no files."; return; }
-            string? marker = await data!.TryGetValueAsync(CutFormat);
-            bool move = marker != null && marker == cutToken;
-            var remaining = pendingCut;
-            if (busy) { Status.Text = "A file operation is already running."; return; }
-            var sources = FileActions.TopLevel(paths).Where(path => !move || remaining.Contains(path)).ToArray();
-            if (sources.Length == 0) { Status.Text = "These items have already been moved."; return; }
-            await ChangeFiles(move ? "Moving…" : "Copying…", () =>
+            using var data = await clipboard.TryGetDataAsync();
+            if (data == null || await data.TryGetFilesAsync() is not { Length: > 0 } items)
+            { Status.Text = "The clipboard contains no files."; return; }
+            try
             {
-                foreach (var path in sources)
+                List<(string? Source, IStorageFile? File, string Target)> transfers = [];
+                foreach (var item in items)
                 {
-                    FileActions.Transfer(path, folder, move);
-                    if (move) remaining.Remove(path);
+                    if (item.TryGetLocalPath() is { } path && Path.IsPathFullyQualified(path))
+                    {
+                        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+                        transfers.Add((path, null, FileActions.Child(folder, Path.GetFileName(path))));
+                    }
+                    else if (item is IStorageFile file) transfers.Add((null, file, FileActions.Child(folder, file.Name)));
+                    else throw new IOException("This clipboard folder has no filesystem path. Copy it to a folder in Explorer first.");
                 }
-            });
-            await RefreshOther();
+                string? marker = await data.TryGetValueAsync(CutFormat);
+                bool move = marker != null && marker == cutToken && transfers.All(transfer => transfer.Source != null);
+                var remaining = pendingCut;
+                if (busy) { Status.Text = "A file operation is already running."; return; }
+                var sources = FileActions.TopLevel(transfers.Select(transfer => transfer.Source).OfType<string>())
+                    .Where(path => !move || remaining.Contains(path))
+                    .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                if (move && sources.Count == 0) { Status.Text = "These items have already been moved."; return; }
+                int skipped = 0;
+                bool canceled = false;
+                PasteChoice? remainingChoice = null;
+                bool completed = await ChangeFiles(move ? "Moving…" : "Copying…", async () =>
+                {
+                    foreach (var (source, file, target) in transfers)
+                    {
+                        if (source != null && !sources.Remove(source)) continue;
+                        var conflict = await Task.Run(() => PasteItem(source, file, target, move, replace: false));
+                        if (conflict != null)
+                        {
+                            var choice = remainingChoice;
+                            if (choice == null || (choice == PasteChoice.Replace && conflict.BlockedReason != null))
+                            {
+                                var decision = await PromptPasteConflict(conflict);
+                                choice = decision.Choice;
+                                if (decision.ApplyToAll) remainingChoice = choice;
+                            }
+                            if (choice == PasteChoice.Cancel) { canceled = true; break; }
+                            if (choice == PasteChoice.Skip) { skipped++; continue; }
+                            await Task.Run(() => PasteItem(source, file, target, move, replace: true));
+                        }
+                        if (move) remaining.Remove(source!);
+                    }
+                });
+                bool refocusOther = OtherFiles.IsKeyboardFocusWithin;
+                await RefreshOther();
+                if (refocusOther && OtherReady && otherFolder == folder && FocusManager?.GetFocusedElement() is null)
+                    OtherFiles.Focus();
+                if (completed && canceled) Status.Text = "Paste canceled.";
+                else if (completed && skipped > 0) Status.Text = $"Skipped {skipped} {(skipped == 1 ? "item" : "items")}.";
+            }
+            finally
+            {
+                foreach (var item in items) item.Dispose();
+            }
         }
         catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
+    static PasteConflict? PasteItem(string? source, IStorageFile? file, string target, bool move, bool replace)
+    {
+        if (!replace && FileActions.TargetExists(target))
+            return new(target, FileActions.ReplacementBlocked(source, target));
+        if (source != null) FileActions.Transfer(source, Path.GetDirectoryName(target)!, move, replace);
+        else ClipboardFiles.CopyStream(file!, target, replace);
+        return null;
     }
 
     async void Move(object? sender, RoutedEventArgs e)

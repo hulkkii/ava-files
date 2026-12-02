@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
 namespace AvaFiles.Desktop;
 
 internal static class FileActions
@@ -37,12 +40,11 @@ internal static class FileActions
         finally { if (Directory.Exists(stage.FullName)) stage.Delete(); }
     }
 
-    internal static void Transfer(string source, string destination, bool move)
+    internal static void Transfer(string source, string destination, bool move, bool replace = false)
     {
         string target = Child(destination, Path.GetFileName(source));
         bool directory = File.GetAttributes(source).HasFlag(FileAttributes.Directory);
-        if (File.Exists(target) || Directory.Exists(target))
-            throw new IOException($"An item named {Path.GetFileName(target)} already exists.");
+        CheckTarget(source, target, replace);
         if (directory)
         {
             // Resolve links in both paths before checking ancestry.
@@ -53,19 +55,101 @@ internal static class FileActions
         if (move)
         {
             if (directory) Directory.Move(source, target);
-            else File.Move(source, target);
+            else if (!replace || !File.Exists(target)) File.Move(source, target);
+            else if (!TryRenameReplacing(source, target))
+            {
+                // Across volumes, finish the staged copy before replacing the target or deleting the source.
+                CheckTarget(source, target, replace: true);
+                CopyThroughStage(target, false, true, payload => CopyItem(new FileInfo(source), payload));
+                File.Delete(source);
+            }
             return;
         }
-        var stage = Stage(destination);
+        CopyThroughStage(target, directory, replace, payload =>
+            CopyItem(directory ? new DirectoryInfo(source) : new FileInfo(source), payload));
+    }
+
+    internal static void CopyStream(string target, Func<Stream> openSource, bool replace)
+    {
+        CheckTarget(null, target, replace);
+        CopyThroughStage(target, false, replace, payload =>
+        {
+            using var source = openSource();
+            using var output = File.Create(payload);
+            source.CopyTo(output);
+        });
+    }
+
+    internal static bool TargetExists(string target) => File.Exists(target) || Directory.Exists(target);
+
+    internal static string? ReplacementBlocked(string? source, string target)
+    {
+        var attributes = File.GetAttributes(target);
+        if (attributes.HasFlag(FileAttributes.Directory))
+            return "A folder with this name is already in the destination.";
+        if (attributes.HasFlag(FileAttributes.ReparsePoint))
+            return "The destination item is a link.";
+        if (source == null) return null;
+
+        var sourceAttributes = File.GetAttributes(source);
+        if (sourceAttributes.HasFlag(FileAttributes.Directory) || sourceAttributes.HasFlag(FileAttributes.ReparsePoint))
+            return "Replace is available for regular files.";
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var sourcePath = Path.Combine(Resolve(Path.GetDirectoryName(source)!), Path.GetFileName(source));
+        var targetPath = Path.Combine(Resolve(Path.GetDirectoryName(target)!), Path.GetFileName(target));
+        return string.Equals(sourcePath, targetPath, comparison) ? "This file is already in the destination folder." : null;
+    }
+
+    static void CheckTarget(string? source, string target, bool replace)
+    {
+        if (!TargetExists(target)) return;
+        if (!replace)
+            throw new IOException($"An item named {Path.GetFileName(target)} already exists.");
+        if (ReplacementBlocked(source, target) is { } reason)
+            throw new IOException(reason);
+    }
+
+    static void CopyThroughStage(string target, bool directory, bool replace, Action<string> write)
+    {
+        var stage = Stage(Path.GetDirectoryName(target)!);
         string payload = Path.Combine(stage.FullName, "item");
         try
         {
-            CopyItem(directory ? new DirectoryInfo(source) : new FileInfo(source), payload);
+            write(payload);
             if (directory) Directory.Move(payload, target);
-            else File.Move(payload, target);
+            else File.Move(payload, target, replace);
         }
         finally { Directory.Delete(stage.FullName, true); }
     }
+
+    static bool TryRenameReplacing(string source, string target)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            const uint replaceExisting = 1;
+            const int notSameDevice = 17;
+            if (MoveFileExW(ExtendedWindowsPath(source), ExtendedWindowsPath(target), replaceExisting)) return true;
+            int error = Marshal.GetLastPInvokeError();
+            if (error == notSameDevice) return false;
+            var failure = new Win32Exception(error);
+            throw new IOException(failure.Message, failure);
+        }
+
+        const int crossDevice = 18; // EXDEV on Linux and macOS.
+        try { File.Replace(source, target, null); return true; }
+        catch (IOException ex) when (ex.HResult == crossDevice) { return false; }
+    }
+
+    static string ExtendedWindowsPath(string path)
+    {
+        if (path.Length < 260 || path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
+            return path;
+        return path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool MoveFileExW(string source, string target, uint flags);
 
     static string Resolve(string path)
     {
