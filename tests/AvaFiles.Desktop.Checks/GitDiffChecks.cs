@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using AvaFiles.Core;
 using AvaFiles.Desktop;
 
@@ -40,8 +41,18 @@ static class GitDiffChecks
                 }
                 void Click(Button button)
                 {
-                    window.UpdateLayout();
-                    var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+                    Point center = default;
+                    wait(() =>
+                    {
+                        // Headless pointer input hit-tests the rendered scene, which can lag behind layout.
+                        window.UpdateLayout();
+                        using var frame = window.CaptureRenderedFrame();
+                        if (button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window) is not { } point)
+                            return false;
+                        center = point;
+                        var target = window.InputHitTest(center) as Visual;
+                        return target == button || target?.GetVisualAncestors().Contains(button) == true;
+                    }, $"pointer can reach {button.Content}");
                     window.MouseMove(center);
                     window.MouseDown(center, MouseButton.Left);
                     window.MouseUp(center, MouseButton.Left);
