@@ -70,6 +70,7 @@ static class BreadcrumbChecks
                     "commands and search options span the window above the sidebar and files");
             }
             CheckHeader();
+            check(address.Opacity == 0 && !address.IsHitTestVisible, "breadcrumb corners have no editor border behind them");
             if (capture != null) ViewChecks.Save(window, capture, "breadcrumbs");
             list.Focus();
             Key(PhysicalKey.L, RawInputModifiers.Control | RawInputModifiers.Shift);
@@ -87,6 +88,9 @@ static class BreadcrumbChecks
             wait(() => address.Text == personal);
             Click(Part(bar, "Edit path, personal")!);
             wait(() => address.IsFocused && address.SelectedText == personal && !bar.IsVisible);
+            check(address.Opacity == 1 && address.IsHitTestVisible && address.CornerRadius == bar.CornerRadius,
+                "path editing restores a single frame with the same corner radius");
+            if (capture != null) ViewChecks.Save(window, capture, "address-edit");
             window.KeyTextInput("discard this edit");
             Key(PhysicalKey.Escape);
             wait(() => address.Text == personal && list.IsKeyboardFocusWithin && bar.IsVisible);

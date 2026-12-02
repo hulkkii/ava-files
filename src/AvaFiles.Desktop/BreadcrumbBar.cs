@@ -50,8 +50,14 @@ public sealed class BreadcrumbBar : Border
         UpdateVisibility();
     }
 
-    void UpdateVisibility() =>
-        IsVisible = location != null && editor is { IsKeyboardFocusWithin: false } && editor.Text == location;
+    void UpdateVisibility()
+    {
+        if (editor == null) return;
+        IsVisible = location != null && !editor.IsKeyboardFocusWithin && editor.Text == location;
+        // Keep the editor measurable and keyboard-focusable without painting its frame behind the trail.
+        editor.Opacity = IsVisible ? 0 : 1;
+        editor.IsHitTestVisible = !IsVisible;
+    }
 
     internal void FocusParent()
     {

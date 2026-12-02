@@ -65,6 +65,7 @@
     <Style Selector="Border.resize-grip:pointerover, Border.resize-grip:focus-visible">
      <Setter Property="BorderBrush" Value="{DynamicResource RiverAccentBorder}"/>
     </Style>
+    <Style Selector="TextBox#Address, TextBox#OtherAddress"><Setter Property="CornerRadius" Value="4"/></Style>
     <Style Selector=":is(Border).breadcrumbs">
      <Setter Property="Background" Value="{DynamicResource RiverCanvas}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/>
      <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="4"/><Setter Property="Padding" Value="3,0"/>
