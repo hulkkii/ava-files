@@ -87,13 +87,12 @@ public partial class MainWindow : Window
             Menu("Open", OpenSelected), previewDiff, Menu("Compare files", () => CompareFiles(false)), Menu("Ask in River Code", () => AskInRiverCode(false)), Menu("Open containing folder", () => Reveal(this, new())),
             Menu("Copy relative path and line   Ctrl+Shift+C", CopyLocation), ..physicalActions]
         };
-        context.Opening += (_, _) =>
+        AttachFileMenu(Files, context, () =>
         {
             bool physical = !Selected.Any(entry => entry.IsArchiveMember);
-            foreach (var action in physicalActions) action.IsEnabled = physical;
+            foreach (var action in physicalActions) action.IsVisible = physical;
             previewDiff.IsVisible = GitDiffEntry(Files) != null;
-        };
-        Files.ContextMenu = context;
+        });
         SizeChanged += (_, e) =>
         {
             Sidebar.Classes.Set("short", e.NewSize.Height < 630);
@@ -110,12 +109,18 @@ public partial class MainWindow : Window
         OtherAddress.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) UpdateAcrossButtons(); };
         OtherFiles.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
         var otherPreviewDiff = Menu("Preview Git diff   Ctrl+D", () => OpenSelectedGitDiff(true));
-        var otherContext = new ContextMenu { ItemsSource = new[] {
-            Menu("Open", OpenOther), otherPreviewDiff, Menu("Compare files", () => CompareFiles(true)), Menu("Ask in River Code", () => AskInRiverCode(true)), Menu("Copy to other pane", () => TransferAcross(true, false)),
-            Menu("Move to other pane", () => TransferAcross(true, true)), Menu("Cut", () => PutFiles(OtherSelection, true)),
-            Menu("Copy", () => PutFiles(OtherSelection, false)) } };
-        otherContext.Opening += (_, _) => otherPreviewDiff.IsVisible = GitDiffEntry(OtherFiles) != null;
-        OtherFiles.ContextMenu = otherContext;
+        var otherPhysical = new[] {
+            Menu("Copy to other pane", () => TransferAcross(true, false)), Menu("Move to other pane", () => TransferAcross(true, true)),
+            Menu("Cut", () => PutFiles(OtherSelection, true)), Menu("Copy", () => PutFiles(OtherSelection, false)) };
+        var otherContext = new ContextMenu { ItemsSource = (MenuItem[]) [
+            Menu("Open", OpenOther), otherPreviewDiff, Menu("Compare files", () => CompareFiles(true)),
+            Menu("Ask in River Code", () => AskInRiverCode(true)), ..otherPhysical] };
+        AttachFileMenu(OtherFiles, otherContext, () =>
+        {
+            otherPreviewDiff.IsVisible = GitDiffEntry(OtherFiles) != null;
+            bool physical = !OtherSelection.Any(entry => entry.IsArchiveMember);
+            foreach (var action in otherPhysical) action.IsVisible = physical;
+        });
         Query.PropertyChanged += (_, change) =>
         {
             if (change.Property == TextBox.TextProperty) SearchButton.IsVisible = searching || !string.IsNullOrEmpty(Query.Text);

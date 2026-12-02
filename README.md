@@ -42,6 +42,12 @@ Press **Ctrl+P** and type parts of a filename in order. For example, `mw prev` f
 
 Click **Split** to browse a second folder while keeping search results on the left. Both lists use your chosen row height. **Copy here** and **Move here** transfer the left selection to the right folder. Each list also has **Copy to other pane** and **Move to other pane** in its context menu. Use **Ctrl+X**, navigate to a different pane or tab, then press **Ctrl+V** to move local files. A cut takes effect when you paste in Ava Files. Existing destination names stop the transfer.
 
+### Right-click files on Windows
+
+Right-click a file in either pane, or select it and press **Shift+F10**, to open the classic Explorer menu. A ZIP can offer **Extract All…** and, when the 7-Zip shell extension is enabled, **7-Zip → Extract Here**, **Extract to…**, **Test archive**, and compression commands. Windows and your installed extensions supply the commands for the selection. Select several files or folders in the same directory to archive them together.
+
+The **Ava Files** submenu contains the editor, Git, and split-pane commands. Inside a ZIP, or when selected search results span different folders, the app opens its own menu.
+
 ### Work with Git changes
 
 Inside a Git worktree, the status bar shows the focused pane’s branch and changed-file count. Click it for a repo-wide list, including deleted files. Select an entry and press **Enter** to preview its diff. File rows show staged and working-tree status in that order. For example, `M·` means staged, `·M` means modified on disk, and `??` means untracked. A dot beside a folder means it contains changes. Hover over a marker to see staged and working-tree status separately. Status loads in the background on navigation and refreshes when the window regains focus or you press **F5**.

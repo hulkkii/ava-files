@@ -1,0 +1,89 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using AvaFiles.Core;
+
+namespace AvaFiles.Desktop;
+
+public partial class MainWindow
+{
+    internal static string[] ExplorerSelection(Entry[] selection)
+    {
+        if (selection.Length == 0 || selection.Any(e => e.IsArchiveMember)) return [];
+        var paths = selection.Select(e => e.FullPath).Distinct(StringComparer.Ordinal).ToArray();
+        // BHID_SFUIObject requires a flat shell item array. Recursive search can select several parents.
+        var parent = Path.GetDirectoryName(paths[0]);
+        return parent != null && paths.All(path => StringComparer.Ordinal.Equals(Path.GetDirectoryName(path), parent))
+            ? paths : [];
+    }
+
+    void AttachFileMenu(ListBox list, ContextMenu fallback, Action updateCommands)
+    {
+        Entry[] Selection() => list == OtherFiles ? OtherSelection : Selected;
+
+        list.AddHandler(KeyUpEvent, (_, e) =>
+        {
+            if (e.Key != Key.F10 || e.KeyModifiers != KeyModifiers.Shift || list.SelectedIndex < 0) return;
+            e.Handled = true;
+            (list.ContainerFromIndex(list.SelectedIndex) ?? list).RaiseEvent(new ContextRequestedEventArgs
+                { RoutedEvent = ContextRequestedEvent });
+        }, RoutingStrategies.Tunnel);
+        // Subscribe before setting ContextMenu so Avalonia can open the fallback on an unhandled request.
+        list.ContextRequested += (_, e) =>
+        {
+            if (!OperatingSystem.IsWindows() || TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } handle)
+                return;
+            var selection = Selection();
+            var paths = ExplorerSelection(selection);
+            if (paths.Length == 0) return;
+            if (!e.TryGetPosition(list, out var position))
+            {
+                var row = list.ContainerFromIndex(list.SelectedIndex);
+                position = row?.TranslatePoint(new Point(18, row.Bounds.Height), list) ?? new Point(18, 12);
+            }
+            var point = list.PointToScreen(position);
+            updateCommands();
+            var commands = fallback.Items.OfType<MenuItem>().Where(item => item.IsVisible).ToArray();
+            try
+            {
+                using var shell = WindowsFileMenu.Create(paths, WindowsFileMenu.ShiftPressed());
+                shell.AddAppCommands(commands);
+                e.Handled = true;
+                var id = shell.Choose(this, handle.Handle, point);
+                if (id == 0) return;
+                int index = WindowsFileMenu.AppCommandIndex(id);
+                if (index < 0)
+                {
+                    // Preserve in-app folder/ZIP navigation and the app's cut/paste clipboard format.
+                    string? label = shell.Verb(id)?.ToLowerInvariant() switch
+                    {
+                        "open" when selection is [var item] && (item.Folder || ArchiveLocation.IsZipFile(item.FullPath)) => "Open",
+                        "cut" => "Cut", "copy" => "Copy", _ => null
+                    };
+                    index = Array.FindIndex(commands, command => Equals(command.Header, label));
+                    if (index < 0)
+                    {
+                        shell.Invoke(id, handle.Handle, point);
+                        if (list == OtherFiles && OtherReady) _ = RefreshOther();
+                        return;
+                    }
+                }
+                // TrackPopupMenuEx pumps messages. The folder or selection can change while the menu is open.
+                if (index < commands.Length && commands[index].IsEnabled &&
+                    ExplorerSelection(Selection()).SequenceEqual(paths, StringComparer.Ordinal))
+                    commands[index].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Status.Text = $"Windows file menu: {ex.Message}";
+            }
+        };
+        fallback.Opening += (_, e) =>
+        {
+            if (Selection().Length == 0) e.Cancel = true;
+            else updateCommands();
+        };
+        list.ContextMenu = fallback;
+    }
+}
