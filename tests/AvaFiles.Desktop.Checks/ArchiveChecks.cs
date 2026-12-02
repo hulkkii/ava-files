@@ -43,6 +43,7 @@ internal static class ArchiveChecks
             Select("bundle!.ZIP");
             Key(PhysicalKey.Enter, RawInputModifiers.Control);
             wait(() => address.Text == location.ToString() && list.ItemCount == 2);
+            check(list.Items.OfType<Entry>().Select(e => e.FileType).SequenceEqual(["Folder", "PNG image"]), "types for ZIP folders and members");
             check(!Find<StackPanel>("FolderActions").IsVisible && !Find<Button>("PinButton").IsEnabled, "read-only ZIP folder actions");
 
             Select("pixel.png");

@@ -66,6 +66,7 @@ public partial class MainWindow
             ,
             (Key.Enter, true, _) when detachedPreviewFocused => () => OpenExternal(this, new()),
             (Key.Enter, true, _) when Files.SelectedItem != null => OpenSelected,
+            (Key.Escape, _, _) when Query.IsKeyboardFocusWithin && (searching || searchDelay is { IsCancellationRequested: false }) => StopSearch,
             (Key.Escape, _, _) when !expanded && Inspector.IsKeyboardFocusWithin => LeavePreview,
             (Key.Escape, _, _) when !expanded && compactLayout && Inspector.IsVisible => () => { InspectorToggle.IsChecked = false; InspectorToggled(this, new()); FocusSelectedRow(); }
             ,
@@ -86,7 +87,7 @@ public partial class MainWindow
             (Key.Right, _, KeyModifiers.Alt) => () => Forward(this, new()),
             (Key.Up, _, KeyModifiers.Alt) => () => Up(this, new()),
             (Key.F5, _, _) => () => Refresh(this, new()),
-            (Key.Escape, _, _) when searching => () => loading?.Cancel(),
+            (Key.Escape, _, _) when searching || searchDelay is { IsCancellationRequested: false } => StopSearch,
             (Key.Escape, _, _) when results => () => Refresh(this, new()),
             (Key.N, _, KeyModifiers.Control | KeyModifiers.Shift) => () => NewFolder(this, new()),
             (Key.C, true, _) when !editing => () => Copy(this, new()),

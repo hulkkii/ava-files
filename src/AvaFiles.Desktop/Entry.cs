@@ -34,6 +34,24 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
         Path.GetFileName(FullPath) is { Length: > 0 } name ? name : FullPath;
     public Geometry Icon => Folder ? FolderIcon : DocumentIcon;
     public IBrush Color => Folder ? Brush.Parse("#E2BC79") : Brush.Parse("#8EBFC1");
+    public string FileType
+    {
+        get
+        {
+            if (Folder) return "Folder";
+            string name = Name;
+            int dot = name.LastIndexOf('.');
+            if (dot <= 0 || dot == name.Length - 1) return "File";
+            return name[(dot + 1)..].ToUpperInvariant() switch
+            {
+                "CS" => "C#", "JS" or "MJS" or "CJS" => "JavaScript", "TS" => "TypeScript",
+                "PY" => "Python", "MD" => "Markdown", "TXT" => "Text",
+                "JPG" or "JPEG" => "JPEG image", "PNG" => "PNG image",
+                "ZIP" => "ZIP archive", "7Z" => "7-Zip archive",
+                var extension => extension
+            };
+        }
+    }
     public string Size => Folder || Bytes < 0 ? "—" : FormatBytes(Bytes);
     public string Modified => WriteTime == default ? "" : WriteTime.ToString("yyyy-MM-dd HH:mm");
     public MatchGroup? Group { get; set; }

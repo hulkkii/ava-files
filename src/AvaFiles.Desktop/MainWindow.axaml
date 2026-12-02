@@ -113,23 +113,29 @@
        <Grid Name="BrowseHeader" Margin="14,0">
         <Grid.ColumnDefinitions>
          <ColumnDefinition Width="{DynamicResource FileNameColumnWidth}"/>
+         <ColumnDefinition Width="{DynamicResource FileTypeColumnWidth}"/>
          <ColumnDefinition Width="{DynamicResource FileSizeColumnWidth}"/>
          <ColumnDefinition Width="{DynamicResource FileModifiedColumnWidth}"/>
         </Grid.ColumnDefinitions>
         <Button Name="NameColumn" Classes="column" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,6,0" Click="SortName">
          <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="Name"/><Path Name="NameSort" Classes="sort-indicator" IsVisible="False"/></StackPanel>
         </Button>
-        <Button Grid.Column="1" Name="SizeColumn" Classes="column" HorizontalAlignment="Stretch" HorizontalContentAlignment="Right" Margin="0,0,10,0" Click="SortSize">
+        <Button Grid.Column="1" Name="TypeColumn" Classes="column" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,6,0" Click="SortType">
+         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="Type"/><Path Name="TypeSort" Classes="sort-indicator" Margin="0,0,0,1" IsVisible="False"/></StackPanel>
+        </Button>
+        <Button Grid.Column="2" Name="SizeColumn" Classes="column" HorizontalAlignment="Stretch" HorizontalContentAlignment="Right" Margin="0,0,10,0" Click="SortSize">
          <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="Size"/><Path Name="SizeSort" Classes="sort-indicator" IsVisible="False"/></StackPanel>
         </Button>
-        <Button Grid.Column="2" Name="ModifiedColumn" Classes="column" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,6,0" Click="SortDate">
+        <Button Grid.Column="3" Name="ModifiedColumn" Classes="column" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,6,0" Click="SortDate">
          <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="Modified"/><Path Name="ModifiedSort" Classes="sort-indicator" IsVisible="False"/></StackPanel>
         </Button>
         <Border Name="NameColumnGrip" Classes="resize-grip column-grip" BorderThickness="0,0,1,0" Margin="0,3" HorizontalAlignment="Right"
                 AutomationProperties.Name="Resize Name column" ToolTip.Tip="Resize Name column · drag or use Left/Right"/>
-        <Border Grid.Column="1" Name="SizeColumnGrip" Classes="resize-grip column-grip" BorderThickness="0,0,1,0" Margin="0,3" HorizontalAlignment="Right"
+        <Border Grid.Column="1" Name="TypeColumnGrip" Classes="resize-grip column-grip" BorderThickness="0,0,1,0" Margin="0,3" HorizontalAlignment="Right"
+                AutomationProperties.Name="Resize Type column" ToolTip.Tip="Resize Type column · drag or use Left/Right"/>
+        <Border Grid.Column="2" Name="SizeColumnGrip" Classes="resize-grip column-grip" BorderThickness="0,0,1,0" Margin="0,3" HorizontalAlignment="Right"
                 AutomationProperties.Name="Resize Size column" ToolTip.Tip="Resize Size column · drag or use Left/Right"/>
-        <Border Grid.Column="2" Name="ModifiedColumnGrip" Classes="resize-grip column-grip" BorderThickness="0,0,1,0" Margin="0,3" HorizontalAlignment="Right"
+        <Border Grid.Column="3" Name="ModifiedColumnGrip" Classes="resize-grip column-grip" BorderThickness="0,0,1,0" Margin="0,3" HorizontalAlignment="Right"
                 AutomationProperties.Name="Resize Modified column" ToolTip.Tip="Resize Modified column · drag or use Left/Right"/>
        </Grid></ScrollViewer>
       </Border>
@@ -143,12 +149,14 @@
        <Grid Name="FileRow" IsVisible="{Binding !HasDetail}" Margin="14,0" ClipToBounds="True" Height="{DynamicResource FileRowHeight}">
         <Grid.ColumnDefinitions>
          <ColumnDefinition Width="{DynamicResource FileNameColumnWidth}"/>
+         <ColumnDefinition Width="{DynamicResource FileTypeColumnWidth}"/>
          <ColumnDefinition Width="{DynamicResource FileSizeColumnWidth}"/>
          <ColumnDefinition Width="{DynamicResource FileModifiedColumnWidth}"/>
         </Grid.ColumnDefinitions>
         <Grid ColumnDefinitions="22,*,Auto" Margin="3,0"><PathIcon Data="{Binding Icon}" Foreground="{Binding Color}" Width="15" Height="15"/><TextBlock Grid.Column="1" Margin="5,0" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><TextBlock Grid.Column="2" Margin="3,0" Classes="caption" Foreground="{DynamicResource RiverAccent}" VerticalAlignment="Center" Text="{Binding GitMarker}" ToolTip.Tip="{Binding GitHint}"/></Grid>
-        <TextBlock Grid.Column="1" Text="{Binding Size}" TextAlignment="Right" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" Classes="muted" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="2" Text="{Binding Modified}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" Classes="muted" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="{Binding FileType}" TextTrimming="CharacterEllipsis" Margin="2,0,6,0" Classes="muted" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="2" Text="{Binding Size}" TextAlignment="Right" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" Classes="muted" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="3" Text="{Binding Modified}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" Classes="muted" VerticalAlignment="Center"/>
        </Grid>
        <StackPanel IsVisible="{Binding HasDetail}" Margin="20,1">
         <Grid IsVisible="{Binding GroupStart}" ColumnDefinitions="16,Auto,*,Auto" ColumnSpacing="8" Margin="0,3,0,2">

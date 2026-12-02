@@ -111,6 +111,15 @@ static class EverythingChecks
             Wait(() => provider.DocumentCanceled && status.Text!.StartsWith("Search stopped"));
             Check(results.Items.OfType<Entry>().SequenceEqual(displayedTextHits) && displayedTextHits.All(hit => hit.HasLine),
                 "stop cancels the document request and keeps displayed text hits");
+
+            provider.DocumentCanceled = provider.DocumentBlocked = false;
+            Search();
+            Wait(() => provider.DocumentBlocked);
+            Find<ComboBox>("Mode").SelectedIndex = 1;
+            Find<TextBox>("Query").Text = "Budget.pdf";
+            Wait(() => provider.DocumentCanceled && status.Text!.StartsWith("1 matching item"));
+            Check(results.Items.OfType<Entry>().Single() is { Name: "Budget.pdf", IsDocumentMatch: false, Line: null },
+                "editing during a scan cancels the index request and replaces stale hits with the new name result");
         }
         finally { window.Close(); }
 

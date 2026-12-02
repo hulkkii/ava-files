@@ -1,6 +1,6 @@
 # Ava Files
 
-Ava Files is an Avalonia desktop file explorer with recursive text search. Open a folder, press **Ctrl+F**, type a phrase, and press **Enter** or click **Search**. While a scan runs the button reads **Stop**. Each result shows the file name, its parent folder relative to the search root (for example `Archive/Meeting notes/`), the line number and the matching text. Select a result to inspect it, or use **Show in folder** to reveal the file.
+Ava Files is an Avalonia desktop file explorer with recursive text search. Open a folder, press **Ctrl+F** and type a phrase. Search starts after a 350 ms pause, or immediately if you press **Enter** or click **Search**. Editing the query cancels the previous scan. Clear the query to return to the folder. While a scan runs the button reads **Stop**. Each result shows the file name, its parent folder relative to the search root (for example `Archive/Meeting notes/`), the line number and the matching text. Select a result to inspect it, or use **Show in folder** to reveal the file.
 
 ## Run Ava Files
 
@@ -80,7 +80,7 @@ On Windows, folder tabs share the title bar with the window buttons. Use a tabâ€
 
 Click a folder in either address bar to jump to that parent. On long paths, **â€¦** lists the ancestors that do not fit. Click the current folder or press **Ctrl+L** to type a path. **Esc** returns to the listing. Breadcrumbs also work inside ZIP archives. Double-click a file to open it in its associated application. The folder list refreshes when files change.
 
-Click **Name**, **Size**, or **Modified** to sort. The arrow shows the current sort direction. Click the same heading again to reverse it. Drag the divider to the right of a heading to resize the column, or focus the divider and press Left or Right. Ava Files remembers column widths. Scroll the list horizontally when the columns extend past the pane.
+Click **Name**, **Type**, **Size**, or **Modified** to sort. Type uses the file extension and also works inside ZIPs. The arrow shows the current sort direction. Click the same heading again to reverse it. Drag the divider to the right of a heading to resize the column, or focus the divider and press Left or Right. Ava Files remembers column widths. Scroll the list horizontally when the columns extend past the pane.
 
 The file list defaults to 25-pixel rows. Open **View** at the bottom of the sidebar to choose 22, 25 or 28-pixel rows. Content results group matching lines under each file. Click the match count to fold or unfold a group.
 

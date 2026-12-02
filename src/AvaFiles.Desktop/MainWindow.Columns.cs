@@ -9,9 +9,10 @@ namespace AvaFiles.Desktop;
 
 public partial class MainWindow
 {
-    sealed record FileColumnWidths(double? Name = null, double Size = 92, double Modified = 130);
+    sealed record FileColumnWidths(double? Name = null, double Size = 92, double Modified = 130, double Type = 88);
 
     const double MinNameColumn = 96;
+    const double MinTypeColumn = 60;
     const double MinSizeColumn = 54;
     const double MinModifiedColumn = 88;
     const double MaxFileColumn = 4096;
@@ -42,8 +43,9 @@ public partial class MainWindow
                 scroll.Offset = new(FileHeaderScroller.Offset.X, scroll.Offset.Y);
         };
         BindGrip(NameColumnGrip, 0);
-        BindGrip(SizeColumnGrip, 1);
-        BindGrip(ModifiedColumnGrip, 2);
+        BindGrip(TypeColumnGrip, 1);
+        BindGrip(SizeColumnGrip, 2);
+        BindGrip(ModifiedColumnGrip, 3);
         UpdateFileSortIndicator();
 
         void BindGrip(Border grip, int column) =>
@@ -57,9 +59,11 @@ public partial class MainWindow
         double space = viewport - BrowseHeader.Margin.Left - BrowseHeader.Margin.Right;
         double modified = Math.Clamp(fileColumnWidths.Modified, MinModifiedColumn, MaxFileColumn);
         double size = Math.Clamp(fileColumnWidths.Size, MinSizeColumn, MaxFileColumn);
-        double name = Math.Clamp(fileColumnWidths.Name ?? space - modified - size, MinNameColumn, MaxFileColumn);
+        double type = Math.Clamp(fileColumnWidths.Type, MinTypeColumn, MaxFileColumn);
+        double name = Math.Clamp(fileColumnWidths.Name ?? space - type - size - modified, MinNameColumn, MaxFileColumn);
 
         SetWidth("FileNameColumnWidth", name);
+        SetWidth("FileTypeColumnWidth", type);
         SetWidth("FileSizeColumnWidth", size);
         SetWidth("FileModifiedColumnWidth", modified);
 
@@ -93,7 +97,8 @@ public partial class MainWindow
         double minimum = column switch
         {
             0 => MinNameColumn,
-            1 => MinSizeColumn,
+            1 => MinTypeColumn,
+            2 => MinSizeColumn,
             _ => MinModifiedColumn
         };
         double width = Math.Clamp(requestedWidth, minimum, MaxFileColumn);
@@ -103,7 +108,8 @@ public partial class MainWindow
         fileColumnWidths = column switch
         {
             0 => fileColumnWidths with { Name = width },
-            1 => fileColumnWidths with { Name = name, Size = width },
+            1 => fileColumnWidths with { Name = name, Type = width },
+            2 => fileColumnWidths with { Name = name, Size = width },
             _ => fileColumnWidths with { Name = name, Modified = width }
         };
         LayoutFileColumns();
@@ -122,8 +128,9 @@ public partial class MainWindow
     void UpdateFileSortIndicator()
     {
         SetIndicator(NameColumn, NameSort, "Name", order == 0);
-        SetIndicator(SizeColumn, SizeSort, "Size", order == 1);
-        SetIndicator(ModifiedColumn, ModifiedSort, "Modified", order == 2);
+        SetIndicator(TypeColumn, TypeSort, "Type", order == 1);
+        SetIndicator(SizeColumn, SizeSort, "Size", order == 2);
+        SetIndicator(ModifiedColumn, ModifiedSort, "Modified", order == 3);
 
         void SetIndicator(Button button, ShapePath indicator, string label, bool active)
         {

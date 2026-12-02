@@ -31,6 +31,8 @@ public partial class MainWindow : Window
     readonly string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     readonly List<Entry> rows = [];
     readonly AvaloniaList<Entry> visibleHits = [];
+    CancellationTokenSource? searchDelay;
+    Task folderLoad = Task.CompletedTask;
     CancellationTokenSource? loading;
     FileSystemWatcher? watcher;
     bool refreshQueued;
@@ -123,14 +125,19 @@ public partial class MainWindow : Window
         });
         Query.PropertyChanged += (_, change) =>
         {
-            if (change.Property == TextBox.TextProperty) SearchButton.IsVisible = searching || !string.IsNullOrEmpty(Query.Text);
-            if (change.Property == TextBox.TextProperty && ErrorBox.IsVisible) { ErrorBox.IsVisible = false; Query.ClearValue(BorderBrushProperty); }
+            if (change.Property != TextBox.TextProperty) return;
+            bool hasQuery = !string.IsNullOrEmpty(Query.Text);
+            SearchButton.IsVisible = searching || hasQuery;
+            if (ErrorBox.IsVisible) { ErrorBox.IsVisible = false; Query.ClearValue(BorderBrushProperty); }
+            StopSearch();
+            if (hasQuery) _ = SearchAfterTyping();
+            else if (results) _ = Browse(tab.Folder);
         };
         CodeView.TextArea.Bind(AvaloniaEdit.Editing.TextArea.SelectionBrushProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("RiverTextSelection"));
         CodeView.TextArea.SelectionForeground = null;
         CodeView.TextArea.LeftMargins.Add(new Border { Width = 7, IsHitTestVisible = false });
         Opened += async (_, _) => await Browse(startArchive ?? tab.Folder);
-        Closed += (_, _) => { pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
+        Closed += (_, _) => { searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
         AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
         BuildSidebar();
     }
@@ -368,7 +375,13 @@ public partial class MainWindow : Window
         return loading = new();
     }
 
-    async Task Browse(string path, int history = 0, string? select = null, bool backgroundRefresh = false)
+    Task Browse(string path, int history = 0, string? select = null, bool backgroundRefresh = false)
+    {
+        if (!backgroundRefresh) searchDelay?.Cancel();
+        return folderLoad = LoadFolder(path, history, select, backgroundRefresh);
+    }
+
+    async Task LoadFolder(string path, int history, string? select, bool backgroundRefresh)
     {
         using var request = BeginLoad();
         bool hidden = Hidden.IsChecked == true;
@@ -465,8 +478,9 @@ public partial class MainWindow : Window
         var grouped = items.OrderByDescending(e => e.Folder);
         var sorted = order switch
         {
-            1 => descending ? grouped.ThenByDescending(e => e.Bytes) : grouped.ThenBy(e => e.Bytes),
-            2 => descending ? grouped.ThenByDescending(e => e.WriteTime) : grouped.ThenBy(e => e.WriteTime),
+            1 => descending ? grouped.ThenByDescending(e => e.FileType, StringComparer.OrdinalIgnoreCase) : grouped.ThenBy(e => e.FileType, StringComparer.OrdinalIgnoreCase),
+            2 => descending ? grouped.ThenByDescending(e => e.Bytes) : grouped.ThenBy(e => e.Bytes),
+            3 => descending ? grouped.ThenByDescending(e => e.WriteTime) : grouped.ThenBy(e => e.WriteTime),
             _ => descending ? grouped.ThenByDescending(e => e.Name, StringComparer.OrdinalIgnoreCase) : grouped.ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
         };
         return order == 0 ? sorted.ToList() : sorted.ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
@@ -490,8 +504,9 @@ public partial class MainWindow : Window
     }
 
     void SortName(object? s, RoutedEventArgs e) => Sort(0);
-    void SortSize(object? s, RoutedEventArgs e) => Sort(1);
-    void SortDate(object? s, RoutedEventArgs e) => Sort(2);
+    void SortType(object? s, RoutedEventArgs e) => Sort(1);
+    void SortSize(object? s, RoutedEventArgs e) => Sort(2);
+    void SortDate(object? s, RoutedEventArgs e) => Sort(3);
     async void Back(object? s, RoutedEventArgs e) { if (tab.Back.TryPeek(out var path)) await Browse(path, -1); }
     async void Forward(object? s, RoutedEventArgs e) { if (tab.Forward.TryPeek(out var path)) await Browse(path, 1); }
     async void Up(object? s, RoutedEventArgs e)
@@ -518,7 +533,31 @@ public partial class MainWindow : Window
         if (compactLayout) FocusSelectedRow();
     }
     void QueryKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; _ = Search(); } }
-    void StartSearch(object? s, RoutedEventArgs e) { if (searching) loading?.Cancel(); else _ = Search(); }
+    void StartSearch(object? s, RoutedEventArgs e) { if (searching) StopSearch(); else _ = Search(); }
+
+    void StopSearch()
+    {
+        searchDelay?.Cancel();
+        if (searching) loading?.Cancel();
+    }
+
+    async Task SearchAfterTyping()
+    {
+        using var delay = new CancellationTokenSource();
+        searchDelay = delay;
+        try
+        {
+            await Task.Delay(350, delay.Token);
+            await folderLoad.WaitAsync(delay.Token);
+            if (!delay.IsCancellationRequested && displayedTab == tab)
+            {
+                searchDelay = null;
+                await Search(automatic: true);
+            }
+        }
+        catch (OperationCanceledException) when (delay.IsCancellationRequested) { }
+        finally { if (searchDelay == delay) searchDelay = null; }
+    }
 
     void ShowScanning(bool scanning)
     {
@@ -529,8 +568,9 @@ public partial class MainWindow : Window
         ToolTip.SetTip(SearchButton, scanning ? "Stop search and keep matches found so far (Esc)" : "Search (Enter)");
     }
 
-    async Task Search()
+    async Task Search(bool automatic = false)
     {
+        searchDelay?.Cancel();
         if (string.IsNullOrEmpty(Query.Text)) { await Browse(tab.Folder); Query.Focus(); return; }
         DismissDetachedGitPreview();
         using var request = BeginLoad();
@@ -670,8 +710,11 @@ public partial class MainWindow : Window
                 ErrorBox.IsVisible = true;
                 Query.BorderBrush = Brush.Parse("#E79F84");
                 Status.Text = "Invalid pattern · Search did not run";
-                Query.Focus();
-                Query.CaretIndex = Math.Min(ex.Offset, Query.Text?.Length ?? 0);
+                if (!automatic)
+                {
+                    Query.Focus();
+                    Query.CaretIndex = Math.Min(ex.Offset, Query.Text?.Length ?? 0);
+                }
             }
         }
         catch (Exception ex) { if (loading == request) { ResultsHeading.Text = "Search interrupted"; Status.Text = EmptyMessage.Text = ex.Message; } }
