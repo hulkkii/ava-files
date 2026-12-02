@@ -94,6 +94,9 @@ try
     Wait(() => Find<TextBlock>("PreviewStatus").Text!.Contains("Line 2"));
     var code = Find<AvaloniaEdit.TextEditor>("CodeView");
     Check(code.IsReadOnly && code.ShowLineNumbers && code.SelectedText == "renewal", "matching range in read-only editor");
+    var inlineInfo = Find<TextBlock>("InlinePreviewInfo");
+    Check(inlineInfo.IsEffectivelyVisible && inlineInfo.Text == ((Entry)list.SelectedItem!).Size &&
+        !Find<Grid>("GitPreviewModes").IsVisible, "ordinary file shows its size beside the name without a tab row");
     Check(!Find<WrapPanel>("FilterPanel").IsVisible, "filters collapsed by default");
     if (args.Length == 1) window.CaptureRenderedFrame()!.Save(args[0], Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
     ViewChecks.Run(window, (ready, label) => Wait(ready, label), Check, args.Length == 1 ? args[0] : null);

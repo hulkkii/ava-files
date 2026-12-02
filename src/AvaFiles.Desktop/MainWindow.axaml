@@ -192,22 +192,30 @@
     </Border>
     <Border ZIndex="2" Name="Inspector" Grid.Column="1" Width="410" IsVisible="False" Background="{DynamicResource RiverSurface}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="1,0,0,0">
      <Grid RowDefinitions="Auto,Auto,*,Auto">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="12,8,7,0"><TextBlock Text="PREVIEW" Classes="caption" VerticalAlignment="Center"/><ToggleButton Grid.Column="3" Name="PinPreview" Classes="icon" MinHeight="26" Padding="5,4" AutomationProperties.Name="Pin preview" ToolTip.Tip="Pin preview: keep it open when the window narrows" IsCheckedChanged="PinPreviewChanged"><Path Classes="icon fills" Data="{StaticResource IconPin}"/></ToggleButton>
-       <ToggleButton Grid.Column="1" Name="WrapToggle" Content="Wrap" FontSize="11" MinHeight="26" Padding="8,3" ToolTip.Tip="Wrap long lines" Click="ToggleWrap"/><Button Name="ExpandPreview" Grid.Column="2" Classes="quiet icon" MinHeight="26" Padding="5,4" AutomationProperties.Name="Expand preview" Click="ToggleExpanded" ToolTip.Tip="Expand preview (F4)"><Path Name="ExpandIcon" Classes="icon" Data="{StaticResource IconExpand}"/></Button></Grid>
-      <StackPanel Grid.Row="1" Spacing="3" Margin="12,5,12,10">
-       <StackPanel Name="DrawerNav" IsVisible="False" Orientation="Horizontal" Spacing="6">
+      <Grid Name="PreviewHeader" Height="32" ColumnDefinitions="*,Auto,Auto,Auto" Margin="12,0,7,0" VerticalAlignment="Center">
+       <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
+        <TextBlock Name="PreviewName" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="1" Name="InlinePreviewInfo" IsVisible="{Binding !#GitPreviewModes.IsVisible}" Text="{Binding #PreviewInfo.Text}" Margin="7,0" VerticalAlignment="Center" Classes="muted" FontSize="11"/>
+       </Grid>
+       <ToggleButton Grid.Column="3" Name="PinPreview" Classes="icon" MinHeight="26" Padding="5,4" AutomationProperties.Name="Pin preview" ToolTip.Tip="Pin preview: keep it open when the window narrows" IsCheckedChanged="PinPreviewChanged"><Path Classes="icon fills" Data="{StaticResource IconPin}"/></ToggleButton>
+       <ToggleButton Grid.Column="1" Name="WrapToggle" Classes="preview-wrap" Content="Wrap" FontSize="11" MinHeight="26" Padding="8,3" ToolTip.Tip="Wrap long lines" Click="ToggleWrap"/><Button Name="ExpandPreview" Grid.Column="2" Classes="quiet icon" MinHeight="26" Padding="5,4" AutomationProperties.Name="Expand preview" Click="ToggleExpanded" ToolTip.Tip="Expand preview (F4)"><Path Name="ExpandIcon" Classes="icon" Data="{StaticResource IconExpand}"/></Button>
+      </Grid>
+      <StackPanel Grid.Row="1">
+       <Grid Name="GitPreviewModes" Height="26" Margin="9,0,12,0" ColumnDefinitions="*,Auto" IsVisible="False">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+         <ToggleButton Name="FilePreviewMode" Classes="preview-tab" Content="File" FontSize="11" MinHeight="24" Padding="6,2" Click="SelectPreviewMode"/>
+         <ToggleButton Name="DiffPreviewMode" Classes="preview-tab" Content="Diff" FontSize="11" MinHeight="24" Padding="6,2" Click="SelectPreviewMode"/>
+         <StackPanel Name="GitDiffKinds" Orientation="Horizontal" Spacing="4" Margin="6,0,0,0" IsVisible="False">
+          <ToggleButton Name="StagedDiffMode" Content="Staged" FontSize="11" MinHeight="24" Padding="6,2" Click="SelectPreviewMode"/>
+          <ToggleButton Name="UnstagedDiffMode" Content="Unstaged" FontSize="11" MinHeight="24" Padding="6,2" Click="SelectPreviewMode"/>
+         </StackPanel>
+        </StackPanel>
+        <TextBlock Name="PreviewInfo" Grid.Column="1" VerticalAlignment="Center" Classes="muted" FontSize="11"/>
+       </Grid>
+       <StackPanel Name="DrawerNav" Margin="12,0,7,2" IsVisible="False" Orientation="Horizontal" Spacing="6">
         <Button Name="PrevItem" ToolTip.Tip="Previous item (↑)" Classes="quiet" Padding="4,0" MinHeight="20" Content="↑" AutomationProperties.Name="Previous item" Click="PreviousPreview"/>
         <TextBlock Name="DrawerPosition" VerticalAlignment="Center" Classes="caption"/>
         <Button Name="NextItem" ToolTip.Tip="Next item (↓)" Classes="quiet" Padding="4,0" MinHeight="20" Content="↓" AutomationProperties.Name="Next item" Click="NextPreview"/><Button Name="FocusCodeButton" Classes="quiet" Padding="5,0" MinHeight="20" FontSize="11" Content="Focus code · F6" Click="FocusCodeClick"/>
-       </StackPanel><TextBlock Name="PreviewName" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-       <TextBlock Name="PreviewInfo" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis"/>
-       <StackPanel Name="GitPreviewModes" Orientation="Horizontal" Spacing="4" IsVisible="False">
-        <ToggleButton Name="FilePreviewMode" Content="File" FontSize="11" MinHeight="24" Padding="6,2" Click="SelectPreviewMode"/>
-        <ToggleButton Name="DiffPreviewMode" Content="Diff" FontSize="11" MinHeight="24" Padding="6,2" Click="SelectPreviewMode"/>
-        <StackPanel Name="GitDiffKinds" Orientation="Horizontal" Spacing="4" Margin="6,0,0,0" IsVisible="False">
-         <ToggleButton Name="StagedDiffMode" Content="Staged" FontSize="11" MinHeight="24" Padding="6,2" Click="SelectPreviewMode"/>
-         <ToggleButton Name="UnstagedDiffMode" Content="Unstaged" FontSize="11" MinHeight="24" Padding="6,2" Click="SelectPreviewMode"/>
-        </StackPanel>
        </StackPanel>
       </StackPanel>
       <Panel Grid.Row="2" Background="{DynamicResource RiverCanvas}">

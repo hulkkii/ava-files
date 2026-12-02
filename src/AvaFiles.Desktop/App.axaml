@@ -108,6 +108,15 @@
     <Style Selector="ToggleButton:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource RiverSelection}"/><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/></Style>
     <Style Selector="ToggleButton:checked:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/></Style>
     <Style Selector=":disabled Path.icon"><Setter Property="Stroke" Value="{DynamicResource RiverMuted}"/></Style>
+    <Style Selector="ToggleButton.preview-tab">
+      <Setter Property="CornerRadius" Value="0"/><Setter Property="BorderThickness" Value="0,0,0,2"/>
+    </Style>
+    <Style Selector="ToggleButton.preview-tab:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/><Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="ToggleButton.preview-wrap:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource RiverForeground}"/>
+    </Style>
     <Style Selector="ToggleButton:checked Path.icon"><Setter Property="Stroke" Value="{DynamicResource RiverAccent}"/></Style>
     <Style Selector="ToggleButton:checked Path.fills"><Setter Property="Fill" Value="{DynamicResource RiverAccent}"/></Style>
     <Style Selector="Button.quiet:disabled /template/ ContentPresenter, ToggleButton:disabled /template/ ContentPresenter, ToggleButton:checked:disabled /template/ ContentPresenter">

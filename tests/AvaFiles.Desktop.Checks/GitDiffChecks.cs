@@ -53,6 +53,22 @@ static class GitDiffChecks
                 wait(() => files.Items.OfType<Entry>().Any(entry => entry.Git is { Index: 'M', WorkTree: 'M' }), "Git row status");
                 files.SelectedItem = files.Items.OfType<Entry>().Single(entry => entry.FullPath == path);
                 wait(() => code.IsVisible && code.ShowLineNumbers && diff.IsEffectivelyVisible && diff.Bounds.Width > 0, "source preview offers Diff");
+                var name = Find<TextBlock>("PreviewName");
+                var info = Find<TextBlock>("PreviewInfo");
+                var header = Find<Grid>("PreviewHeader");
+                var modes = Find<Grid>("GitPreviewModes");
+                var entry = (Entry)files.SelectedItem!;
+                check(header.Bounds.Height == 32 && modes.Bounds.Height == 26 && info.Text == entry.Size &&
+                    ToolTip.GetTip(name)?.ToString() == $"{path}\nModified {entry.Modified}" &&
+                    !Find<TextBlock>("InlinePreviewInfo").IsEffectivelyVisible, "compact header, diff tabs and file metadata");
+                var wrap = Find<ToggleButton>("WrapToggle");
+                bool wrapped = code.WordWrap;
+                wrap.Focus(NavigationMethod.Tab);
+                Key(PhysicalKey.Enter);
+                check(code.WordWrap != wrapped && wrap.IsChecked == code.WordWrap && wrap.IsKeyboardFocusWithin,
+                    "Wrap reports keyboard toggle state");
+                Click(wrap);
+                check(code.WordWrap == wrapped, "pointer restores Wrap");
                 Click(diff);
                 wait(() => code.IsVisible && code.Text.Contains("+    public string Name = \"working\";"), "pointer opens unstaged diff");
                 check(code.IsReadOnly && unstaged.IsChecked == true, "read-only unified diff");

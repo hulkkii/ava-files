@@ -310,10 +310,9 @@ public partial class MainWindow
         WrapToggle.Content = "Wrap";
         WrapToggle.IsChecked = wrapCode;
         PreviewName.Text = entry?.Name ?? Path.GetFileName(path);
-        PreviewInfo.Text = detached != null ? Path.GetRelativePath(detached.Root, path) :
-            entry!.Folder && results ? entry.FullPath :
-            string.Join("  ·  ", new[] { entry.Folder ? "Folder" : entry.Size, entry.Modified }.Where(value => value.Length > 0));
-        ToolTip.SetTip(PreviewName, path);
+        PreviewInfo.Text = entry is { Folder: true } ? "Folder" : entry?.Size ?? "";
+        ToolTip.SetTip(PreviewName, entry?.Modified is { Length: > 0 } modified
+            ? $"{path}\nModified {modified}" : path);
         RevealButton.IsVisible = detached == null && results;
         PreviewFooter.IsVisible = diffMode != null || entry is { Folder: false } || RevealButton.IsVisible;
         if (diffMode is { } kind && change != null && gitRoot != null)
