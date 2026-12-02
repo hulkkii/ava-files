@@ -33,7 +33,11 @@ static class GitDiffChecks
             try
             {
                 T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
-                void Key(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None) => window.KeyPressQwerty(key, modifiers);
+                void Key(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
+                {
+                    window.KeyPressQwerty(key, modifiers);
+                    window.KeyReleaseQwerty(key, modifiers);
+                }
                 void Click(Button button)
                 {
                     var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
@@ -53,9 +57,19 @@ static class GitDiffChecks
                 wait(() => code.IsVisible && code.Text.Contains("+    public string Name = \"working\";"), "pointer opens unstaged diff");
                 check(code.IsReadOnly && unstaged.IsChecked == true, "read-only unified diff");
 
-                staged.Focus();
+                wait(() => staged.IsEffectivelyVisible && staged.Bounds.Width > 0, "staged switch arranged");
+                check(staged.Focus(NavigationMethod.Tab), "staged switch accepts keyboard focus");
                 Key(PhysicalKey.Enter);
-                wait(() => code.IsVisible && code.Text.Contains("+    public string Name = \"staged\";"), "keyboard opens staged diff");
+                try
+                {
+                    wait(() => code.IsVisible && code.Text.Contains("+    public string Name = \"staged\";"), "keyboard opens staged diff");
+                }
+                catch (TimeoutException ex)
+                {
+                    throw new InvalidOperationException($"Focused: {window.FocusManager?.GetFocusedElement()}, staged: {staged.IsChecked}, "
+                        + $"status: {Find<TextBlock>("PreviewStatus").Text}, preview: {Find<TextBlock>("PreviewText").Text}, "
+                        + $"file: {(files.SelectedItem as Entry)?.Git}, patch: {code.Text}", ex);
+                }
                 check(staged.IsKeyboardFocusWithin && staged.IsChecked == true && !code.Text.Contains("working"), "stage mode and keyboard focus");
                 if (capture != null) ViewChecks.Save(window, capture, "git-diff");
                 Find<MenuItem>("LightTheme").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
