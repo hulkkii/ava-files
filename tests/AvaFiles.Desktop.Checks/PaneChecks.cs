@@ -1,0 +1,101 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using AvaFiles.Desktop;
+
+static class PaneChecks
+{
+    internal static void Run(string root, string settings, Action<Func<bool>, string?> wait,
+        Action<bool, string> check, string? capture)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(root, "navigation")).FullName;
+        Directory.CreateDirectory(Path.Combine(folder, "Alpine"));
+        foreach (var name in new[] { "apple.cs", "my file.txt", "my notes.txt", "zebra.txt" })
+            File.WriteAllText(Path.Combine(folder, name), "preview");
+        var window = new MainWindow(folder, settings);
+        window.Show();
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Drag(string name, double dx)
+        {
+            var grip = Find<Border>(name);
+            var point = grip.TranslatePoint(new Point(grip.Bounds.Width / 2, grip.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseMove(point + new Vector(dx, 0), RawInputModifiers.LeftMouseButton);
+            window.MouseUp(point + new Vector(dx, 0), MouseButton.Left);
+        }
+        double savedPreviewWidth = 0;
+        try
+        {
+            var files = Find<ListBox>("Files");
+            var sidebar = Find<Border>("Sidebar");
+            var preview = Find<Border>("Inspector");
+            wait(() => files.ItemCount == 5 && sidebar.Bounds.Width > 0, "loaded pane fixture");
+            Drag("SidebarGrip", 40);
+            wait(() => sidebar.Bounds.Width == 200, "drag sidebar edge");
+            files.Focus();
+            window.KeyTextInput("A");
+            wait(() => files.SelectedItem is Entry { Name: "Alpine" }, "jump to matching folder");
+            wait(() => preview.IsVisible && Find<TextBlock>("PreviewName").Text == "Alpine", "folder preview");
+            check(window.Title == "Ava Files" && !Find<TextBlock>("PreviewInfo").Text!.Contains(folder),
+                "browse path belongs in the address field");
+            check(Find<StackPanel>("SearchTools").Parent == Find<DockPanel>("CommandBar") && !Find<Grid>("PreviewFooter").IsVisible,
+                "search options are in the command bar and the folder preview has no empty footer");
+            if (capture != null) ViewChecks.Save(window, capture, "browse-folder");
+            window.KeyTextInput("a");
+            wait(() => files.SelectedItem is Entry { Name: "apple.cs" }, "repeat to cycle to file");
+            window.KeyTextInput("a");
+            wait(() => files.SelectedItem is Entry { Name: "Alpine" }, "wrap to first matching name");
+            window.KeyTextInput("p");
+            wait(() => files.SelectedItem is Entry { Name: "apple.cs" }, "extend prefix");
+            wait(() => preview.IsVisible && preview.Bounds.Width > 0, "docked preview arranged");
+            var original = preview.Width;
+            Drag("PreviewGrip", -55);
+            wait(() => Math.Abs(preview.Width - original - 55) < 1, "drag preview edge");
+            double resized = preview.Width;
+            Find<Border>("PreviewGrip").Focus();
+            window.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None);
+            wait(() => preview.Width == resized - 16, "resize preview using keyboard");
+            if (capture != null) ViewChecks.Save(window, capture, "resized");
+
+            window.Width = 860;
+            wait(() => !preview.IsVisible, "compact preview closed");
+            files.Focus();
+            window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+            wait(() => preview.IsVisible && Math.Abs(preview.Bounds.Width - preview.Width) < 1, "open preview drawer");
+            check(Find<TextBox>("Query").Parent == Find<Grid>("NavigationBar"), "search stays beside the address at compact widths");
+            double drawerWidth = preview.Width;
+            Drag("PreviewGrip", 30);
+            wait(() => Math.Abs(preview.Width - drawerWidth + 30) < 1, "resize drawer");
+            savedPreviewWidth = preview.Width;
+            if (capture != null) ViewChecks.Save(window, capture, "resized-compact");
+            Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var other = Find<ListBox>("OtherFiles");
+            wait(() => other.ItemCount == 5 && other.IsEnabled, "split ready");
+            other.Focus();
+            window.KeyTextInput("my");
+            window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+            window.KeyTextInput("n");
+            wait(() => other.SelectedItem is Entry { Name: "my notes.txt" } && files.SelectedItem is Entry { Name: "apple.cs" },
+                "spaced prefix acts on the focused split list");
+            var address = Find<TextBox>("OtherAddress");
+            address.Focus();
+            address.SelectAll();
+            window.KeyTextInput("z");
+            check(address.Text == "z" && other.SelectedItem is Entry { Name: "my notes.txt" }, "typing in address edits the field");
+        }
+        finally { window.Close(); }
+        var reopened = new MainWindow(folder, settings);
+        try
+        {
+            reopened.Show();
+            var listing = reopened.FindControl<ListBox>("Files")!;
+            wait(() => listing.ItemCount == 5 && reopened.FindControl<Border>("Sidebar")!.Bounds.Width == 200, "sidebar width restored");
+            listing.SelectedIndex = 0;
+            var inspector = reopened.FindControl<Border>("Inspector")!;
+            wait(() => inspector.IsVisible && Math.Abs(inspector.Bounds.Width - savedPreviewWidth) < 1, "preview width restored");
+        }
+        finally { reopened.Close(); }
+    }
+}

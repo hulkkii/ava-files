@@ -32,19 +32,19 @@ static class EverythingChecks
             Check(!optIn.IsChecked, "Everything is off by default");
             Find<TextBox>("Query").Text = Fixture.Phrase;
             Search();
-            Wait(() => status.Text!.StartsWith("2 matches"));
+            Wait(() => status.Text!.StartsWith("2 matching line"));
             Check(provider.QueryCount == 0 && !coverage.IsVisible, "no IPC before opt-in");
 
             optIn.IsChecked = true;
             optIn.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Search();
-            Wait(() => coverage.IsVisible && status.Text!.StartsWith("2 matches"));
+            Wait(() => coverage.IsVisible && status.Text!.StartsWith("1 matching line"));
             Entry[] hits = results.Items.OfType<Entry>().ToArray();
             Check(hits[0].FullPath == fixture.IndexedText && hits[0].Line == 2,
                 "indexed file yields an ordinary text hit");
             Check(hits[1] is { IsDocumentMatch: true, Line: null, Snippet: null } &&
                 hits[1].FullPath == fixture.Document, "one file-level document match, filtered by scope and visibility");
-            Check(Find<TextBlock>("ResultsHeading").Text!.Contains("1 document match"), "document count in heading");
+            Check(status.Text!.Contains("1 document match"), "document count in search summary");
             Check(coverage.Text!.Contains("IFilters") && coverage.Text.Contains("indexed files"),
                 "candidate and document coverage");
             Check(provider.ContentExpression?.Contains("content:\"alpha | <budget>\"") == true &&
@@ -53,7 +53,7 @@ static class EverythingChecks
 
             provider.Capped = true;
             Search();
-            Wait(() => coverage.IsVisible && status.Text!.StartsWith("3 matches"));
+            Wait(() => coverage.IsVisible && status.Text!.StartsWith("2 matching line"));
             hits = results.Items.OfType<Entry>().ToArray();
             Check(hits[0].FullPath == fixture.IndexedText && hits.Count(hit => hit.FullPath == fixture.IndexedText) == 1 &&
                 hits.Any(hit => hit.FullPath == fixture.UnindexedText && hit.Line == 1) &&
@@ -61,7 +61,7 @@ static class EverythingChecks
 
             Find<TextBox>("Glob").Text = "*.TXT";
             Search();
-            Wait(() => status.Text!.StartsWith("2 matches"));
+            Wait(() => status.Text!.StartsWith("2 matching line"));
             Check(provider.CandidateExpression?.Contains("ext:TXT") == true &&
                 results.Items.OfType<Entry>().All(hit => !hit.IsDocumentMatch), "folder query pushes down the extension");
             Find<TextBox>("Glob").Text = "";

@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     {
         settings = Path.Combine(settingsDirectory, "pins.json");
         InitializeComponent();
+        if (OperatingSystem.IsWindows()) UseWindowsTitleBar();
         OpenRiverCode = uri => RiverCodeDraft.Open(uri, Launcher.LaunchUriAsync);
         tab = new(Directory.Exists(start) ? Path.GetFullPath(start!) : home);
         string? startArchive = start != null && ArchiveLocation.IsZipFile(start) && File.Exists(start)
@@ -56,6 +57,17 @@ public partial class MainWindow : Window
         try { SetTheme(File.Exists(ThemeFile) && File.ReadAllText(ThemeFile).Trim() == "light"); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetTheme(false); }
         LoadDensity();
+        InitializePaneSizing();
+        Breadcrumbs.Connect(Address, async path => { Files.Focus(); await Browse(path); });
+        OtherBreadcrumbs.Connect(OtherAddress, async path =>
+        {
+            var initialFocus = FocusManager?.GetFocusedElement();
+            await BrowseOther(path);
+            var focus = FocusManager?.GetFocusedElement();
+            if (OtherPane.IsVisible && (focus == null || focus == initialFocus)) OtherFiles.Focus();
+        });
+        EnableNameNavigation(Files);
+        EnableNameNavigation(OtherFiles);
         everythingIndex = index ?? (OperatingSystem.IsWindows() ? new EverythingIpc() : null);
         LoadEverythingOption();
         pins.RemoveAll(string.IsNullOrWhiteSpace);
@@ -80,6 +92,7 @@ public partial class MainWindow : Window
         Files.ContextMenu = context;
         SizeChanged += (_, e) =>
         {
+            Sidebar.Classes.Set("short", e.NewSize.Height < 630);
             bool compact = e.NewSize.Width < (compactLayout ? 1080 : 1020);
             if (compact != compactLayout)
             {
@@ -100,15 +113,40 @@ public partial class MainWindow : Window
             Menu("Copy", () => PutFiles(OtherSelection, false)) } };
         Query.PropertyChanged += (_, change) =>
         {
+            if (change.Property == TextBox.TextProperty) SearchButton.IsVisible = searching || !string.IsNullOrEmpty(Query.Text);
             if (change.Property == TextBox.TextProperty && ErrorBox.IsVisible) { ErrorBox.IsVisible = false; Query.ClearValue(BorderBrushProperty); }
         };
         CodeView.TextArea.Bind(AvaloniaEdit.Editing.TextArea.SelectionBrushProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("RiverTextSelection"));
         CodeView.TextArea.SelectionForeground = null;
+        CodeView.TextArea.LeftMargins.Add(new Border { Width = 7, IsHitTestVisible = false });
         Opened += async (_, _) => await Browse(startArchive ?? tab.Folder);
         Closed += (_, _) => { pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; archivePreview?.Cancel(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
         AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
         BuildSidebar();
     }
+
+    internal void UseWindowsTitleBar()
+    {
+        if (CaptionButtons.IsVisible) return;
+        WindowDecorations = WindowDecorations.BorderOnly;
+        ExtendClientAreaToDecorationsHint = true;
+        ExtendClientAreaTitleBarHeightHint = 38;
+        CaptionButtons.IsVisible = true;
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property != WindowStateProperty) return;
+            bool maximized = WindowState == WindowState.Maximized;
+            string label = maximized ? "Restore window" : "Maximize";
+            AutomationProperties.SetName(MaximizeButton, label);
+            ToolTip.SetTip(MaximizeButton, label);
+            MaximizeIcon.Data = Geometry.Parse(maximized ? "M5,5 V2 H14 V11 H11 M2,5 H11 V14 H2 Z" : "M3,3 H13 V13 H3 Z");
+        };
+    }
+
+    void ToggleMaximized(object? sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    void MinimizeWindow(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    void CloseWindow(object? sender, RoutedEventArgs e) => Close();
 
     static MenuItem Menu(string label, Action action)
     {
@@ -145,11 +183,15 @@ public partial class MainWindow : Window
     void TabStrip()
     {
         Tabs.Children.Clear();
+        Dictionary<string, int> occurrences = new(StringComparer.OrdinalIgnoreCase);
         foreach (var item in tabs)
         {
             // The label and × are sibling buttons inside one chip so the active background spans both
             // without nesting interactive controls.
-            string name = ArchiveAwareName(item.Folder);
+            string folderName = ArchiveAwareName(item.Folder);
+            int occurrence = occurrences.GetValueOrDefault(folderName) + 1;
+            occurrences[folderName] = occurrence;
+            string name = occurrence == 1 ? folderName : $"{folderName} · {occurrence}";
             var chip = new StackPanel { Orientation = Orientation.Horizontal };
             var shell = new Border { Child = chip, Classes = { "tab" } };
             var button = new Button { Content = name, Classes = { "quiet", "tab-label" }, MaxWidth = 180 };
@@ -173,6 +215,42 @@ public partial class MainWindow : Window
         }
         BackButton.IsEnabled = tab.Back.Count > 0;
         ForwardButton.IsEnabled = tab.Forward.Count > 0;
+    }
+
+    void TabScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (sender is not ScrollViewer scroll) return;
+        double available = scroll.Viewport.Width + (TabListButton.IsVisible ? TabListButton.Width : 0);
+        TabListButton.IsVisible = scroll.Extent.Width > available + 1;
+        // A sliver of a cropped tab can look like an unrelated label at the edge.
+        foreach (var chip in Tabs.Children)
+        {
+            double left = chip.Bounds.X - scroll.Offset.X;
+            double visible = Math.Min(left + chip.Bounds.Width, scroll.Viewport.Width) - Math.Max(left, 0);
+            chip.Opacity = visible > 0 && visible < 32 ? 0 : 1;
+        }
+    }
+
+    void ListTabs(object? sender, EventArgs e)
+    {
+        if (sender is not MenuFlyout menu) return;
+        menu.Items.Clear();
+        Dictionary<string, int> occurrences = new();
+        foreach (var item in tabs)
+        {
+            int occurrence = occurrences.GetValueOrDefault(item.Folder) + 1;
+            occurrences[item.Folder] = occurrence;
+            string label = occurrence == 1 ? item.Folder : $"{item.Folder} · {occurrence}";
+            var choice = new MenuItem { Header = label, ToggleType = MenuItemToggleType.Radio, IsChecked = item == tab };
+            choice.Click += async (_, _) =>
+            {
+                tab = item;
+                await Browse(item.Folder);
+                int index = tabs.IndexOf(item);
+                if (tab == item && index >= 0) Tabs.Children[index].BringIntoView();
+            };
+            menu.Items.Add(choice);
+        }
     }
 
     async void NewTab(object? sender, RoutedEventArgs e)
@@ -273,7 +351,6 @@ public partial class MainWindow : Window
             Files.ItemsSource = null;
             EmptyMessage.Text = "";
             Address.Text = path;
-            Heading.Text = "Opening folder…";
             TabStrip();
             BuildSidebar();
         }
@@ -318,9 +395,8 @@ public partial class MainWindow : Window
             rows.Clear(); visibleHits.Clear();
             if (select != null) { Files.SelectedItem = entries.FirstOrDefault(e => e.FullPath == select); if (Files.SelectedItem != null) Files.ScrollIntoView(Files.SelectedItem); }
             if (!backgroundRefresh) Address.Text = path;
-            Heading.Text = ArchiveAwareName(path);
-            Title = $"{Heading.Text} · Ava Files";
-            Status.Text = $"{entries.Count:N0} items   ·   {path}";
+            Breadcrumbs.SetLocation(path);
+            Status.Text = $"{entries.Count:N0} {(entries.Count == 1 ? "item" : "items")}";
             EmptyMessage.Text = entries.Count == 0 ? "This folder is empty." : "";
             if (!backgroundRefresh)
             {
@@ -336,7 +412,7 @@ public partial class MainWindow : Window
             if (!request.IsCancellationRequested)
             {
                 Files.ItemsSource = null; displayedTab = null;
-                Status.Text = ex.Message; Address.Text = tab.Folder; Heading.Text = ArchiveAwareName(tab.Folder);
+                Status.Text = ex.Message; Address.Text = tab.Folder;
                 FolderActions.IsVisible = !ArchiveLocation.IsArchiveLocation(tab.Folder);
                 EmptyMessage.Text = "Could not open folder. Choose a location or refresh.";
             }
@@ -404,6 +480,7 @@ public partial class MainWindow : Window
 
     void ShowScanning(bool scanning)
     {
+        SearchButton.IsVisible = scanning || !string.IsNullOrEmpty(Query.Text);
         SearchButton.Content = scanning ? "Stop" : "Search";
         SearchButton.Classes.Set("stop", scanning);
         AutomationProperties.SetName(SearchButton, scanning ? "Stop search" : "Search");
@@ -424,7 +501,7 @@ public partial class MainWindow : Window
         ResultsHeading.IsVisible = true;
         ResultsHeading.Text = $"Searching in {ArchiveAwareName(options.Root)}…";
         searching = results = true;
-        ExitSearch.IsVisible = true; ShowScanning(true); Heading.Text = "Search results";
+        ExitSearch.IsVisible = true; ShowScanning(true);
         rows.Clear(); visibleHits.Clear(); Files.ItemsSource = visibleHits; EmptyMessage.Text = ""; Status.Text = $"Searching {tab.Folder}…";
         const int limit = 10000;
         var coverage = new SearchCoverage();
@@ -488,7 +565,7 @@ public partial class MainWindow : Window
                         group?.NotifyCountChanged(previousGroupSize);
                         rows.AddRange(batch);
                         visibleHits.AddRange(visible);
-                        ResultsHeading.Text = Status.Text = $"{rows.Count:N0} matches in {fileCount:N0} files   ·   Searching…";
+                        ResultsHeading.Text = $"{rows.Count:N0} matches in {fileCount:N0} files   ·   Searching…";
                     });
                     batch.Clear();
                 }
@@ -496,20 +573,27 @@ public partial class MainWindow : Window
             if (loading != request) return;
             int documents = rows.Count(entry => entry.IsDocumentMatch);
             string documentCount = documents == 0 ? "" : $"  ·  {documents:N0} document {(documents == 1 ? "match" : "matches")}";
-            ResultsHeading.Text = options.Contents
-                ? $"{rows.Count - documents:N0} matching lines{documentCount}  ·  {fileCount:N0} {(fileCount == 1 ? "file" : "files")}"
+            int matchingLines = rows.Count - documents;
+            string summary = options.Contents
+                ? $"{matchingLines:N0} matching {(matchingLines == 1 ? "line" : "lines")}{documentCount}  ·  {fileCount:N0} {(fileCount == 1 ? "file" : "files")}"
                 : $"{rows.Count:N0} matching items";
             EverythingCoverageText.Text = indexCoverage.Summary;
             EverythingCoverageText.IsVisible = indexCoverage.Summary.Length > 0;
             if (capped && indexCoverage.Summary.Length > 0)
                 EverythingCoverageText.Text += " · The search stopped at the result limit.";
             if (rows.Count == 0) ShowNoMatches(options, coverage);
-            Status.Text = capped ? "Showing the first 10,000 matches. Narrow your search to see more." : $"{rows.Count:N0} matches   ·   {options.Root}";
+            ResultsHeading.IsVisible = false;
+            Status.Text = capped ? "Showing the first 10,000 matches. Narrow your search to see more." : summary;
+            if (options.Root != tab.Folder) Status.Text += $"   ·   {options.Root}";
             if (coverage.ArchiveReadLimitReached) Status.Text += "   ·   ZIP search size limit reached.";
         }
         catch (OperationCanceledException)
         {
-            if (loading == request) Status.Text = ResultsHeading.Text = $"Search stopped · partial results   ·   {rows.Count:N0} matches";
+            if (loading == request)
+            {
+                ResultsHeading.IsVisible = false;
+                Status.Text = $"Search stopped · partial results   ·   {rows.Count:N0} matches";
+            }
         }
         catch (RegexParseException ex)
         {

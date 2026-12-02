@@ -43,6 +43,7 @@ try
     ArchiveChecks.Run(root, settingsHome.FullName, Wait, Check);
     Console.WriteLine("Passed ZIP browsing, search, preview and read-only checks.");
     var window = new MainWindow(root, settingsHome.FullName);
+    window.UseWindowsTitleBar();
     window.Show();
     T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
     var list = Find<ListBox>("Files");
@@ -56,7 +57,7 @@ try
     searchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     Wait(() => status.Text!.Contains("partial results") && Equals(searchButton.Content, "Search"));
     Find<Button>("SearchButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-    Wait(() => list.ItemCount == 2 && status.Text!.StartsWith("2 matches") && Equals(Find<Button>("SearchButton").Content, "Search"));
+    Wait(() => list.ItemCount == 2 && status.Text!.StartsWith("2 matching line") && Equals(Find<Button>("SearchButton").Content, "Search"));
     list.SelectedIndex = 0;
     Wait(() => Find<TextBlock>("PreviewStatus").Text!.Contains("Line 2"));
     var code = Find<AvaloniaEdit.TextEditor>("CodeView");
@@ -69,7 +70,7 @@ try
     var listingBeforeRefresh = list.ItemsSource;
     var selectedFile = (Entry)list.SelectedItem!;
     window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
-    Wait(() => status.Text!.Contains("items   ·"));
+    Wait(() => status.Text == $"{list.ItemCount:N0} {(list.ItemCount == 1 ? "item" : "items")}");
     Check(ReferenceEquals(list.ItemsSource, listingBeforeRefresh) && ReferenceEquals(list.SelectedItem, selectedFile),
         "refresh preserves the unchanged listing and selected row");
     File.AppendAllText(selectedFile.FullPath, "\nupdated");
@@ -81,7 +82,7 @@ try
     File.WriteAllText(Path.Combine(root, "SearchExample.cs"), "class Example\n{\n    string a = \"alpha\";\n    string b = \"alpha\";\n}");
     Find<TextBox>("Query").Text = "alpha";
     Find<Button>("SearchButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-    Wait(() => status.Text!.StartsWith("2 matches") && list.Items.OfType<Entry>().All(hit => hit.Name == "SearchExample.cs"));
+    Wait(() => status.Text!.StartsWith("2 matching line") && list.Items.OfType<Entry>().All(hit => hit.Name == "SearchExample.cs"));
     var header = list.Items.OfType<Entry>().First();
     Check(header.Group!.Hits.Count == 2 && list.Items.OfType<Entry>().Last().GroupStart == false, "related lines share one file heading");
     list.SelectedIndex = 1;
@@ -91,6 +92,11 @@ try
     Find<Button>("ExpandPreview").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     window.Width = 860; window.Height = 540;
     Wait(() => !Find<Border>("Inspector").IsVisible && Find<Grid>("Listing").IsVisible);
+    if (args.Length == 1) ViewChecks.Save(window, args[0], "compact-search");
+    var selectedMenu = Find<Button>("SelectedMenu");
+    var cmdEnd = Find<Button>("SplitButton").TranslatePoint(default, window)!.Value.X;
+    Check(selectedMenu.IsEffectivelyVisible && Find<ToggleButton>("FilterToggle").TranslatePoint(new Point(Find<ToggleButton>("FilterToggle").Bounds.Width, 0), window)!.Value.X < cmdEnd,
+        "compact selection actions and search filters fit in the command bar");
     double listWidth = list.Bounds.Width;
     var currentHit = list.SelectedItem;
     var query = Find<TextBox>("Query");
@@ -124,14 +130,14 @@ try
     Click("SearchButton");
     Wait(() => Find<Button>("RecoverButton").IsVisible);
     Click("RecoverButton");
-    Wait(() => status.Text!.StartsWith("2 matches"));
+    Wait(() => status.Text!.StartsWith("2 matching line"));
     Find<CheckBox>("UseRegex").IsChecked = true;
     Find<TextBox>("Query").Text = "[";
     Click("SearchButton");
     Wait(() => Find<Border>("ErrorBox").IsVisible);
     Check(Find<TextBlock>("QueryError").Text!.Contains("Missing ]"), "actionable regex validation");
     Click("LiteralButton");
-    Wait(() => status.Text!.StartsWith("0 matches") && !Find<Border>("ErrorBox").IsVisible);
+    Wait(() => status.Text!.StartsWith("0 matching line") && !Find<Border>("ErrorBox").IsVisible);
     File.WriteAllBytes(Path.Combine(root,"pixel.png"),Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEUlEQVR4nGP8f4YBApgYYAAAIYEBz5ZbABEAAAAASUVORK5CYII="));
     Click("ExitSearch");
     Wait(()=>list.Items.OfType<Entry>().Any(item=>item.Name=="pixel.png"));
@@ -144,9 +150,12 @@ try
     CompareChecks.Run(window, Directory.CreateDirectory(Path.Combine(root, "comparison")).FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     window.Close();
     var tabWindow = new MainWindow(root, settingsHome.FullName) { Width = 860 };
+    tabWindow.UseWindowsTitleBar();
     tabWindow.Show();
     try { ViewChecks.CheckTabLayout(tabWindow, Wait, Check, args.Length == 1 ? args[0] : null); }
     finally { tabWindow.Close(); }
+    PaneChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
+    BreadcrumbChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     EverythingChecks.Run();
     Console.WriteLine("Passed desktop checks for navigation, search, preview, ZIP browsing, editor handoff, picker, split transfers and cut/paste.");
 }
@@ -200,7 +209,7 @@ static void CheckDeveloperWorkflow(MainWindow window, string root)
     Find<TextBox>("Query").Text = "unique_phrase";
     Find<CheckBox>("RepoScope").IsChecked = true;
     Click("SearchButton");
-    Wait(() => status.Text!.StartsWith("2 matches"));
+    Wait(() => status.Text!.StartsWith("2 matching line"));
     list.SelectedItem = list.Items.OfType<Entry>().Single(e => e.Line == 2);
     list.Focus();
     Key(PhysicalKey.C, RawInputModifiers.Control | RawInputModifiers.Shift);
@@ -257,7 +266,7 @@ static void CheckDeveloperWorkflow(MainWindow window, string root)
     finally { Environment.SetEnvironmentVariable("AVAFILES_EDITOR", previousEditor); }
     Find<CheckBox>("IncludeIgnored").IsChecked = true;
     Click("SearchButton");
-    Wait(() => status.Text!.StartsWith("3 matches"));
+    Wait(() => status.Text!.StartsWith("3 matching line"));
     Key(PhysicalKey.P, RawInputModifiers.Control);
     Find<TextBox>("PickerQuery").Text = "mw prev";
     Wait(() => Find<ListBox>("PickerList").ItemCount == 1);

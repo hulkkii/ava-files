@@ -58,7 +58,13 @@ ZIP content search has a 256 MiB read budget. **Over 16 MiB** raises the per-mem
 
 ## Browse and manage files
 
-Use tabs, the editable address bar, pinned folders and the drive list to navigate. Double-click a file to open it in its associated application. The folder list refreshes when files change. Click a column heading to sort. The file list defaults to 25-pixel rows. Open **View** at the bottom of the sidebar to choose 22, 25 or 28-pixel rows. Content results group matching lines under each file. Click the match count to fold or unfold a group.
+With either file list focused, type the beginning of a file or folder name to select it. Press the same letter again to cycle through matches. After a one-second pause, the next letter starts a new prefix.
+
+Drag the sidebar’s right edge or the preview’s left edge to resize it. You can also tab to a divider and press Left or Right. Ava Files remembers the widths and fits them to the available window space, including the compact preview drawer.
+
+On Windows, folder tabs share the title bar with the window buttons. When they overflow, the dropdown beside **+** lists all open tabs. The second row contains navigation, the address and the search field. File commands and search options sit directly below.
+
+Click a folder in either address bar to jump to that parent. On long paths, **…** lists the ancestors that do not fit. Click the current folder or press **Ctrl+L** to type a path. **Esc** returns to the listing. Breadcrumbs also work inside ZIP archives. Double-click a file to open it in its associated application. The folder list refreshes when files change. Click a column heading to sort. The file list defaults to 25-pixel rows. Open **View** at the bottom of the sidebar to choose 22, 25 or 28-pixel rows. Content results group matching lines under each file. Click the match count to fold or unfold a group.
 
 Select a source file to open the read-only AvaloniaEdit preview. TextMate highlights supported languages. Select a search hit to scroll to its line and select the matched text. **Wrap** toggles long-line wrapping. The expand button (F4) gives the preview the width of the file list and turns into a restore button. Preview reads the first 256 KiB of text and shows the matching snippet when a hit is beyond that range. **Open file** launches the system-associated app. It also previews PNG, JPEG, WebP and BMP images up to 32 MiB and 24 megapixels, with fit and 1:1 views. At narrow window widths, press **Space** with a file selected to open the preview drawer. **F6** moves focus between code and the selected row. In the editor, **Esc** clears a selection and then returns to the row. At the row, **Esc** closes the drawer. The pin button keeps it open as the window narrows and stays highlighted while pinned.
 
@@ -72,7 +78,8 @@ Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the syste
 
 | Shortcut | Action |
 | --- | --- |
-| Ctrl+F / Ctrl+L | Focus search / address bar |
+| Ctrl+F / Ctrl+L | Focus search / edit the folder path |
+| Ctrl+Shift+L | Focus the nearest parent in the active pane. Use Left/Right to choose a breadcrumb, Enter to open it, or Esc to return to the files |
 | Ctrl+Shift+F | Toggle advanced search filters |
 | Space / F4 | Toggle preview from the file list / expand or restore preview |
 | F3 / Shift+F3 | Next / previous visible match |

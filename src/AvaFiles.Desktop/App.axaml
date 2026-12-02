@@ -1,13 +1,15 @@
 <Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="AvaFiles.Desktop.App" RequestedThemeVariant="Dark">
 <Application.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries>
 <ResourceDictionary x:Key="Light">
+<SolidColorBrush x:Key="RiverMatchText">#173b55</SolidColorBrush>
+<SolidColorBrush x:Key="RiverMatchBackground">#addbfa</SolidColorBrush>
 <SolidColorBrush x:Key="RiverTextSelection">#59806600</SolidColorBrush>
 <SolidColorBrush x:Key="RiverCanvas">#fafaf7</SolidColorBrush>
 <SolidColorBrush x:Key="RiverSidebar">#f4f3ed</SolidColorBrush>
 <SolidColorBrush x:Key="RiverSurface">#ffffff</SolidColorBrush>
 <SolidColorBrush x:Key="RiverForeground">#202830</SolidColorBrush>
 <SolidColorBrush x:Key="RiverMuted">#68717b</SolidColorBrush>
-<SolidColorBrush x:Key="RiverAccentSurface">#eeefe9</SolidColorBrush>
+<SolidColorBrush x:Key="RiverAccentSurface">#f6e8b8</SolidColorBrush>
 <SolidColorBrush x:Key="RiverBorder">#dfe2e3</SolidColorBrush>
 <SolidColorBrush x:Key="RiverAccent">#806600</SolidColorBrush>
 <SolidColorBrush x:Key="RiverAccentForeground">#ffffff</SolidColorBrush>
@@ -18,6 +20,8 @@
 <SolidColorBrush x:Key="RiverAccentBorder">#b3806600</SolidColorBrush>
 </ResourceDictionary>
 <ResourceDictionary x:Key="Dark">
+<SolidColorBrush x:Key="RiverMatchText">#ffcc00</SolidColorBrush>
+<SolidColorBrush x:Key="RiverMatchBackground">Transparent</SolidColorBrush>
 <SolidColorBrush x:Key="RiverTextSelection">#59ffcc00</SolidColorBrush>
 <SolidColorBrush x:Key="RiverCanvas">#11151b</SolidColorBrush>
 <SolidColorBrush x:Key="RiverSidebar">#080c11</SolidColorBrush>
@@ -47,11 +51,33 @@
   <Application.Styles>
     <FluentTheme><FluentTheme.Palettes><ColorPaletteResources x:Key="Light" Accent="#806600"/><ColorPaletteResources x:Key="Dark" Accent="#ffcc00"/></FluentTheme.Palettes></FluentTheme>
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml"/>
+    <Style Selector=":is(Window)"><Setter Property="Icon" Value="avares://AvaFiles.Desktop/Assets/ava-files.png"/></Style>
     <Style Selector="Window"><Setter Property="FontFamily" Value="avares://Avalonia.Fonts.Inter/Assets#Inter"/><Setter Property="FontSize" Value="13"/><Setter Property="Background" Value="{DynamicResource RiverCanvas}"/><Setter Property="Foreground" Value="{DynamicResource RiverForeground}"/></Style>
     <Style Selector="Button"><Setter Property="CornerRadius" Value="5"/><Setter Property="Padding" Value="10,6"/><Setter Property="MinHeight" Value="32"/></Style>
     <Style Selector="Button.quiet"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="Button.place"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Padding" Value="10,4"/></Style>
     <Style Selector="Button.active"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/></Style>
+    <Style Selector="Border.resize-grip">
+     <Setter Property="Width" Value="6"/><Setter Property="Background" Value="Transparent"/>
+     <Setter Property="Cursor" Value="SizeWestEast"/><Setter Property="Focusable" Value="True"/>
+    </Style>
+    <Style Selector="Border.resize-grip:pointerover, Border.resize-grip:focus-visible">
+     <Setter Property="BorderBrush" Value="{DynamicResource RiverAccentBorder}"/>
+    </Style>
+    <Style Selector=":is(Border).breadcrumbs">
+     <Setter Property="Background" Value="{DynamicResource RiverCanvas}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/>
+     <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="4"/><Setter Property="Padding" Value="3,0"/>
+    </Style>
+    <Style Selector="Button.crumb"><Setter Property="Padding" Value="5,1"/><Setter Property="MinHeight" Value="26"/></Style>
+    <Style Selector="Button.caption-button">
+     <Setter Property="Width" Value="46"/><Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
+     <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="CornerRadius" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="Button.close-window:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource RiverDanger}"/></Style>
+    <Style Selector="Button.crumb:focus-visible /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/></Style>
+    <Style Selector="Button.crumb.current"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.crumb"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="MinWidth" Value="24"/></Style>
+    <Style Selector="Path.crumb-chevron"><Setter Property="Stroke" Value="{DynamicResource RiverMuted}"/></Style>
     <Style Selector="Border.tab"><Setter Property="CornerRadius" Value="5"/></Style>
     <Style Selector="Border.tab.active"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/></Style>
     <Style Selector="Button.tab-label.active"><Setter Property="Background" Value="Transparent"/></Style>
@@ -60,7 +86,13 @@
     <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/></Style>
     <Style Selector="Button.column"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="MinHeight" Value="24"/><Setter Property="Padding" Value="2,2"/></Style>
     <Style Selector="ListBoxItem"><Setter Property="MinHeight" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Margin" Value="0"/></Style>
+    <Style Selector="StackPanel.sidebar-sections"><Setter Property="Spacing" Value="4"/></Style>
+    <Style Selector="TextBlock.section-heading"><Setter Property="Margin" Value="12,16,0,7"/></Style>
+    <Style Selector="Border#Sidebar.short Button.place"><Setter Property="MinHeight" Value="24"/><Setter Property="Padding" Value="10,2"/></Style>
+    <Style Selector="Border#Sidebar.short StackPanel.sidebar-sections"><Setter Property="Spacing" Value="1"/></Style>
+    <Style Selector="Border#Sidebar.short TextBlock.section-heading"><Setter Property="Margin" Value="12,8,0,3"/></Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/><Setter Property="BorderThickness" Value="2,0,0,0"/></Style>
+    <Style Selector="ListBox#Files ListBoxItem:selected /template/ ContentPresenter"><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="Border#Inspector:focus-within"><Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/></Style>
     <Style Selector="Path.icon"><Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="StrokeThickness" Value="1.5"/><Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/><Setter Property="Stroke" Value="{DynamicResource RiverForeground}"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Center"/></Style>
     <!-- Center these marks on the text's capital letters within the 32 px tab strip. -->
@@ -74,8 +106,10 @@
     <Style Selector=":disabled Path.icon"><Setter Property="Stroke" Value="{DynamicResource RiverMuted}"/></Style>
     <Style Selector="ToggleButton:checked Path.icon"><Setter Property="Stroke" Value="{DynamicResource RiverAccent}"/></Style>
     <Style Selector="ToggleButton:checked Path.fills"><Setter Property="Fill" Value="{DynamicResource RiverAccent}"/></Style>
-    <Style Selector="Button.subtle"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="MinWidth" Value="64"/></Style>
-    <Style Selector="Button.subtle.stop"><Setter Property="Foreground" Value="{DynamicResource RiverDanger}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverDanger}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.quiet:disabled /template/ ContentPresenter, ToggleButton:disabled /template/ ContentPresenter, ToggleButton:checked:disabled /template/ ContentPresenter">
+     <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/><Setter Property="Opacity" Value="0.6"/>
+    </Style>
+    <Style Selector="Button#SearchButton.stop"><Setter Property="BorderThickness" Value="1"/><Setter Property="Foreground" Value="{DynamicResource RiverDanger}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverDanger}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="ComboBox.quiet"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/><Setter Property="MinHeight" Value="32"/></Style>
     <Style Selector="TextBlock.parent"><Setter Property="Foreground" Value="{DynamicResource RiverSecondary}"/><Setter Property="FontSize" Value="12"/><Setter Property="TextTrimming" Value="LeadingCharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
   </Application.Styles>

@@ -39,6 +39,7 @@ static class CompareChecks
             .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         wait(() => window.OwnedWindows.OfType<CompareWindow>().Any(), "comparison window open");
         var dialog = window.OwnedWindows.OfType<CompareWindow>().Single();
+        check(window.Icon != null && dialog.Icon == window.Icon, "main and comparison windows use the shared application icon");
         var summary = dialog.FindControl<TextBlock>("Summary")!;
         wait(() => summary.Text == "Change 1 of 2", "comparison rendering");
         if (capture != null)

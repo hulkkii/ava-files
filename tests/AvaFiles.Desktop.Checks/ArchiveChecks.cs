@@ -53,7 +53,7 @@ internal static class ArchiveChecks
 
             Find<TextBox>("Query").Text = "preview marker";
             Click("SearchButton");
-            wait(() => status.Text!.StartsWith("1 matches"));
+            wait(() => status.Text!.StartsWith("1 matching line"));
             check(list.Items.OfType<Entry>().Single().Detail == "docs", "ZIP search result detail");
             Select("note.txt");
             wait(() => code.IsVisible && code.SelectedText == "preview marker");

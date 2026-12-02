@@ -52,6 +52,7 @@ public partial class MainWindow
                 request.Token);
             if (version != otherVersion) return;
             OtherAddress.Text = otherFolder = target;
+            OtherBreadcrumbs.SetLocation(target);
             var selected = OtherSelection.Select(e => e.FullPath).ToHashSet();
             OtherFiles.ItemsSource = entries;
             foreach (var item in entries.Where(item => selected.Contains(item.FullPath))) OtherFiles.SelectedItems?.Add(item);
@@ -116,12 +117,12 @@ public partial class MainWindow
     {
         bool ctrl = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
         if (ctrl && e.Key == Key.P) return false;
+        if (ctrl && e.Key == Key.L) { OtherAddress.Focus(); OtherAddress.SelectAll(); e.Handled = true; return true; }
         // Never dispatch a secondary-pane key to a primary-pane selection.
         if (!OtherFiles.IsKeyboardFocusWithin) return true;
         Action? action = e.Key switch
         {
             Key.Enter => OpenOther,
-            Key.L when ctrl => () => { OtherAddress.Focus(); OtherAddress.SelectAll(); },
             Key.C when ctrl => () => PutFiles(OtherSelection, false),
             Key.X when ctrl => () => PutFiles(OtherSelection, true),
             Key.V when ctrl && OtherReady && otherFolder != null => () => PasteInto(otherFolder),

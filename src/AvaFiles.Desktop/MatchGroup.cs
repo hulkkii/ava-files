@@ -8,7 +8,7 @@ public sealed class MatchGroup : INotifyPropertyChanged
     public IReadOnlyList<Entry> Hits => hits;
     public bool Expanded { get; private set; } = true;
     public bool Multiple => hits.Count > 1;
-    public string Label => $"{(Expanded ? "▾" : "▸")} {hits.Count}";
+    public string Label => $"{(Expanded ? "▾" : "▸")} {hits.Count} matches";
     public event PropertyChangedEventHandler? PropertyChanged;
 
     internal void Add(Entry hit) => hits.Add(hit);

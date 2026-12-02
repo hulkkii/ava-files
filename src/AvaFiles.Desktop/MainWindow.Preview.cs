@@ -85,8 +85,10 @@ public partial class MainWindow
     {
         if (!Inspector.IsVisible) expanded = false;
         Listing.IsVisible = !expanded;
+        SelectedMenu.IsVisible = compactLayout;
+        SelectionActions.IsVisible = !compactLayout;
+        Grid.SetColumnSpan(AddressHost, expanded ? 2 : 1);
         Sidebar.IsVisible = !expanded && !(OtherPane.IsVisible && Bounds.Width < 1100);
-        InspectorToggle.Content = compactLayout && !Inspector.IsVisible ? "Preview · Space" : "Preview";
         ToolTip.SetTip(InspectorToggle, "F6: focus code or list · Space in list: preview · ↑/↓: next item · Esc: return to row · Pin: keep open on resize · F4: expand");
         bool overlay = (compactLayout || OtherPane.IsVisible) && !expanded;
         DrawerNav.IsVisible = compactLayout && Inspector.IsVisible;
@@ -96,7 +98,7 @@ public partial class MainWindow
         Inspector.HorizontalAlignment = overlay ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
         Grid.SetColumn(Inspector, (expanded || overlay) ? 0 : 1);
         Grid.SetColumnSpan(Inspector, (expanded || overlay) ? 2 : 1);
-        Inspector.Width = expanded ? double.NaN : Math.Clamp(Bounds.Width * 0.35, 310, 640);
+        LayoutPaneWidths(overlay);
         ExpandIcon.Data = (Avalonia.Media.Geometry)this.FindResource(expanded ? "IconRestore" : "IconExpand")!;
         AutomationProperties.SetName(ExpandPreview, expanded ? "Restore preview" : "Expand preview");
         ToolTip.SetTip(ExpandPreview, expanded ? "Restore preview (F4 or Esc)" : "Expand preview (F4)");
@@ -204,6 +206,7 @@ public partial class MainWindow
         int selected = Files.SelectedItems?.Count ?? 0;
         SelectionBar.IsVisible = selected > 0 && !Selected.Any(item => item.IsArchiveMember);
         SelectionCount.Text = $"{selected} selected";
+        SelectedMenu.Content = $"{selected} selected ▾";
         RenameAction.IsEnabled = Selected.Length == 1;
         InspectorToggle.IsEnabled = entry != null && selected == 1;
         Inspector.IsVisible = entry != null && InspectorToggle.IsChecked == true && selected == 1;
@@ -224,9 +227,11 @@ public partial class MainWindow
         WrapToggle.Content = "Wrap";
         WrapToggle.IsChecked = wrapCode;
         PreviewName.Text = entry.Name;
-        PreviewInfo.Text = entry.Folder ? entry.FullPath : $"{entry.Size}  ·  {entry.Modified}";
+        PreviewInfo.Text = entry.Folder && results ? entry.FullPath :
+            string.Join("  ·  ", new[] { entry.Folder ? "Folder" : entry.Size, entry.Modified }.Where(value => value.Length > 0));
         ToolTip.SetTip(PreviewName, entry.FullPath);
         RevealButton.IsVisible = results;
+        PreviewFooter.IsVisible = !entry.Folder || results;
         if (entry.Folder) { PreviewText.Text = "Open folder to browse its contents."; return; }
         if (zipFile) { PreviewText.Text = "Open ZIP to browse its contents."; return; }
         if (entry.IsDocumentMatch)
@@ -300,7 +305,7 @@ public partial class MainWindow
                 CodeView.ScrollTo(line, column);
             }, DispatcherPriority.Loaded);
             PreviewText.IsVisible = false;
-            PreviewStatus.Text = $"{(entry.Line.HasValue ? $"Line {line}" : $"{CodeView.Document.LineCount:N0} lines")}  ·  {sourceFormat}  ·  read-only{(truncated ? "  ·  first 256 KiB" : "")}";
+            PreviewStatus.Text = $"{(entry.Line.HasValue ? $"Line {line}" : $"{CodeView.Document.LineCount:N0} {(CodeView.Document.LineCount == 1 ? "line" : "lines")}")}  ·  {sourceFormat}  ·  read-only{(truncated ? "  ·  first 256 KiB" : "")}";
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

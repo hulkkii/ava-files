@@ -21,6 +21,34 @@ public partial class MainWindow
     {
         bool ctrl = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
         if (Picker.IsVisible) { PickerShortcut(e); return; }
+        if (e.Key == Key.L && e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift))
+        {
+            bool other = OtherPane.IsKeyboardFocusWithin;
+            if (other) { OtherAddress.Text = otherFolder; OtherFiles.Focus(); OtherBreadcrumbs.FocusParent(); }
+            else { Address.Text = tab.Folder; Files.Focus(); Breadcrumbs.FocusParent(); }
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && (Breadcrumbs.IsKeyboardFocusWithin || OtherBreadcrumbs.IsKeyboardFocusWithin))
+        {
+            (OtherBreadcrumbs.IsKeyboardFocusWithin ? OtherFiles : Files).Focus();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && (Address.IsKeyboardFocusWithin || OtherAddress.IsKeyboardFocusWithin))
+        {
+            if (OtherAddress.IsKeyboardFocusWithin) { OtherAddress.Text = otherFolder; OtherFiles.Focus(); }
+            else { Address.Text = tab.Folder; Files.Focus(); }
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.None &&
+            typingList is { IsKeyboardFocusWithin: true } list && HasPrefix(list))
+        {
+            SelectByPrefix(list, " ");
+            e.Handled = true;
+            return;
+        }
         if (OtherPane.IsKeyboardFocusWithin && HandleOtherShortcut(e)) return;
         bool editing = CodeView.IsKeyboardFocusWithin || e.Source is TextBox || (e.Source as Visual)?.GetVisualAncestors().OfType<TextBox>().Any() == true;
         Action? action = (e.Key, ctrl, e.KeyModifiers) switch

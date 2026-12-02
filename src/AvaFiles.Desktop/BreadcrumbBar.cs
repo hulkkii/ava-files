@@ -1,0 +1,168 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Input;
+using Avalonia.Media;
+using AvaFiles.Core;
+
+namespace AvaFiles.Desktop;
+
+public sealed class BreadcrumbBar : Border
+{
+    readonly StackPanel trail = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+    readonly List<(string Path, string Label)> segments = [];
+    static readonly Geometry Chevron = Geometry.Parse("M1,1 L4,4 L1,7");
+    string? location;
+    TextBox? editor;
+    Func<string, Task>? navigate;
+
+    public BreadcrumbBar()
+    {
+        Child = trail;
+        ClipToBounds = true;
+        AutomationProperties.SetName(this, "Folder breadcrumbs");
+        ToolTip.SetTip(this, "Parent folders (Ctrl+Shift+L)");
+        KeyDown += (_, e) =>
+        {
+            if (e.KeyModifiers != KeyModifiers.None || e.Key is not (Key.Left or Key.Right)) return;
+            var buttons = trail.Children.OfType<Button>().ToList();
+            int index = buttons.FindIndex(b => b.IsKeyboardFocusWithin);
+            if (index >= 0)
+            {
+                buttons[Math.Clamp(index + (e.Key == Key.Left ? -1 : 1), 0, buttons.Count - 1)].Focus(NavigationMethod.Directional);
+                e.Handled = true;
+            }
+        };
+        SizeChanged += (_, e) => { if (e.WidthChanged) RenderTrail(); };
+        Tapped += (_, e) => { if (e.Source == this || e.Source == trail) Edit(); };
+    }
+
+    internal void Connect(TextBox address, Func<string, Task> open)
+    {
+        editor = address;
+        navigate = open;
+        address.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsKeyboardFocusWithinProperty || e.Property == TextBox.TextProperty)
+                UpdateVisibility();
+        };
+        UpdateVisibility();
+    }
+
+    void UpdateVisibility() =>
+        IsVisible = location != null && editor is { IsKeyboardFocusWithin: false } && editor.Text == location;
+
+    internal void FocusParent()
+    {
+        var buttons = trail.Children.OfType<Button>().ToArray();
+        if (buttons.Length > 0) buttons[Math.Max(0, buttons.Length - 2)].Focus(NavigationMethod.Directional);
+    }
+
+    void Edit()
+    {
+        editor!.Focus();
+        editor.SelectAll();
+    }
+
+    internal void SetLocation(string path)
+    {
+        if (location != path)
+        {
+            location = path;
+            segments.Clear();
+            for (string? part = path; !string.IsNullOrEmpty(part);)
+            {
+                if (ArchiveLocation.IsArchiveLocation(part))
+                {
+                    var member = ArchiveLocation.Parse(part);
+                    segments.Add((part, member.Name));
+                    part = member.ParentAddress;
+                }
+                else
+                {
+                    var dir = new DirectoryInfo(part);
+                    segments.Add((part, dir.Parent == null ? dir.FullName : dir.Name));
+                    part = dir.Parent?.FullName;
+                }
+            }
+            segments.Reverse();
+            RenderTrail();
+        }
+        UpdateVisibility();
+    }
+
+    void RenderTrail()
+    {
+        if (segments.Count == 0 || Bounds.Width <= 0) return;
+        trail.Children.Clear();
+        double width = Math.Max(0, Bounds.Width - Padding.Left - Padding.Right - BorderThickness.Left - BorderThickness.Right);
+        const int separatorWidth = 12;
+        var visible = new Stack<Button>();
+        var more = PartButton("…");
+        AutomationProperties.SetName(more, "Show parent folders");
+        ToolTip.SetTip(more, "Show parent folders");
+        double overflowWidth = MeasureButton(more);
+        double used = 0;
+        for (int i = segments.Count - 1; i >= 0; i--)
+        {
+            var (path, label) = segments[i];
+            var part = PartButton(label);
+            bool current = i == segments.Count - 1;
+            if (current) part.Classes.Add("current");
+            ToolTip.SetTip(part, current ? $"{path} · Edit path (Ctrl+L)" : path);
+            AutomationProperties.SetName(part, current ? $"Edit path, {label}" : $"Go to {label}");
+            part.Click += async (_, _) => { if (current) Edit(); else await navigate!(path); };
+            double partWidth = MeasureButton(part);
+            double reserve = i > 0 ? overflowWidth + separatorWidth : 0;
+            double remaining = width - used - reserve;
+            double available = remaining - (current ? 0 : separatorWidth);
+            if (!current && partWidth > available && available < 72) break;
+            part.MaxWidth = Math.Clamp(available, 0, partWidth);
+            used += part.MaxWidth + (current ? 0 : separatorWidth);
+            visible.Push(part);
+        }
+        int hidden = segments.Count - visible.Count;
+        if (hidden > 0)
+        {
+            var menu = new MenuFlyout();
+            foreach (var (path, label) in segments.Take(hidden).Reverse())
+            {
+                var item = new MenuItem { Header = label };
+                ToolTip.SetTip(item, path);
+                item.Click += async (_, _) => await navigate!(path);
+                menu.Items.Add(item);
+            }
+            ToolTip.SetTip(more, $"Show {hidden} more parent folders");
+            more.Flyout = menu;
+            trail.Children.Add(more);
+        }
+        foreach (var part in visible)
+        {
+            if (trail.Children.Count != 0)
+                trail.Children.Add(new Border { Width = separatorWidth, Child = new Avalonia.Controls.Shapes.Path
+                {
+                    Data = Chevron, Width = 5, Height = 8, StrokeThickness = 1.25, Classes = { "crumb-chevron" },
+                    VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
+                }, IsHitTestVisible = false });
+            trail.Children.Add(part);
+        }
+    }
+
+    double MeasureButton(Button button)
+    {
+        // Attach first so measurement includes the window font, theme and button template.
+        trail.Children.Add(button);
+        button.Measure(Size.Infinity);
+        double width = button.DesiredSize.Width;
+        trail.Children.Remove(button);
+        return width;
+    }
+
+    static Button PartButton(string label) => new()
+    {
+        Content = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis },
+        HorizontalContentAlignment = HorizontalAlignment.Center,
+        Classes = { "quiet", "crumb" }
+    };
+}

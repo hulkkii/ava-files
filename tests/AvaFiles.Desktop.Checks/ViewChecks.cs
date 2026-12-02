@@ -18,6 +18,20 @@ static class ViewChecks
         string Name(Control control) => AutomationProperties.GetName(control) ?? "";
         var list = Find<ListBox>("Files");
 
+        void CheckSelectionActionBaselines()
+        {
+            var actions = Find<StackPanel>("SelectionActions").GetVisualDescendants().OfType<TextBlock>()
+                .Where(label => label.IsEffectivelyVisible && label.Text is "Copy" or "Move to…" or "Rename" or "Delete…")
+                .ToDictionary(label => label.Text!, label =>
+                    label.TranslatePoint(default, window)!.Value.Y + label.TextLayout.TextLines[0].Baseline);
+            check(actions.Count == 4 && actions.Values.Max() - actions.Values.Min() < 0.1,
+                $"selection command baselines: {string.Join(", ", actions)}");
+        }
+        CheckSelectionActionBaselines();
+        double ResultNameX(int index) => list.ContainerFromIndex(index)!.GetVisualDescendants().OfType<TextBlock>()
+            .First(block => block.IsEffectivelyVisible && block.Text == "Planning.txt").TranslatePoint(default, window)!.Value.X;
+        double firstX = ResultNameX(0), secondX = ResultNameX(1);
+        check(Math.Abs(firstX - secondX) < 1, $"selected and unselected result names align ({firstX}, {secondX})");
         var labels = list.Items.OfType<Entry>().Select(hit => hit.ParentLabel).ToHashSet();
         check(labels.SetEquals(["Meeting notes" + Path.DirectorySeparatorChar,
             Path.Combine("Archive", "Meeting notes") + Path.DirectorySeparatorChar]), "same-named hits expose distinct parent paths");
@@ -57,6 +71,7 @@ static class ViewChecks
         check(window.Resources["FileRowHeight"] is 22d && Find<TextBlock>("ViewSummary").Text == "Light · 22"
             && Find<MenuItem>("Rows22").IsChecked && !Find<MenuItem>("Rows25").IsChecked, "row height radio state");
         if (capture != null) Save(window, capture, "light");
+        CheckSelectionActionBaselines();
         dark.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         wait(() => window.ActualThemeVariant == ThemeVariant.Dark, "dark theme applied");
 
@@ -76,7 +91,7 @@ static class ViewChecks
         var tabs = window.FindControl<StackPanel>("Tabs")!;
         var back = window.FindControl<Button>("BackButton")!;
         var add = window.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == "New tab");
-        var go = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Go to…"));
+        var captions = window.FindControl<StackPanel>("CaptionButtons")!;
         var scroller = tabs.GetVisualAncestors().OfType<ScrollViewer>().First();
         double X(Control c) => c.TranslatePoint(default, window)!.Value.X;
         IEnumerable<Button> ButtonsIn(Control chip) => chip.GetVisualDescendants().OfType<Button>();
@@ -110,9 +125,20 @@ static class ViewChecks
         wait(() => scroller.Extent.Width > scroller.Viewport.Width, "tab strip overflows");
         wait(() => scroller.Offset.X > 0 && X(close) + close.Bounds.Width <= X(add),
             "newest tab and close button scroll into view");
-        check(X(add) >= X(scroller) + scroller.Bounds.Width && X(add) + add.Bounds.Width <= X(go),
-            "new tab stays visible between the overflowing tabs and fixed actions");
+        check(X(add) >= X(scroller) + scroller.Bounds.Width && X(add) + add.Bounds.Width <= X(captions) - 36,
+            "new tab stays visible ahead of the title drag area and window buttons");
         if (capture != null) Save(window, capture, "tabs");
+        var tabList = window.FindControl<Button>("TabListButton")!;
+        check(tabList.IsEffectivelyVisible, "overflow offers the complete tab list");
+        tabList.Focus();
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        var menu = (MenuFlyout)tabList.Flyout!;
+        wait(() => menu.IsOpen && menu.Items.Count == tabs.Children.Count, "open tab list using the keyboard");
+        var choices = menu.Items.OfType<MenuItem>().ToArray();
+        check(choices.Select(item => item.Header).Distinct().Count() == tabs.Children.Count, "same-folder tabs have distinct menu entries");
+        choices[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Hide();
+        wait(() => tabs.Children.IndexOf(Active()) == 0, "activate an offscreen tab through the tab list");
 
         // Selecting an inactive label moves the active chip and its close button there.
         var target = (Border)tabs.Children[2];
@@ -147,5 +173,20 @@ static class ViewChecks
         wait(() => tabs.Children.Count == 1, "Ctrl+W closes the active tab");
         window.KeyPressQwerty(PhysicalKey.W, RawInputModifiers.Control);
         check(tabs.Children.Count == 1 && window.IsVisible, "Ctrl+W keeps the final tab open");
+
+        var maximize = window.FindControl<Button>("MaximizeButton")!;
+        maximize.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        wait(() => window.WindowState == WindowState.Maximized && AutomationProperties.GetName(maximize) == "Restore window",
+            "maximize updates window state and restore command");
+        maximize.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        wait(() => window.WindowState == WindowState.Normal && AutomationProperties.GetName(maximize) == "Maximize",
+            "restore returns to the normal window");
+        var minimize = captions.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Minimize");
+        minimize.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        wait(() => window.WindowState == WindowState.Minimized, "minimize uses the window state");
+        window.WindowState = WindowState.Normal;
+        var closeWindow = captions.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Close window");
+        closeWindow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        wait(() => !window.IsVisible, "window close is independent of tab close");
     }
 }
