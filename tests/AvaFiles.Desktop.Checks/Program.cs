@@ -148,14 +148,31 @@ try
     Check(Find<TextBlock>("PreviewStatus").Text!.Contains("3 × 2"), $"Image preview: {Find<TextBlock>("PreviewText").Text}");
     CheckDeveloperWorkflow(window, root);
     CompareChecks.Run(window, Directory.CreateDirectory(Path.Combine(root, "comparison")).FullName, Wait, Check, args.Length == 1 ? args[0] : null);
-    window.Close();
+    var closeWindow = Find<StackPanel>("CaptionButtons").Children.OfType<Button>()
+        .Single(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Close window");
+    closeWindow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    Wait(() => !window.IsVisible, "caption close closes the window");
     var tabWindow = new MainWindow(root, settingsHome.FullName) { Width = 860 };
     tabWindow.UseWindowsTitleBar();
     tabWindow.Show();
-    try { ViewChecks.CheckTabLayout(tabWindow, Wait, Check, args.Length == 1 ? args[0] : null); }
+    try { ViewChecks.CheckTabLayout(tabWindow, root, Wait, Check, args.Length == 1 ? args[0] : null); }
     finally { tabWindow.Close(); }
+    var shortcutWindow = new MainWindow(root, settingsHome.FullName);
+    shortcutWindow.Show();
+    try
+    {
+        var shortcutFiles = shortcutWindow.FindControl<ListBox>("Files")!;
+        Wait(() => shortcutFiles.ItemCount > 0);
+        shortcutFiles.Focus();
+        shortcutWindow.KeyPressQwerty(PhysicalKey.W, RawInputModifiers.Control);
+        Wait(() => !shortcutWindow.IsVisible, "Ctrl+W closes the window when one tab remains");
+    }
+    finally { shortcutWindow.Close(); }
+    ColumnChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     PaneChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     BreadcrumbChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
+    GitDiffChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
+    GitSearchChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     EverythingChecks.Run();
     Console.WriteLine("Passed desktop checks for navigation, search, preview, ZIP browsing, editor handoff, picker, split transfers and cut/paste.");
 }

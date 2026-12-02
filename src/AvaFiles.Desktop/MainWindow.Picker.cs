@@ -9,27 +9,33 @@ namespace AvaFiles.Desktop;
 
 public partial class MainWindow
 {
-    sealed record Choice(string Label, Action Run)
+    sealed record Choice(string Label, Action Run, bool KeepPickerOpen = false)
     {
         public override string ToString() => Label;
     }
 
     CancellationTokenSource? pickerSession, pickerFilter;
-    Task<string[]>? pickerPaths;
-    string pickerRoot = "";
-    bool pickerOther;
+    Task<string[]>? pickerPaths, pickerChangedPaths, pickerWorktrees;
+    string pickerFolder = "";
+    string? pickerRepository;
+    bool pickerOther, choosingWorktree;
 
     void DismissPicker(object? sender, PointerPressedEventArgs e) { e.Handled = true; ClosePicker(); }
     void PickerClick(object? sender, RoutedEventArgs e) => ShowPicker();
     void ShowPicker()
     {
-        pickerOther = OtherPane.IsKeyboardFocusWithin;
-        string folder = pickerOther ? otherFolder ?? tab.Folder : tab.Folder;
-        pickerRoot = !ArchiveLocation.IsArchiveLocation(folder) && Directory.Exists(folder) ? RepositoryFiles.FindRoot(folder) ?? folder : folder;
+        pickerOther = OtherPane.IsVisible && (OtherPane.IsKeyboardFocusWithin || otherPaneActive);
+        pickerFolder = pickerOther ? otherFolder ?? tab.Folder : tab.Folder;
+        pickerRepository = !ArchiveLocation.IsArchiveLocation(pickerFolder) && Directory.Exists(pickerFolder)
+            ? RepositoryFiles.FindRoot(pickerFolder) : null;
         pickerSession = new();
-        pickerPaths = null;
+        pickerPaths = pickerChangedPaths = pickerWorktrees = null;
+        choosingWorktree = false;
+        ChangedPicker.IsVisible = pickerRepository != null;
+        ChangedPicker.IsChecked = false;
         IndexedPicker.IsVisible = EverythingOption.IsChecked;
         if (!IndexedPicker.IsVisible) IndexedPicker.IsChecked = false;
+        UpdatePickerPlaceholder();
         Picker.IsVisible = true;
         PickerQuery.Text = "";
         PickerQuery.Focus();
@@ -43,32 +49,53 @@ public partial class MainWindow
         pickerSession?.Cancel();
         pickerSession?.Dispose();
         pickerSession = null;
-        pickerPaths = null;
+        pickerPaths = pickerChangedPaths = pickerWorktrees = null;
         if (pickerOther) OtherFiles.Focus(); else Files.Focus();
     }
 
     void PickerChanged(object? sender, TextChangedEventArgs e) { if (Picker.IsVisible) UpdatePicker(); }
+
+    void ChangedPickerChanged(object? sender, RoutedEventArgs e)
+    {
+        if (ChangedPicker.IsChecked == true) IndexedPicker.IsChecked = false;
+        UpdatePickerPlaceholder();
+        if (Picker.IsVisible) UpdatePicker();
+    }
+
+    void UpdatePickerPlaceholder() => PickerQuery.PlaceholderText = choosingWorktree ? "Find a worktree"
+        : ChangedPicker.IsChecked == true ? "Find a changed file, or type > for commands"
+        : IndexedPicker.IsChecked == true ? "Type words from a file name" : "Find a file, or type > for commands";
+
     async void UpdatePicker()
     {
         pickerFilter?.Cancel();
         using var request = new CancellationTokenSource();
         pickerFilter = request;
         string query = PickerQuery.Text?.Trim() ?? "";
-        string root = pickerRoot;
+        string root = pickerRepository ?? pickerFolder;
         bool other = pickerOther;
         PickerList.ItemsSource = null;
         try
         {
             Choice[] choices;
-            if (query.StartsWith('>'))
+            if (choosingWorktree)
+            {
+                var (matches, status) = await FindWorktreeChoices(query, other, request.Token);
+                request.Token.ThrowIfCancellationRequested();
+                choices = matches;
+                PickerStatus.Text = status;
+            }
+            else if (query.StartsWith('>'))
             {
                 string filter = query[1..].Trim();
                 Choice[] actions = [
                     new("Compare files", () => CompareFiles(other)),
+                    new("Preview Git diff", () => OpenSelectedGitDiff(other)),
                     new("Ask in River Code", () => AskInRiverCode(other)),
                     new("Open in editor at line", () => EditEntry(other ? OtherFiles.SelectedItem as Entry : Files.SelectedItem as Entry)),
                     new("Copy relative path and line", () => CopyEntryLocation(other ? OtherFiles.SelectedItem as Entry : Files.SelectedItem as Entry, other ? otherFolder! : tab.Folder)),
                     new("Open terminal here", () => OpenTerminal(other ? otherFolder! : tab.Folder)),
+                    new("Open worktree in other pane", ChooseWorktree, KeepPickerOpen: true),
                     new(OtherPane.IsVisible ? "Close split pane" : "Split pane", () => ToggleSplit(this, new())),
                     new("Copy to other pane", () => TransferAcross(other, false)),
                     new("Move to other pane", () => TransferAcross(other, true))
@@ -87,7 +114,8 @@ public partial class MainWindow
                     request.Token.ThrowIfCancellationRequested();
                 }
                 if (useFolder)
-                    (choices, indexStatus) = await FindFolderChoices(query, root, other, indexStatus, request.Token);
+                    (choices, indexStatus) = await FindFolderChoices(query, root, other, indexStatus,
+                        ChangedPicker.IsChecked == true, request.Token);
                 request.Token.ThrowIfCancellationRequested();
                 PickerStatus.Text = indexStatus;
             }
@@ -100,26 +128,71 @@ public partial class MainWindow
     }
 
     async Task<(Choice[] Choices, string Status)> FindFolderChoices(
-        string query, string root, bool other, string? indexStatus, CancellationToken token)
+        string query, string root, bool other, string? indexStatus, bool changedOnly, CancellationToken token)
     {
         string prefix = indexStatus == null ? "" : indexStatus + " · ";
         if (ArchiveLocation.IsArchiveLocation(root) || !Directory.Exists(root))
             return ([], prefix + "Use folder search here, or type > for commands.");
-        PickerStatus.Text = prefix + "Finding files in the current folder…";
+        PickerStatus.Text = prefix + (changedOnly ? "Reading changed files…" : "Finding files in the current folder…");
         bool hidden = Hidden.IsChecked == true, ignored = IncludeIgnored.IsChecked == true;
         var session = pickerSession!.Token;
-        pickerPaths ??= Task.Run(() => SearchService.EnumerateEntries(root, hidden, ignored, session, new())
+        var candidates = changedOnly ? pickerChangedPaths ??= FindChangedPickerFiles(root, hidden, session)
+            : pickerPaths ??= Task.Run(() => SearchService.EnumerateEntries(root, hidden, ignored, session, new())
             .OfType<FileInfo>().Select(f => Path.GetRelativePath(root, f.FullName)).ToArray(), session);
-        string[] paths = await pickerPaths.WaitAsync(token);
-        var matches = await Task.Run(() => paths.Select(path =>
+        string[] paths = await candidates.WaitAsync(token);
+        var matches = await RankPickerPaths(paths, query, token);
+        string scope = changedOnly ? "Changed files · " + root : root;
+        return (matches.Select(path => new Choice(path, () => JumpToFile(Path.Combine(root, path), other))).ToArray(),
+            $"{prefix}{matches.Length} shown · {scope}");
+    }
+
+    static Task<string[]> FindChangedPickerFiles(string root, bool hidden, CancellationToken token) =>
+        Task.Run(async () =>
+        {
+            var workspace = await GitWorkspace.ReadAsync(root, token);
+            return workspace == null ? [] : SearchService.EnumerateChangedFiles(workspace, hidden, token, new())
+                .Select(file => Path.GetRelativePath(root, file.FullName)).ToArray();
+        }, token);
+
+    void ChooseWorktree()
+    {
+        choosingWorktree = true;
+        ChangedPicker.IsVisible = IndexedPicker.IsVisible = false;
+        UpdatePickerPlaceholder();
+        PickerQuery.Text = "";
+        PickerQuery.Focus();
+        UpdatePicker();
+    }
+
+    async Task<(Choice[] Choices, string Status)> FindWorktreeChoices(string query, bool other, CancellationToken token)
+    {
+        if (pickerRepository == null)
+            return ([], "Open a folder in a Git worktree to list its worktrees.");
+        PickerStatus.Text = "Reading Git worktrees…";
+        pickerWorktrees ??= GitWorkspace.WorktreesAsync(pickerFolder, pickerSession!.Token, excludeCurrent: true);
+        var paths = await pickerWorktrees.WaitAsync(token);
+        var matches = await RankPickerPaths(paths, query, token);
+        var choices = matches.Select(path => new Choice(path, () => OpenWorktree(path, other))).ToArray();
+        return (choices, paths.Length == 0 ? "No other Git worktrees." : $"{choices.Length} shown · Open in the other pane");
+    }
+
+    async void OpenWorktree(string path, bool fromOther)
+    {
+        if (fromOther) await Browse(path);
+        else
+        {
+            if (!OtherPane.IsVisible) SetSplitPane(true);
+            await BrowseOther(path);
+        }
+    }
+
+    static Task<string[]> RankPickerPaths(IEnumerable<string> paths, string query, CancellationToken token) =>
+        Task.Run(() => paths.Select(path =>
         {
             token.ThrowIfCancellationRequested();
             return (path, score: FuzzyScore(path, query));
         }).Where(hit => hit.score >= 0).OrderByDescending(hit => hit.score)
-            .ThenBy(hit => hit.path, StringComparer.OrdinalIgnoreCase).Take(100).ToArray(), token);
-        return (matches.Select(hit => new Choice(hit.path, () => JumpToFile(Path.Combine(root, hit.path), other))).ToArray(),
-            $"{prefix}{matches.Length} shown · {root}");
-    }
+            .ThenBy(hit => hit.path, StringComparer.OrdinalIgnoreCase).Take(100).Select(hit => hit.path).ToArray(), token);
 
     internal static int FuzzyScore(string path, string query)
     {
@@ -144,16 +217,26 @@ public partial class MainWindow
         var parent = Path.GetDirectoryName(path)!;
         if (other)
         {
+            var initialFocus = FocusManager?.GetFocusedElement();
             await BrowseOther(parent);
-            OtherFiles.SelectedItem = OtherFiles.Items.OfType<Entry>().FirstOrDefault(e => e.FullPath == path);
-            OtherFiles.ScrollIntoView(OtherFiles.SelectedIndex);
+            if (OtherFiles.Items.OfType<Entry>().FirstOrDefault(e => e.FullPath == path) is { } selected)
+            {
+                OtherFiles.SelectedItem = selected;
+                OtherFiles.ScrollIntoView(selected);
+                var focus = FocusManager?.GetFocusedElement();
+                if (OtherPane.IsVisible && (focus == null || focus == initialFocus)) OtherFiles.Focus();
+            }
         }
         else await Browse(parent, select: path);
     }
     void PickDoubleTap(object? sender, TappedEventArgs e) => RunChoice();
     void RunChoice()
     {
-        if (PickerList.SelectedItem is Choice choice) { ClosePicker(); choice.Run(); }
+        if (PickerList.SelectedItem is Choice choice)
+        {
+            if (!choice.KeepPickerOpen) ClosePicker();
+            choice.Run();
+        }
     }
     void PickerShortcut(KeyEventArgs e)
     {
@@ -161,13 +244,14 @@ public partial class MainWindow
         {
             case Key.Escape: ClosePicker(); break;
             case Key.Tab:
-                Control[] targets = IndexedPicker.IsVisible ? [PickerQuery, IndexedPicker, PickerList] : [PickerQuery, PickerList];
+                var targets = new Control[] { PickerQuery, ChangedPicker, IndexedPicker, PickerList }.Where(control => control.IsVisible).ToArray();
                 int focused = Array.FindIndex(targets, c => c.IsKeyboardFocusWithin);
                 int step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1;
                 targets[(focused + step + targets.Length) % targets.Length].Focus();
                 break;
             case Key.Enter:
-                if (IndexedPicker.IsKeyboardFocusWithin) IndexedPicker.IsChecked = IndexedPicker.IsChecked != true;
+                if (ChangedPicker.IsKeyboardFocusWithin) ChangedPicker.IsChecked = ChangedPicker.IsChecked != true;
+                else if (IndexedPicker.IsKeyboardFocusWithin) IndexedPicker.IsChecked = IndexedPicker.IsChecked != true;
                 else RunChoice();
                 break;
             case Key.Up: case Key.Down:

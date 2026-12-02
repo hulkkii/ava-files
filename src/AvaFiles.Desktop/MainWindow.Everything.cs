@@ -31,8 +31,8 @@ public partial class MainWindow
 
     void IndexedPickerChanged(object? sender, RoutedEventArgs e)
     {
-        PickerQuery.PlaceholderText = IndexedPicker.IsChecked == true
-            ? "Type words from a file name" : "Find a file, or type > for commands";
+        if (IndexedPicker.IsChecked == true) ChangedPicker.IsChecked = false;
+        UpdatePickerPlaceholder();
         if (Picker.IsVisible) UpdatePicker();
     }
 

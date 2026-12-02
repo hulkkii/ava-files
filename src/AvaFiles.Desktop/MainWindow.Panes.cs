@@ -40,8 +40,6 @@ public partial class MainWindow
     void EnableResize(Border grip, Border pane)
     {
         bool sidebar = pane == Sidebar;
-        IPointer? dragging = null;
-        double startX = 0, startWidth = 0;
         void Resize(double width)
         {
             // Persist the displayed size when a drag crosses a layout limit.
@@ -58,13 +56,20 @@ public partial class MainWindow
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = ex.Message; }
         }
+        EnableResize(grip, () => pane.Width, Resize, Save, sidebar);
+    }
+
+    void EnableResize(Border grip, Func<double> currentWidth, Action<double> resize, Action save, bool growRight = true)
+    {
+        IPointer? dragging = null;
+        double startX = 0, startWidth = 0;
         grip.PointerPressed += (_, e) =>
         {
             if (!e.GetCurrentPoint(grip).Properties.IsLeftButtonPressed) return;
             grip.Focus();
             dragging = e.Pointer;
             startX = e.GetPosition(this).X;
-            startWidth = pane.Width;
+            startWidth = currentWidth();
             e.Pointer.Capture(grip);
             e.Handled = true;
         };
@@ -72,7 +77,7 @@ public partial class MainWindow
         {
             if (dragging != e.Pointer) return;
             double delta = e.GetPosition(this).X - startX;
-            Resize(startWidth + (sidebar ? delta : -delta));
+            resize(startWidth + (growRight ? delta : -delta));
             e.Handled = true;
         };
         grip.PointerReleased += (_, e) =>
@@ -81,12 +86,12 @@ public partial class MainWindow
             e.Pointer.Capture(null);
             e.Handled = true;
         };
-        grip.PointerCaptureLost += (_, _) => { if (dragging != null) { dragging = null; Save(); } };
+        grip.PointerCaptureLost += (_, _) => { if (dragging != null) { dragging = null; save(); } };
         grip.KeyDown += (_, e) =>
         {
             if (e.KeyModifiers != KeyModifiers.None || e.Key is not (Key.Left or Key.Right)) return;
-            Resize(pane.Width + ((e.Key == Key.Right) == sidebar ? 16 : -16));
-            Save();
+            resize(currentWidth() + ((e.Key == Key.Right) == growRight ? 16 : -16));
+            save();
             e.Handled = true;
         };
     }

@@ -42,6 +42,14 @@ Press **Ctrl+P** and type parts of a filename in order. For example, `mw prev` f
 
 Click **Split** to browse a second folder while keeping search results on the left. Both lists use your chosen row height. **Copy here** and **Move here** transfer the left selection to the right folder. Each list also has **Copy to other pane** and **Move to other pane** in its context menu. Use **Ctrl+X**, navigate to a different pane or tab, then press **Ctrl+V** to move local files. A cut takes effect when you paste in Ava Files. Existing destination names stop the transfer.
 
+### Work with Git changes
+
+Inside a Git worktree, the status bar shows the focused pane’s branch and changed-file count. Click it for a repo-wide list, including deleted files. Select an entry and press **Enter** to preview its diff. File rows show staged and working-tree status in that order. For example, `M·` means staged, `·M` means modified on disk, and `??` means untracked. A dot beside a folder means it contains changes. Hover over a marker to see staged and working-tree status separately. Status loads in the background on navigation and refreshes when the window regains focus or you press **F5**.
+
+Select a changed file and choose **Diff** in its preview. When it has both staged and unstaged changes, switch between the two patches. Use **File** to return to the ordinary preview. The other pane also offers **Preview Git diff** from the context menu. Diff previews are bounded and run without external diff, text-conversion or clean-filter programs. Files that use a clean filter, such as Git LFS, can appear modified because Ava Files compares their on-disk contents with the index.
+
+For repo-wide search, choose **Filters → Changed files**, or enable **Changed files** in the **Ctrl+P** file picker. This scope uses the files currently on disk, including untracked files. Deleted files remain available in the branch’s change list. To compare checkouts, press **Ctrl+P**, enter `>worktree`, and choose **Open worktree in other pane**.
+
 ### Ask in River Code
 
 Right-click a file, folder or search hit in either pane and choose **Ask in River Code**, or press **Ctrl+P** and type `>ask`. Ava Files opens an editable River Code draft through the registered `rivercode://` handler. Search hits include their line number. For a GitHub repository, the draft uses the repo-relative path and identifies the repo (preferring the `origin` remote). Elsewhere it includes the local path. ZIP members include their path inside the archive. You decide when to send the draft. If the handler is unavailable, choose **Copy prompt** to put the draft text on the clipboard.
@@ -62,9 +70,13 @@ With either file list focused, type the beginning of a file or folder name to se
 
 Drag the sidebar’s right edge or the preview’s left edge to resize it. You can also tab to a divider and press Left or Right. Ava Files remembers the widths and fits them to the available window space, including the compact preview drawer.
 
-On Windows, folder tabs share the title bar with the window buttons. When they overflow, the dropdown beside **+** lists all open tabs. The second row contains navigation, the address and the search field. File commands and search options sit directly below.
+On Windows, folder tabs share the title bar with the window buttons. Use a tab’s **×** to close it. Closing the last tab also closes the window. When tabs overflow, the dropdown beside **+** lists all open tabs. The second row contains navigation, the address and the search field. File commands and search options sit directly below.
 
-Click a folder in either address bar to jump to that parent. On long paths, **…** lists the ancestors that do not fit. Click the current folder or press **Ctrl+L** to type a path. **Esc** returns to the listing. Breadcrumbs also work inside ZIP archives. Double-click a file to open it in its associated application. The folder list refreshes when files change. Click a column heading to sort. The file list defaults to 25-pixel rows. Open **View** at the bottom of the sidebar to choose 22, 25 or 28-pixel rows. Content results group matching lines under each file. Click the match count to fold or unfold a group.
+Click a folder in either address bar to jump to that parent. On long paths, **…** lists the ancestors that do not fit. Click the current folder or press **Ctrl+L** to type a path. **Esc** returns to the listing. Breadcrumbs also work inside ZIP archives. Double-click a file to open it in its associated application. The folder list refreshes when files change.
+
+Click **Name**, **Size**, or **Modified** to sort. The arrow shows the current sort direction. Click the same heading again to reverse it. Drag the divider to the right of a heading to resize the column, or focus the divider and press Left or Right. Ava Files remembers column widths. Scroll the list horizontally when the columns extend past the pane.
+
+The file list defaults to 25-pixel rows. Open **View** at the bottom of the sidebar to choose 22, 25 or 28-pixel rows. Content results group matching lines under each file. Click the match count to fold or unfold a group.
 
 Select a source file to open the read-only AvaloniaEdit preview. TextMate highlights supported languages. Select a search hit to scroll to its line and select the matched text. **Wrap** toggles long-line wrapping. The expand button (F4) gives the preview the width of the file list and turns into a restore button. Preview reads the first 256 KiB of text and shows the matching snippet when a hit is beyond that range. **Open file** launches the system-associated app. It also previews PNG, JPEG, WebP and BMP images up to 32 MiB and 24 megapixels, with fit and 1:1 views. At narrow window widths, press **Space** with a file selected to open the preview drawer. **F6** moves focus between code and the selected row. In the editor, **Esc** clears a selection and then returns to the row. At the row, **Esc** closes the drawer. The pin button keeps it open as the window narrows and stays highlighted while pinned.
 

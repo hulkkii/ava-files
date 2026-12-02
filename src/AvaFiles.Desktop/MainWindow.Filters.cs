@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using AvaFiles.Core;
@@ -43,21 +44,43 @@ public partial class MainWindow
 
     void FilterToggleClick(object? sender, RoutedEventArgs e) => FilterPanel.IsVisible = FilterToggle.IsChecked == true;
 
+    void InitializeSearchFilters()
+    {
+        foreach (var filter in new[] { MatchCase, UseRegex, Hidden, LargeFiles, IncludeIgnored })
+            filter.IsCheckedChanged += (_, _) => UpdateFilterLabels();
+        RepoScope.IsCheckedChanged += (_, _) =>
+        {
+            if (RepoScope.IsChecked == true) ChangedScope.IsChecked = false;
+            UpdateFilterLabels();
+        };
+        ChangedScope.IsCheckedChanged += (_, _) =>
+        {
+            if (ChangedScope.IsChecked == true) RepoScope.IsChecked = false;
+            UpdateFilterLabels();
+        };
+        Glob.TextChanged += (_, _) => UpdateFilterLabels();
+    }
+
     void UpdateFilterLabels()
     {
         ActiveFilters.Children.Clear();
         if (RepoScope.IsChecked == true) Chip("Repo root", () => RepoScope.IsChecked = false);
+        if (ChangedScope.IsChecked == true) Chip("Changed files", () => ChangedScope.IsChecked = false);
         if (IncludeIgnored.IsChecked == true) Chip("Include ignored", () => IncludeIgnored.IsChecked = false);
         if (MatchCase.IsChecked == true) Chip("Case sensitive", () => MatchCase.IsChecked = false);
         if (UseRegex.IsChecked == true) Chip("Regex", () => UseRegex.IsChecked = false);
         if (Hidden.IsChecked == true) Chip("Hidden files", () => Hidden.IsChecked = false);
         if (LargeFiles.IsChecked == true) Chip("Large files", () => LargeFiles.IsChecked = false);
         if (!string.IsNullOrWhiteSpace(Glob.Text) && Glob.Text != "*") Chip(Glob.Text, () => Glob.Text = "");
+        string placeholder = ChangedScope.IsChecked == true ? "Search changed files" : "Search this folder";
+        Query.PlaceholderText = placeholder + "…";
+        ToolTip.SetTip(Query, placeholder + " (Ctrl+F)");
         int count = ActiveFilters.Children.Count;
         FilterToggle.Content = count == 0 ? "Filters" : $"Filters ({count})";
         if (count > 1) Chip("Clear all", () =>
         {
-            MatchCase.IsChecked = UseRegex.IsChecked = Hidden.IsChecked = LargeFiles.IsChecked = RepoScope.IsChecked = IncludeIgnored.IsChecked = false;
+            MatchCase.IsChecked = UseRegex.IsChecked = Hidden.IsChecked = LargeFiles.IsChecked =
+                RepoScope.IsChecked = ChangedScope.IsChecked = IncludeIgnored.IsChecked = false;
             Glob.Text = "";
         });
     }
@@ -75,8 +98,17 @@ public partial class MainWindow
             FontSize = 12
         };
         chip.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Delete) { e.Handled = true; chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); } };
-        ToolTip.SetTip(chip, $"Remove {label}");
-        chip.Click += async (_, _) => { clear(); if (results) await Search(); else if (label is "Hidden files" or "Clear all") await Browse(tab.Folder); };
+        string description = label == "Clear all" ? "Clear all filters" : $"Remove {label}";
+        AutomationProperties.SetName(chip, description);
+        ToolTip.SetTip(chip, description);
+        chip.Click += async (_, _) =>
+        {
+            bool focused = chip.IsKeyboardFocusWithin;
+            clear();
+            if (focused) Query.Focus();
+            if (results) await Search();
+            else if (label is "Hidden files" or "Clear all") await Browse(tab.Folder);
+        };
         ActiveFilters.Children.Add(chip);
     }
 
@@ -88,13 +120,14 @@ public partial class MainWindow
         Query.ClearValue(BorderBrushProperty);
     }
 
-    void ShowNoMatches(SearchOptions options, SearchCoverage coverage)
+    void ShowNoMatches(SearchOptions options, SearchCoverage coverage, bool changedOnly)
     {
         EmptyMessage.Text = $"No matches for “{options.Query}”";
         string scope = ArchiveAwareName(options.Root);
+        string searched = changedOnly ? $"changed files in {scope}" : $"{scope} and its subfolders";
         bool pattern = options.Glob != "*";
-        RecoveryHint.Text = pattern ? $"Searched {scope} and its subfolders for {options.Glob}." :
-            $"Searched {scope} and its subfolders by {(options.Contents ? "file contents" : "file name")}.";
+        RecoveryHint.Text = pattern ? $"Searched {searched} for {options.Glob}." :
+            $"Searched {searched} by {(options.Contents ? "file contents" : "file name")}.";
         var details = new List<string>();
         if (options.Contents) details.Add($"{coverage.OpenedFiles:N0} files opened");
         if (coverage.LargeFilesSkipped > 0) details.Add($"{coverage.LargeFilesSkipped:N0} over 16 MiB skipped");

@@ -70,7 +70,8 @@ internal static class FileActions
     static string Resolve(string path)
     {
         var info = new DirectoryInfo(path);
-        string physical = info.Parent is null ? info.FullName : Path.Combine(Resolve(info.Parent.FullName), info.Name);
+        if (info.Parent == null) return info.FullName;
+        string physical = Path.Combine(Resolve(info.Parent.FullName), info.Name);
         return new DirectoryInfo(physical).ResolveLinkTarget(true)?.FullName ?? physical;
     }
 

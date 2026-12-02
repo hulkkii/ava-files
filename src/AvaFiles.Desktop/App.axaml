@@ -61,6 +61,7 @@
      <Setter Property="Width" Value="6"/><Setter Property="Background" Value="Transparent"/>
      <Setter Property="Cursor" Value="SizeWestEast"/><Setter Property="Focusable" Value="True"/>
     </Style>
+    <Style Selector="Border.resize-grip.column-grip"><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/></Style>
     <Style Selector="Border.resize-grip:pointerover, Border.resize-grip:focus-visible">
      <Setter Property="BorderBrush" Value="{DynamicResource RiverAccentBorder}"/>
     </Style>
@@ -81,10 +82,12 @@
     <Style Selector="Border.tab"><Setter Property="CornerRadius" Value="5"/></Style>
     <Style Selector="Border.tab.active"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/></Style>
     <Style Selector="Button.tab-label.active"><Setter Property="Background" Value="Transparent"/></Style>
-    <Style Selector="Button.tab-close"><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/><Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="22"/><Setter Property="Width" Value="22"/><Setter Property="Height" Value="22"/><Setter Property="Margin" Value="0,0,5,0"/><Setter Property="CornerRadius" Value="4"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+    <Style Selector="Button.tab-close"><Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="22"/><Setter Property="Width" Value="22"/><Setter Property="Height" Value="22"/><Setter Property="Margin" Value="0,0,5,0"/><Setter Property="CornerRadius" Value="4"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
     <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/></Style>
     <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/></Style>
     <Style Selector="Button.column"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="MinHeight" Value="24"/><Setter Property="Padding" Value="2,2"/></Style>
+    <!-- Align the chevron with the letterforms inside the text line. -->
+    <Style Selector="Path.sort-indicator"><Setter Property="Width" Value="9"/><Setter Property="Height" Value="9"/><Setter Property="Margin" Value="0,0,0,5"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Stroke" Value="{DynamicResource RiverAccent}"/><Setter Property="StrokeThickness" Value="1.5"/><Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/></Style>
     <Style Selector="ListBoxItem"><Setter Property="MinHeight" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Margin" Value="0"/></Style>
     <Style Selector="StackPanel.sidebar-sections"><Setter Property="Spacing" Value="4"/></Style>
     <Style Selector="TextBlock.section-heading"><Setter Property="Margin" Value="12,16,0,7"/></Style>
@@ -97,7 +100,8 @@
     <Style Selector="Path.icon"><Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="StrokeThickness" Value="1.5"/><Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/><Setter Property="Stroke" Value="{DynamicResource RiverForeground}"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Center"/></Style>
     <!-- Center these marks on the text's capital letters within the 32 px tab strip. -->
     <Style Selector="Path.icon.tab-add"><Setter Property="Data" Value="M3,6 L13,6 M8,1 L8,11"/></Style>
-    <Style Selector="Path.icon.tab-dismiss"><Setter Property="Data" Value="M4.5,2.5 L11.5,9.5 M11.5,2.5 L4.5,9.5"/><Setter Property="Stroke" Value="{DynamicResource RiverAccent}"/></Style>
+    <Style Selector="Path.icon.tab-dismiss"><Setter Property="Data" Value="M4.5,2.5 L11.5,9.5 M11.5,2.5 L4.5,9.5"/><Setter Property="Stroke" Value="{DynamicResource RiverMuted}"/></Style>
+    <Style Selector="Border.tab.active Path.tab-dismiss"><Setter Property="Stroke" Value="{DynamicResource RiverAccent}"/></Style>
     <Style Selector="Button.icon, ToggleButton.icon"><Setter Property="Padding" Value="7,6"/><Setter Property="MinWidth" Value="30"/></Style>
     <Style Selector="ToggleButton"><Setter Property="CornerRadius" Value="5"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/></Style>
     <Style Selector="ToggleButton:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverAccentBorder}"/></Style>

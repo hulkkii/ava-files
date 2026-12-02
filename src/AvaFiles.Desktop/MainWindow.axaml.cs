@@ -58,6 +58,8 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetTheme(false); }
         LoadDensity();
         InitializePaneSizing();
+        InitializeFileColumns();
+        InitializeGitStatus();
         Breadcrumbs.Connect(Address, async path => { Files.Focus(); await Browse(path); });
         OtherBreadcrumbs.Connect(OtherAddress, async path =>
         {
@@ -78,16 +80,18 @@ public partial class MainWindow : Window
             Menu("Copy to other pane", () => TransferAcross(false, false)), Menu("Move to other pane", () => TransferAcross(false, true)),
             Menu("Cut", () => Cut(this,new())), Menu("Copy", () => Copy(this,new())), Menu("Move to…", () => Move(this,new())),
             Menu("Rename", () => Rename(this,new())), Menu("Delete…", () => Delete(this,new())) };
+        var previewDiff = Menu("Preview Git diff   Ctrl+D", () => OpenSelectedGitDiff(false));
         var context = new ContextMenu
         {
             ItemsSource = (MenuItem[]) [
-            Menu("Open", OpenSelected), Menu("Compare files", () => CompareFiles(false)), Menu("Ask in River Code", () => AskInRiverCode(false)), Menu("Open containing folder", () => Reveal(this, new())),
+            Menu("Open", OpenSelected), previewDiff, Menu("Compare files", () => CompareFiles(false)), Menu("Ask in River Code", () => AskInRiverCode(false)), Menu("Open containing folder", () => Reveal(this, new())),
             Menu("Copy relative path and line   Ctrl+Shift+C", CopyLocation), ..physicalActions]
         };
         context.Opening += (_, _) =>
         {
             bool physical = !Selected.Any(entry => entry.IsArchiveMember);
             foreach (var action in physicalActions) action.IsEnabled = physical;
+            previewDiff.IsVisible = GitDiffEntry(Files) != null;
         };
         Files.ContextMenu = context;
         SizeChanged += (_, e) =>
@@ -102,15 +106,16 @@ public partial class MainWindow : Window
             }
             else LayoutPreview();
         };
-        foreach (var filter in new[] { MatchCase, UseRegex, Hidden, LargeFiles, IncludeIgnored, RepoScope })
-            filter.IsCheckedChanged += (_, _) => UpdateFilterLabels();
-        Glob.TextChanged += (_, _) => UpdateFilterLabels();
+        InitializeSearchFilters();
         OtherAddress.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) UpdateAcrossButtons(); };
         OtherFiles.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
-        OtherFiles.ContextMenu = new ContextMenu { ItemsSource = new[] {
-            Menu("Open", OpenOther), Menu("Compare files", () => CompareFiles(true)), Menu("Ask in River Code", () => AskInRiverCode(true)), Menu("Copy to other pane", () => TransferAcross(true, false)),
+        var otherPreviewDiff = Menu("Preview Git diff   Ctrl+D", () => OpenSelectedGitDiff(true));
+        var otherContext = new ContextMenu { ItemsSource = new[] {
+            Menu("Open", OpenOther), otherPreviewDiff, Menu("Compare files", () => CompareFiles(true)), Menu("Ask in River Code", () => AskInRiverCode(true)), Menu("Copy to other pane", () => TransferAcross(true, false)),
             Menu("Move to other pane", () => TransferAcross(true, true)), Menu("Cut", () => PutFiles(OtherSelection, true)),
             Menu("Copy", () => PutFiles(OtherSelection, false)) } };
+        otherContext.Opening += (_, _) => otherPreviewDiff.IsVisible = GitDiffEntry(OtherFiles) != null;
+        OtherFiles.ContextMenu = otherContext;
         Query.PropertyChanged += (_, change) =>
         {
             if (change.Property == TextBox.TextProperty) SearchButton.IsVisible = searching || !string.IsNullOrEmpty(Query.Text);
@@ -120,7 +125,7 @@ public partial class MainWindow : Window
         CodeView.TextArea.SelectionForeground = null;
         CodeView.TextArea.LeftMargins.Add(new Border { Width = 7, IsHitTestVisible = false });
         Opened += async (_, _) => await Browse(startArchive ?? tab.Folder);
-        Closed += (_, _) => { pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; archivePreview?.Cancel(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
+        Closed += (_, _) => { pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
         AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
         BuildSidebar();
     }
@@ -196,21 +201,18 @@ public partial class MainWindow : Window
             var shell = new Border { Child = chip, Classes = { "tab" } };
             var button = new Button { Content = name, Classes = { "quiet", "tab-label" }, MaxWidth = 180 };
             ToolTip.SetTip(button, item.Folder);
-            button.Click += async (_, _) => { if (item != tab) { tab = item; await Browse(tab.Folder); } };
+            button.Click += async (_, _) => await ActivateTab(item);
             chip.Children.Add(button);
             if (item == tab)
             {
                 shell.Classes.Add("active");
                 button.Classes.Add("active");
-                if (tabs.Count > 1)
-                {
-                    var close = new Button { Content = new Avalonia.Controls.Shapes.Path { Classes = { "icon", "tab-dismiss" } }, Classes = { "quiet", "tab-close" } };
-                    AutomationProperties.SetName(close, $"Close tab {name}");
-                    ToolTip.SetTip(close, "Close tab (Ctrl+W)");
-                    close.Click += (_, _) => CloseTab();
-                    chip.Children.Add(close);
-                }
             }
+            var close = new Button { Content = new Avalonia.Controls.Shapes.Path { Classes = { "icon", "tab-dismiss" } }, Classes = { "quiet", "tab-close" } };
+            AutomationProperties.SetName(close, $"Close tab {name}");
+            ToolTip.SetTip(close, item == tab ? "Close tab (Ctrl+W)" : $"Close tab {name}");
+            close.Click += (_, _) => CloseTab(item);
+            chip.Children.Add(close);
             Tabs.Children.Add(shell);
         }
         BackButton.IsEnabled = tab.Back.Count > 0;
@@ -242,13 +244,7 @@ public partial class MainWindow : Window
             occurrences[item.Folder] = occurrence;
             string label = occurrence == 1 ? item.Folder : $"{item.Folder} · {occurrence}";
             var choice = new MenuItem { Header = label, ToggleType = MenuItemToggleType.Radio, IsChecked = item == tab };
-            choice.Click += async (_, _) =>
-            {
-                tab = item;
-                await Browse(item.Folder);
-                int index = tabs.IndexOf(item);
-                if (tab == item && index >= 0) Tabs.Children[index].BringIntoView();
-            };
+            choice.Click += async (_, _) => await ActivateTab(item);
             menu.Items.Add(choice);
         }
     }
@@ -257,18 +253,51 @@ public partial class MainWindow : Window
     {
         var added = tab = new(tab.Folder); tabs.Add(added);
         await Browse(tab.Folder);
+        ShowActiveTab(added);
+    }
+
+    async Task ActivateTab(FolderTab item)
+    {
+        if (!tabs.Contains(item)) return;
+        if (item != tab)
+        {
+            tab = item;
+            await Browse(item.Folder);
+        }
+        ShowActiveTab(item);
+    }
+
+    void ShowActiveTab(FolderTab item)
+    {
         Dispatcher.UIThread.Post(() =>
         {
-            if (tab == added && Tabs.Children.Count > 0) Tabs.Children[^1].BringIntoView();
+            int index = tabs.IndexOf(item);
+            if (tab == item && index >= 0 && index < Tabs.Children.Count) Tabs.Children[index].BringIntoView();
         }, DispatcherPriority.Loaded);
     }
-    async void CloseTab()
+
+    async void CloseTab(FolderTab item)
     {
-        if (tabs.Count < 2) return;
-        int index = tabs.IndexOf(tab);
-        tabs.Remove(tab);
+        int index = tabs.IndexOf(item);
+        if (index < 0) return;
+        if (tabs.Count == 1)
+        {
+            Close();
+            return;
+        }
+
+        if (Tabs.IsKeyboardFocusWithin) Files.Focus();
+        tabs.RemoveAt(index);
+        if (item != tab)
+        {
+            TabStrip();
+            return;
+        }
+
         tab = tabs[Math.Min(index, tabs.Count - 1)];
-        await Browse(tab.Folder);
+        var next = tab;
+        await Browse(next.Folder);
+        ShowActiveTab(next);
     }
 
     async void TogglePin(object? sender, RoutedEventArgs e)
@@ -342,12 +371,15 @@ public partial class MainWindow : Window
         bool refreshCurrent = !results && tab == displayedTab && path == tab.Folder && previous != null;
         searching = false; results = false;
         ShowScanning(false); ExitSearch.IsVisible = false;
-        BrowseHeader.IsVisible = FolderActions.IsVisible = true;
+        ShowFileColumns(true);
+        FolderActions.IsVisible = true;
         ResultsHeading.IsVisible = false;
         ResetSearchFeedback();
         var selection = refreshCurrent ? Selected.Select(e => e.FullPath).ToHashSet() : [];
         if (!refreshCurrent)
         {
+            DismissDetachedGitPreview();
+            ClearGitPane(false);
             Files.ItemsSource = null;
             EmptyMessage.Text = "";
             Address.Text = path;
@@ -376,7 +408,9 @@ public partial class MainWindow : Window
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
                 var sorted = SortEntries(list);
-                return (sorted, refreshCurrent && previous!.SequenceEqual(sorted));
+                return (sorted, refreshCurrent && previous!.Count == sorted.Count && previous.Zip(sorted).All(pair =>
+                    pair.First.FullPath == pair.Second.FullPath && pair.First.Folder == pair.Second.Folder &&
+                    pair.First.Bytes == pair.Second.Bytes && pair.First.WriteTime == pair.Second.WriteTime));
             }, request.Token);
             if (request.IsCancellationRequested) return;
             if (path != tab.Folder)
@@ -392,6 +426,7 @@ public partial class MainWindow : Window
                     foreach (var item in entries.Where(item => selection.Contains(item.FullPath))) Files.SelectedItems?.Add(item);
             }
             displayedTab = tab;
+            RefreshGitPane(path, false);
             rows.Clear(); visibleHits.Clear();
             if (select != null) { Files.SelectedItem = entries.FirstOrDefault(e => e.FullPath == select); if (Files.SelectedItem != null) Files.ScrollIntoView(Files.SelectedItem); }
             if (!backgroundRefresh) Address.Text = path;
@@ -435,6 +470,7 @@ public partial class MainWindow : Window
     async void Sort(int field)
     {
         descending = field == order && !descending; order = field;
+        UpdateFileSortIndicator();
         if (!results) await Browse(tab.Folder);
         else if (!searching) Files.ItemsSource = SortEntries(rows);
     }
@@ -472,7 +508,8 @@ public partial class MainWindow : Window
     void InspectorToggled(object? s, RoutedEventArgs e)
     {
         if (!compactLayout) preferPreview = InspectorToggle.IsChecked == true;
-        UpdateInspector();
+        if (InspectorToggle.IsChecked != true && detachedGitPreview != null) DismissDetachedGitPreview();
+        else UpdateInspector();
         if (compactLayout) FocusSelectedRow();
     }
     void QueryKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; _ = Search(); } }
@@ -490,31 +527,49 @@ public partial class MainWindow : Window
     async Task Search()
     {
         if (string.IsNullOrEmpty(Query.Text)) { await Browse(tab.Folder); Query.Focus(); return; }
+        DismissDetachedGitPreview();
         using var request = BeginLoad();
+        bool changedOnly = ChangedScope.IsChecked == true;
         var rootPath = RepoScope.IsChecked == true && !ArchiveLocation.IsArchiveLocation(tab.Folder) && Directory.Exists(tab.Folder)
             ? RepositoryFiles.FindRoot(tab.Folder) ?? tab.Folder : tab.Folder;
         if (ArchiveLocation.IsArchiveLocation(rootPath)) loadedSource = null;
         var options = new SearchOptions(rootPath, Query.Text, Mode.SelectedIndex == 0, MatchCase.IsChecked == true,
             UseRegex.IsChecked == true, string.IsNullOrWhiteSpace(Glob.Text) ? "*" : Glob.Text, Hidden.IsChecked == true, LargeFiles.IsChecked == true, IncludeIgnored.IsChecked == true);
         ResetSearchFeedback();
-        BrowseHeader.IsVisible = FolderActions.IsVisible = false;
+        ShowFileColumns(false);
+        FolderActions.IsVisible = false;
         ResultsHeading.IsVisible = true;
-        ResultsHeading.Text = $"Searching in {ArchiveAwareName(options.Root)}…";
+        ResultsHeading.Text = changedOnly ? "Reading changed files…" : $"Searching in {ArchiveAwareName(options.Root)}…";
         searching = results = true;
         ExitSearch.IsVisible = true; ShowScanning(true);
         rows.Clear(); visibleHits.Clear(); Files.ItemsSource = visibleHits; EmptyMessage.Text = ""; Status.Text = $"Searching {tab.Folder}…";
         const int limit = 10000;
         var coverage = new SearchCoverage();
-        var index = options.Contents && EverythingOption.IsChecked ? everythingIndex : null;
+        var index = !changedOnly && options.Contents && EverythingOption.IsChecked ? everythingIndex : null;
         var indexCoverage = new EverythingSearch.Coverage();
         int fileCount = 0;
         MatchGroup? group = null;
         Regex? expression = null;
         try
         {
+            var token = request.Token;
+            GitWorkspace? changed = null;
+            if (changedOnly)
+            {
+                if (!ArchiveLocation.IsArchiveLocation(options.Root))
+                    changed = await GitWorkspace.ReadAsync(options.Root, token);
+                token.ThrowIfCancellationRequested();
+                if (changed == null)
+                {
+                    ResultsHeading.IsVisible = false;
+                    Status.Text = EmptyMessage.Text = "Open a folder in a Git worktree to search changed files.";
+                    return;
+                }
+                options = options with { Root = changed.Root };
+                ResultsHeading.Text = $"Searching changed files in {ArchiveAwareName(options.Root)}…";
+            }
             if (options.Regex)
                 expression = new Regex(options.Query, RegexOptions.CultureInvariant | (options.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase), TimeSpan.FromMilliseconds(50));
-            var token = request.Token;
             var capped = await Task.Run(async () =>
             {
                 const int maxBatch = 1024;
@@ -522,13 +577,16 @@ public partial class MainWindow : Window
                 var timer = Stopwatch.StartNew();
                 int count = 0;
                 Entry? resultFile = null;
-                foreach (var (logicalHit, archiveItem) in ArchiveAwareSearch(options, token, coverage, index, indexCoverage))
+                var hits = changed == null ? ArchiveAwareSearch(options, token, coverage, index, indexCoverage)
+                    : SearchService.RunChangedFiles(options, changed, token, coverage).Select(hit => (hit, (ArchiveItem?)null));
+                foreach (var (logicalHit, archiveItem) in hits)
                 {
                     token.ThrowIfCancellationRequested();
                     bool first = resultFile?.FullPath != logicalHit.Path;
                     if (first)
                     {
                         resultFile = archiveItem == null ? Entry.ReadResultFile(logicalHit, options.Root) : ReadArchiveResult(archiveItem, options.Root);
+                        if (changed != null) resultFile.ApplyGit(changed);
                         fileCount++;
                     }
                     batch.Add(resultFile!.WithMatch(logicalHit, options, expression, first)); count++;
@@ -549,6 +607,7 @@ public partial class MainWindow : Window
                         int previousGroupSize = group?.Hits.Count ?? 0;
                         foreach (var entry in batch)
                         {
+                            entry.ApplyGit(changed ?? primaryGit.Snapshot);
                             if (entry.HasLine)
                             {
                                 if (entry.GroupStart || group == null)
@@ -581,7 +640,7 @@ public partial class MainWindow : Window
             EverythingCoverageText.IsVisible = indexCoverage.Summary.Length > 0;
             if (capped && indexCoverage.Summary.Length > 0)
                 EverythingCoverageText.Text += " · The search stopped at the result limit.";
-            if (rows.Count == 0) ShowNoMatches(options, coverage);
+            if (rows.Count == 0) ShowNoMatches(options, coverage, changedOnly);
             ResultsHeading.IsVisible = false;
             Status.Text = capped ? "Showing the first 10,000 matches. Narrow your search to see more." : summary;
             if (options.Root != tab.Folder) Status.Text += $"   ·   {options.Root}";

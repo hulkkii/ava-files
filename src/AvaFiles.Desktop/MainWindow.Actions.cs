@@ -21,6 +21,7 @@ public partial class MainWindow
     {
         bool ctrl = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
         if (Picker.IsVisible) { PickerShortcut(e); return; }
+        if (e.Key == Key.Delete && ActiveFilters.IsKeyboardFocusWithin) return;
         if (e.Key == Key.L && e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift))
         {
             bool other = OtherPane.IsKeyboardFocusWithin;
@@ -50,10 +51,12 @@ public partial class MainWindow
             return;
         }
         if (OtherPane.IsKeyboardFocusWithin && HandleOtherShortcut(e)) return;
-        bool editing = CodeView.IsKeyboardFocusWithin || e.Source is TextBox || (e.Source as Visual)?.GetVisualAncestors().OfType<TextBox>().Any() == true;
+        bool detachedPreviewFocused = detachedGitPreview != null && Inspector.IsKeyboardFocusWithin;
+        bool editing = detachedPreviewFocused || CodeView.IsKeyboardFocusWithin || e.Source is TextBox || (e.Source as Visual)?.GetVisualAncestors().OfType<TextBox>().Any() == true;
         Action? action = (e.Key, ctrl, e.KeyModifiers) switch
         {
             (Key.P, true, _) => ShowPicker,
+            (Key.D, true, _) when !editing => () => OpenSelectedGitDiff(false),
             (Key.E, true, _) when !editing => OpenAtLine,
             (Key.C, _, KeyModifiers.Control | KeyModifiers.Shift) when !editing => CopyLocation,
             (Key.X, true, _) when !editing => () => Cut(this, new()),
@@ -61,15 +64,16 @@ public partial class MainWindow
             ,
             (Key.F, _, KeyModifiers.Control | KeyModifiers.Shift) => () => { FilterToggle.IsChecked = FilterToggle.IsChecked != true; FilterToggleClick(this, new()); }
             ,
+            (Key.Enter, true, _) when detachedPreviewFocused => () => OpenExternal(this, new()),
             (Key.Enter, true, _) when Files.SelectedItem != null => OpenSelected,
             (Key.Escape, _, _) when !expanded && Inspector.IsKeyboardFocusWithin => LeavePreview,
             (Key.Escape, _, _) when !expanded && compactLayout && Inspector.IsVisible => () => { InspectorToggle.IsChecked = false; InspectorToggled(this, new()); FocusSelectedRow(); }
             ,
             (Key.Down, _, KeyModifiers.None) when compactLayout && Inspector.IsVisible && Files.IsKeyboardFocusWithin => () => StepPreview(1),
             (Key.Up, _, KeyModifiers.None) when compactLayout && Inspector.IsVisible && Files.IsKeyboardFocusWithin => () => StepPreview(-1),
-            (Key.F6, _, _) when Files.SelectedItem != null => FocusPreview,
+            (Key.F6, _, _) when HasPreviewSelection => FocusPreview,
             (Key.F3, _, _) when results => () => NextMatch(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1),
-            (Key.F4, _, _) when Files.SelectedItem != null => () => ToggleExpanded(this, new()),
+            (Key.F4, _, _) when HasPreviewSelection => () => ToggleExpanded(this, new()),
             (Key.G, true, _) when CodeView.IsVisible => GoToPreviewLine,
             (Key.Escape, _, _) when expanded => () => ToggleExpanded(this, new()),
             (Key.Space, _, KeyModifiers.None) when Files.IsKeyboardFocusWithin => () => { InspectorToggle.IsChecked = InspectorToggle.IsChecked != true; InspectorToggled(this, new()); }
@@ -77,7 +81,7 @@ public partial class MainWindow
             (Key.L, true, _) => () => { Address.Focus(); Address.SelectAll(); }
             ,
             (Key.T, true, _) => () => NewTab(this, new()),
-            (Key.W, true, _) => CloseTab,
+            (Key.W, true, _) => () => CloseTab(tab),
             (Key.Left, _, KeyModifiers.Alt) => () => Back(this, new()),
             (Key.Right, _, KeyModifiers.Alt) => () => Forward(this, new()),
             (Key.Up, _, KeyModifiers.Alt) => () => Up(this, new()),
@@ -137,7 +141,16 @@ public partial class MainWindow
         if (parent.Length > 0) await Browse(parent, select: item.FullPath);
     }
 
-    void SelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdateInspector();
+    void SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (detachedGitPreview != null) DismissDetachedGitPreview();
+        else UpdateInspector();
+    }
+
+    void OtherSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (detachedGitPreview?.Source == OtherFiles) DismissDetachedGitPreview(close: true);
+    }
 
     async Task<string?> Prompt(string title, string message, string? initial, string confirm)
     {

@@ -1,0 +1,136 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using AvaFiles.Desktop;
+using ShapePath = Avalonia.Controls.Shapes.Path;
+
+static class ColumnChecks
+{
+    internal static void Run(string root, string settings, Action<Func<bool>, string?> wait,
+        Action<bool, string> check, string? capture)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(root, "column-check")).FullName;
+        foreach (var (name, bytes, day) in new[] { ("Alpha.txt", 100, 2), ("Bravo.txt", 25, 3), ("Charlie.txt", 50, 1) })
+        {
+            string path = Path.Combine(folder, name);
+            File.WriteAllBytes(path, new byte[bytes]);
+            File.SetLastWriteTimeUtc(path, new DateTime(2026, 12, day, 12, 0, 0, DateTimeKind.Utc));
+        }
+
+        string isolatedSettings = Path.Combine(settings, "columns");
+        var window = new MainWindow(folder, isolatedSettings);
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        var header = Find<Grid>("BrowseHeader");
+        var headerScroll = Find<ScrollViewer>("FileHeaderScroller");
+        var files = Find<ListBox>("Files");
+        var grips = new[] { Find<Border>("NameColumnGrip"), Find<Border>("SizeColumnGrip"), Find<Border>("ModifiedColumnGrip") };
+        var sortMarks = new[] { Find<ShapePath>("NameSort"), Find<ShapePath>("SizeSort"), Find<ShapePath>("ModifiedSort") };
+        var sortButtons = new[] { Find<Button>("NameColumn"), Find<Button>("SizeColumn"), Find<Button>("ModifiedColumn") };
+        double Width(int column) => header.ColumnDefinitions[column].ActualWidth;
+        bool Ordered(params string[] names) => files.Items.OfType<Entry>().Select(item => item.Name).SequenceEqual(names);
+        bool Aligned()
+        {
+            var row = files.ContainerFromIndex(0)?.GetVisualDescendants().OfType<Grid>()
+                .FirstOrDefault(grid => grid.Name == "FileRow");
+            return row != null && header.TranslatePoint(default, window)?.X == row.TranslatePoint(default, window)?.X
+                && Enumerable.Range(0, 3).All(i => Math.Abs(Width(i) - row.ColumnDefinitions[i].ActualWidth) < 0.1);
+        }
+        bool Direction(int column, string name, string direction) =>
+            sortMarks.Where(mark => mark.IsEffectivelyVisible).SequenceEqual([sortMarks[column]])
+                && AutomationProperties.GetName(sortButtons[column]) == $"{name}, {direction}";
+        Point Centre(Control control) =>
+            control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        bool Moved(Control control, double from, double by) => Math.Abs(Centre(control).X - from - by) <= 1;
+        bool WidthNear(int column, double expected) => Math.Abs(Width(column) - expected) <= 1;
+        void Click(Control control)
+        {
+            var point = Centre(control);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+        }
+        void Drag(Border grip, double delta)
+        {
+            var point = Centre(grip);
+            var destination = point + new Vector(delta, 0);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseMove(destination, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(destination, MouseButton.Left);
+        }
+
+        double[] resized;
+        try
+        {
+            window.Show();
+            wait(() => Ordered("Alpha.txt", "Bravo.txt", "Charlie.txt") && Width(0) > 160 && Aligned(), "initial folder columns and rows align");
+            check(Direction(0, "Name", "ascending"), "default Name ascending indicator");
+            ColumnInkChecks.Check(window, sortButtons[0], sortMarks[0]);
+            var ascending = sortMarks[0].Data;
+            sortButtons[0].Focus();
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            wait(() => Ordered("Charlie.txt", "Bravo.txt", "Alpha.txt") && Direction(0, "Name", "descending"), "Name descending from the keyboard");
+            check(sortMarks[0].Data != ascending, "descending uses a different arrow");
+
+            Click(sortButtons[1]);
+            wait(() => Ordered("Bravo.txt", "Charlie.txt", "Alpha.txt") && Direction(1, "Size", "ascending") && Aligned(), "Size ascending from a header click");
+            ColumnInkChecks.Check(window, sortButtons[1], sortMarks[1]);
+            double name = Width(0), size = Width(1);
+            double sizeGripX = Centre(grips[1]).X;
+            Drag(grips[1], 32);
+            wait(() => WidthNear(1, size + 32) && Moved(grips[1], sizeGripX, 32)
+                && Width(0) == name && Aligned(), "Size divider follows the pointer from the default layout");
+            double nameGripX = Centre(grips[0]).X;
+            Drag(grips[0], 24);
+            wait(() => WidthNear(0, name + 24) && Moved(grips[0], nameGripX, 24)
+                && Aligned(), "Name can grow past the default width and its divider follows the pointer");
+            Drag(grips[0], -140);
+            wait(() => WidthNear(0, name - 116) && Aligned(), "Name divider can shrink the column");
+            double modified = Width(2);
+            double modifiedGripX = Centre(grips[2]).X;
+            Drag(grips[2], 12);
+            wait(() => WidthNear(2, modified + 12) && Moved(grips[2], modifiedGripX, 12)
+                && Aligned(), "Modified divider follows the pointer");
+            double beforeKeyboardResize = Width(2);
+            grips[2].Focus();
+            window.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None);
+            wait(() => WidthNear(2, beforeKeyboardResize + 16) && Aligned(), "resize Modified with the keyboard");
+            check(Direction(1, "Size", "ascending") && Ordered("Bravo.txt", "Charlie.txt", "Alpha.txt"), "resizing columns leaves the sort alone");
+
+            Click(sortButtons[2]);
+            wait(() => Ordered("Charlie.txt", "Alpha.txt", "Bravo.txt") && Direction(2, "Modified", "ascending"), "Modified ascending");
+            ColumnInkChecks.Check(window, sortButtons[2], sortMarks[2]);
+            if (capture != null) ViewChecks.Save(window, capture, "columns-ascending");
+            Click(sortButtons[2]);
+            wait(() => Ordered("Bravo.txt", "Alpha.txt", "Charlie.txt") && Direction(2, "Modified", "descending") && Aligned(), "Modified descending");
+            ColumnInkChecks.Check(window, sortButtons[2], sortMarks[2]);
+            resized = Enumerable.Range(0, 3).Select(Width).ToArray();
+            if (capture != null) ViewChecks.Save(window, capture, "columns");
+
+            window.Width = 860;
+            Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var fileScroll = (ScrollViewer)files.Scroll!;
+            wait(() => headerScroll.Viewport.Width < resized.Sum() && fileScroll.Extent.Width > fileScroll.Viewport.Width
+                && Aligned(), "columns overflow a narrow split pane with a horizontal scrollbar");
+            fileScroll.Offset = new(fileScroll.Extent.Width - fileScroll.Viewport.Width, 0);
+            wait(() => fileScroll.Offset.X > 0 && Math.Abs(fileScroll.Offset.X - headerScroll.Offset.X) < 0.1 && Aligned(),
+                "scrolling the file rows keeps column headers aligned");
+            Find<MenuItem>("LightTheme").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            ColumnInkChecks.Check(window, sortButtons[2], sortMarks[2]);
+            if (capture != null) ViewChecks.Save(window, capture, "columns-compact-light");
+        }
+        finally { window.Close(); }
+
+        var restored = new MainWindow(folder, isolatedSettings);
+        try
+        {
+            restored.Show();
+            var definitions = restored.FindControl<Grid>("BrowseHeader")!.ColumnDefinitions;
+            wait(() => Enumerable.Range(0, 3).All(i => Math.Abs(definitions[i].ActualWidth - resized[i]) <= 1),
+                "custom column widths are restored after reopening");
+        }
+        finally { restored.Close(); }
+    }
+}

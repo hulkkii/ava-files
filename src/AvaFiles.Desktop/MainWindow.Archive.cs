@@ -57,7 +57,8 @@ public partial class MainWindow
         }
 
         var root = new DirectoryInfo(options.Root);
-        var actualRoot = Path.TrimEndingDirectorySeparator(root.ResolveLinkTarget(true)?.FullName ?? root.FullName);
+        var target = root.Parent == null ? root : root.ResolveLinkTarget(true) ?? root;
+        var actualRoot = Path.TrimEndingDirectorySeparator(target.FullName);
         var physicalOptions = options with { Root = actualRoot };
         var hits = index == null ? SearchService.Run(physicalOptions, token, coverage)
             : EverythingSearch.Run(physicalOptions, index, coverage, indexCoverage, token);

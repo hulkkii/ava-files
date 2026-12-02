@@ -93,9 +93,17 @@ public static partial class SearchService
             yield break;
 
         coverage ??= new();
+        var entries = EnumerateEntries(root, options.IncludeHidden, options.IncludeIgnored, token, coverage);
+        foreach (var hit in RunEntries(options, entries, token, coverage))
+            yield return hit;
+    }
+
+    static IEnumerable<SearchHit> RunEntries(SearchOptions options, IEnumerable<FileSystemInfo> candidates,
+        CancellationToken token, SearchCoverage coverage)
+    {
         var glob = options.Glob.Length == 0 ? "*" : options.Glob;
-        var entries = EnumerateEntries(root, options.IncludeHidden, options.IncludeIgnored, token, coverage)
-            .Where(entry => FileSystemName.MatchesSimpleExpression(glob, entry.Name, ignoreCase: !options.MatchCase));
+        var entries = candidates.Where(entry =>
+            FileSystemName.MatchesSimpleExpression(glob, entry.Name, ignoreCase: !options.MatchCase));
 
         if (options.Contents)
         {

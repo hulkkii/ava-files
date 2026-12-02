@@ -86,33 +86,71 @@ static class ViewChecks
         window.CaptureRenderedFrame()!.Save(Path.ChangeExtension(path, null) + "-" + suffix + ".png", Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
     }
 
-    public static void CheckTabLayout(MainWindow window, Action<Func<bool>, string?> wait, Action<bool, string> check, string? capture)
+    public static void CheckTabLayout(MainWindow window, string folder, Action<Func<bool>, string?> wait, Action<bool, string> check, string? capture)
     {
         var tabs = window.FindControl<StackPanel>("Tabs")!;
         var back = window.FindControl<Button>("BackButton")!;
+        var files = window.FindControl<ListBox>("Files")!;
+        var address = window.FindControl<TextBox>("Address")!;
+        var status = window.FindControl<TextBlock>("Status")!;
         var add = window.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == "New tab");
         var captions = window.FindControl<StackPanel>("CaptionButtons")!;
         var scroller = tabs.GetVisualAncestors().OfType<ScrollViewer>().First();
         double X(Control c) => c.TranslatePoint(default, window)!.Value.X;
         IEnumerable<Button> ButtonsIn(Control chip) => chip.GetVisualDescendants().OfType<Button>();
-        Button? CloseIn(Control chip) => ButtonsIn(chip).SingleOrDefault(b => b.Classes.Contains("tab-close"));
+        Button CloseIn(Control chip) => ButtonsIn(chip).Single(b => b.Classes.Contains("tab-close"));
         Button LabelIn(Control chip) => ButtonsIn(chip).Single(b => b.Classes.Contains("tab-label"));
         Border Active() => tabs.Children.OfType<Border>().Single(b => b.Classes.Contains("active"));
-        wait(() => tabs.Children.Count == 1 && tabs.Bounds.Width > 0, "first tab arranged");
+        void ClickAt(Button control)
+        {
+            var centre = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(centre, MouseButton.Left);
+            window.MouseUp(centre, MouseButton.Left);
+        }
+        void OpenSecondTab()
+        {
+            window.KeyPressQwerty(PhysicalKey.T, RawInputModifiers.Control);
+            wait(() => tabs.Children.Count == 2 && CloseIn(Active()).Bounds.Width > 0, "second tab is ready");
+        }
+        wait(() => tabs.Children.Count == 1 && CloseIn(tabs.Children[0]).Bounds.Width > 0 && files.ItemCount > 0, "first tab arranged");
         var first = tabs.Children[0];
         check(Math.Abs(X(first) - X(back)) < 1, "tab strip aligns with navigation");
         check(Math.Abs(X(add) - X(first) - first.Bounds.Width - 4) < 1, "new tab follows the last tab");
-        check(CloseIn(first) == null, "a single tab has no close button");
+        check(ToolTip.GetTip(CloseIn(first)) as string == "Close tab (Ctrl+W)", "single tab has a close button and shortcut tooltip");
+
+        window.Width = 1230;
+        OpenSecondTab();
+        string archive = Path.Combine(folder, "Archive");
+        address.Focus();
+        address.Text = archive;
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        wait(() => LabelIn(Active()).Content as string == "Archive" && CloseIn(Active()).Bounds.Width > 0
+            && files.ItemCount == 1 && back.IsEnabled, "second tab has its own folder and history");
+        files.SelectedIndex = 0;
+        var selected = files.SelectedItem;
+        var listing = files.ItemsSource;
+        var firstClose = CloseIn(tabs.Children[0]);
+        check(ToolTip.GetTip(firstClose) as string == AutomationProperties.GetName(firstClose), "inactive close identifies its tab");
+        if (capture != null) Save(window, capture, "tabs-normal");
+        ClickAt(firstClose);
+        wait(() => tabs.Children.Count == 1 && files.IsKeyboardFocusWithin, "pointer click closes the inactive first tab and focuses the listing");
+        check(address.Text == archive && ReferenceEquals(files.ItemsSource, listing) && files.SelectedItem == selected && back.IsEnabled,
+            "closing an inactive tab preserves the active folder, selection and history");
+        back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        wait(() => address.Text == folder && files.ItemCount > 1, "active tab can still navigate back");
+
+        window.Width = 860;
+        wait(() => window.Bounds.Width == 860, "compact window arranged");
         for (int count = 2; count <= 12; count++)
         {
             add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             wait(() => tabs.Children.Count == count && tabs.Children[^1].Classes.Contains("active"), "added tab becomes active");
         }
         var newest = (Border)tabs.Children[^1];
-        wait(() => CloseIn(newest) is { Bounds.Width: > 0 }, "active close button arranged");
-        var close = CloseIn(newest)!;
+        wait(() => CloseIn(newest).Bounds.Width > 0, "active close button arranged");
+        var close = CloseIn(newest);
         var label = LabelIn(newest);
-        check(tabs.Children.Count(c => CloseIn(c) != null) == 1, "only the active tab has a close button");
+        check(tabs.Children.All(c => CloseIn(c).Bounds.Width > 0), "every tab has a close button");
         check(!close.GetVisualAncestors().OfType<Button>().Any() && !label.GetVisualDescendants().OfType<Button>().Any(),
             "label and close are sibling buttons, not nested");
         check(AutomationProperties.GetName(close) == $"Close tab {label.Content}", "close button has an accessible name");
@@ -140,39 +178,34 @@ static class ViewChecks
         menu.Hide();
         wait(() => tabs.Children.IndexOf(Active()) == 0, "activate an offscreen tab through the tab list");
 
-        // Selecting an inactive label moves the active chip and its close button there.
         var target = (Border)tabs.Children[2];
         LabelIn(target).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        wait(() => tabs.Children.IndexOf(Active()) == 2 && CloseIn(tabs.Children[2]) != null, "clicking a tab label selects it");
-        check(tabs.Children.Count == 12 && CloseIn(tabs.Children[^1]) == null, "selecting a tab closes nothing");
+        wait(() => tabs.Children.Count == 12 && tabs.Children.IndexOf(Active()) == 2
+            && status.Text!.EndsWith("items") && CloseIn(Active()).Bounds.Width > 0
+            && X(CloseIn(Active())) >= X(scroller) && X(CloseIn(Active())) + CloseIn(Active()).Bounds.Width <= X(scroller) + scroller.Bounds.Width,
+            "clicking a tab label selects it and brings its close button into view");
 
-        // Closing removes only the active tab and activates the tab that took its place.
-        CloseIn(tabs.Children[2])!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ClickAt(CloseIn(Active()));
         wait(() => tabs.Children.Count == 11 && tabs.Children.IndexOf(Active()) == 2, "close removes the active tab and selects its neighbour");
         while (tabs.Children.Count > 1)
         {
             int before = tabs.Children.Count;
-            CloseIn(Active())!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            CloseIn(Active()).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             wait(() => tabs.Children.Count == before - 1, "closing tabs one by one");
         }
-        check(CloseIn(tabs.Children[0]) == null && tabs.Children[0].Classes.Contains("active"), "last remaining tab loses its close button");
 
-        void OpenSecondTab()
-        {
-            window.KeyPressQwerty(PhysicalKey.T, RawInputModifiers.Control);
-            wait(() => tabs.Children.Count == 2 && CloseIn(Active()) is { Bounds.Width: > 0 }, "second tab is ready");
-        }
         OpenSecondTab();
-        var targetClose = CloseIn(Active())!;
-        var centre = targetClose.TranslatePoint(new Point(targetClose.Bounds.Width / 2, targetClose.Bounds.Height / 2), window)!.Value;
-        window.MouseDown(centre, MouseButton.Left);
-        window.MouseUp(centre, MouseButton.Left);
-        wait(() => tabs.Children.Count == 1, "pointer click inside the close button closes its tab");
-        OpenSecondTab();
+        var split = window.FindControl<Button>("SplitButton")!;
+        var other = window.FindControl<ListBox>("OtherFiles")!;
+        split.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        wait(() => other.IsEffectivelyVisible && other.ItemCount > 0, "second pane ready");
+        other.SelectedIndex = 0;
+        var otherSelection = other.SelectedItem;
+        other.Focus();
         window.KeyPressQwerty(PhysicalKey.W, RawInputModifiers.Control);
-        wait(() => tabs.Children.Count == 1, "Ctrl+W closes the active tab");
-        window.KeyPressQwerty(PhysicalKey.W, RawInputModifiers.Control);
-        check(tabs.Children.Count == 1 && window.IsVisible, "Ctrl+W keeps the final tab open");
+        wait(() => tabs.Children.Count == 1, "Ctrl+W closes the active tab from the second pane");
+        check(other.SelectedItem == otherSelection && other.IsKeyboardFocusWithin, "Ctrl+W preserves secondary-pane selection and focus");
+        split.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
         var maximize = window.FindControl<Button>("MaximizeButton")!;
         maximize.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -185,8 +218,9 @@ static class ViewChecks
         minimize.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         wait(() => window.WindowState == WindowState.Minimized, "minimize uses the window state");
         window.WindowState = WindowState.Normal;
-        var closeWindow = captions.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Close window");
-        closeWindow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        wait(() => !window.IsVisible, "window close is independent of tab close");
+        var finalClose = CloseIn(Active());
+        wait(() => finalClose.Bounds.Width > 0 && scroller.Offset.X == 0, "final tab close button visible");
+        ClickAt(finalClose);
+        wait(() => !window.IsVisible, "clicking the final tab close button closes the window");
     }
 }

@@ -20,16 +20,19 @@ public partial class MainWindow
     async void ToggleSplit(object? sender, RoutedEventArgs e)
     {
         bool open = !OtherPane.IsVisible;
+        SetSplitPane(open);
+        if (open) await BrowseOther(otherFolder ?? tab.Folder);
+        else { ClearGitPane(true); SetActivePane(false); otherVersion++; otherArchiveLoading?.Cancel(); Files.Focus(); }
+    }
+
+    void SetSplitPane(bool open)
+    {
+        if (!open && detachedGitPreview?.Source == OtherFiles) DismissDetachedGitPreview(close: true);
         OtherPane.IsVisible = open;
         Workspace.ColumnDefinitions[2].Width = open ? new GridLength(0.78, GridUnitType.Star) : new GridLength(0);
         SplitButton.Content = open ? "Close split" : "Split";
         LayoutPreview();
-        if (open)
-        {
-            if (Inspector.IsVisible) { InspectorToggle.IsChecked = false; UpdateInspector(); }
-            await BrowseOther(otherFolder ?? tab.Folder);
-        }
-        else { otherVersion++; otherArchiveLoading?.Cancel(); Files.Focus(); }
+        if (open && Inspector.IsVisible) { InspectorToggle.IsChecked = false; UpdateInspector(); }
     }
 
     async Task BrowseOther(string path)
@@ -51,10 +54,12 @@ public partial class MainWindow
                     .Where(e => hidden || (!e.Name.StartsWith('.') && !e.Attributes.HasFlag(FileAttributes.Hidden))).Select(Entry.Read)),
                 request.Token);
             if (version != otherVersion) return;
+            if (otherFolder != target) ClearGitPane(true);
             OtherAddress.Text = otherFolder = target;
             OtherBreadcrumbs.SetLocation(target);
             var selected = OtherSelection.Select(e => e.FullPath).ToHashSet();
             OtherFiles.ItemsSource = entries;
+            RefreshGitPane(target, true);
             foreach (var item in entries.Where(item => selected.Contains(item.FullPath))) OtherFiles.SelectedItems?.Add(item);
         }
         catch (OperationCanceledException) { }
@@ -116,13 +121,14 @@ public partial class MainWindow
     bool HandleOtherShortcut(KeyEventArgs e)
     {
         bool ctrl = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
-        if (ctrl && e.Key == Key.P) return false;
+        if (ctrl && e.Key is Key.P or Key.W) return false;
         if (ctrl && e.Key == Key.L) { OtherAddress.Focus(); OtherAddress.SelectAll(); e.Handled = true; return true; }
         // Never dispatch a secondary-pane key to a primary-pane selection.
         if (!OtherFiles.IsKeyboardFocusWithin) return true;
         Action? action = e.Key switch
         {
             Key.Enter => OpenOther,
+            Key.D when ctrl => () => OpenSelectedGitDiff(true),
             Key.C when ctrl => () => PutFiles(OtherSelection, false),
             Key.X when ctrl => () => PutFiles(OtherSelection, true),
             Key.V when ctrl && OtherReady && otherFolder != null => () => PasteInto(otherFolder),

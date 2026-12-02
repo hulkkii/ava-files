@@ -1,0 +1,110 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Styling;
+using AvaFiles.Core;
+using AvaFiles.Desktop;
+
+static class GitDiffChecks
+{
+    internal static void Run(Action<Func<bool>, string?> wait, Action<bool, string> check, string? capture)
+    {
+        var fixture = Directory.CreateTempSubdirectory("ava-diff-checks-");
+        var repo = fixture.CreateSubdirectory("worktree").FullName;
+        var settings = fixture.CreateSubdirectory("settings").FullName;
+        try
+        {
+            string path = Path.Combine(repo, "example.cs");
+            Git("init", "-q");
+            File.WriteAllText(path, "class Example\n{\n    public string Name = \"baseline\";\n}\n");
+            Git("add", "--", "example.cs");
+            Git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Base");
+            File.WriteAllText(path, "class Example\n{\n    public string Name = \"staged\";\n}\n");
+            Git("add", "--", "example.cs");
+            File.WriteAllText(path, "class Example\n{\n    public string Name = \"working\";\n    public string Version = \"2\";\n}\n");
+            string otherFolder = Directory.CreateDirectory(Path.Combine(repo, "assets")).FullName;
+            File.WriteAllText(Path.Combine(otherFolder, "different.txt"), "right pane diff\n");
+
+            var window = new MainWindow(repo, settings) { Width = 1280, Height = 720 };
+            window.Show();
+            try
+            {
+                T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+                void Key(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None) => window.KeyPressQwerty(key, modifiers);
+                void Click(Button button)
+                {
+                    var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+                    window.MouseDown(center, MouseButton.Left);
+                    window.MouseUp(center, MouseButton.Left);
+                }
+
+                var files = Find<ListBox>("Files");
+                var code = Find<AvaloniaEdit.TextEditor>("CodeView");
+                var diff = Find<ToggleButton>("DiffPreviewMode");
+                var staged = Find<ToggleButton>("StagedDiffMode");
+                var unstaged = Find<ToggleButton>("UnstagedDiffMode");
+                wait(() => files.Items.OfType<Entry>().Any(entry => entry.Git is { Index: 'M', WorkTree: 'M' }), "Git row status");
+                files.SelectedItem = files.Items.OfType<Entry>().Single(entry => entry.FullPath == path);
+                wait(() => code.IsVisible && code.ShowLineNumbers && diff.IsEffectivelyVisible && diff.Bounds.Width > 0, "source preview offers Diff");
+                Click(diff);
+                wait(() => code.IsVisible && code.Text.Contains("+    public string Name = \"working\";"), "pointer opens unstaged diff");
+                check(code.IsReadOnly && unstaged.IsChecked == true, "read-only unified diff");
+
+                staged.Focus();
+                Key(PhysicalKey.Enter);
+                wait(() => code.IsVisible && code.Text.Contains("+    public string Name = \"staged\";"), "keyboard opens staged diff");
+                check(staged.IsKeyboardFocusWithin && staged.IsChecked == true && !code.Text.Contains("working"), "stage mode and keyboard focus");
+                if (capture != null) ViewChecks.Save(window, capture, "git-diff");
+                Find<MenuItem>("LightTheme").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                wait(() => window.ActualThemeVariant == ThemeVariant.Light && code.IsVisible, "light diff preview");
+                if (capture != null) ViewChecks.Save(window, capture, "git-diff-light");
+                Find<MenuItem>("DarkTheme").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Find<ToggleButton>("PinPreview").IsChecked = true;
+                window.Width = 860;
+                wait(() => code.IsVisible && Find<StackPanel>("DrawerNav").IsEffectivelyVisible, "compact diff drawer");
+                check(unstaged.Bounds.Width > 0 &&
+                      unstaged.TranslatePoint(new Point(unstaged.Bounds.Width, 0), window)!.Value.X <= window.Bounds.Width,
+                    "compact diff switches fit");
+                if (capture != null) ViewChecks.Save(window, capture, "git-diff-compact");
+                var fileMode = Find<ToggleButton>("FilePreviewMode");
+                fileMode.Focus();
+                Key(PhysicalKey.Enter);
+                wait(() => code.IsVisible && code.ShowLineNumbers && code.Text.StartsWith("class Example"), "return to source");
+
+                window.Width = 1280;
+                Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var other = Find<ListBox>("OtherFiles");
+                var otherAddress = Find<TextBox>("OtherAddress");
+                wait(() => otherAddress.Text == repo, "right pane opened");
+                otherAddress.Focus();
+                otherAddress.Text = otherFolder;
+                Key(PhysicalKey.Enter);
+                wait(() => other.Items.OfType<Entry>().Any(entry => entry.Git is { WorkTree: '?' }), "right pane Git status");
+                other.SelectedIndex = 0;
+                var selection = files.SelectedItem;
+                other.Focus();
+                Key(PhysicalKey.D, RawInputModifiers.Control);
+                wait(() => code.IsVisible && code.Text.Contains("+right pane diff"), "right pane diff shortcut");
+                Key(PhysicalKey.Escape);
+                wait(() => other.IsKeyboardFocusWithin && !code.IsVisible, "right pane regains focus after closing diff");
+                check(ReferenceEquals(selection, files.SelectedItem), "right diff keeps primary selection");
+                other.ContextMenu!.Items.OfType<MenuItem>().Single(item => item.Header?.ToString() == "Preview Git diff   Ctrl+D")
+                    .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                wait(() => code.IsVisible && code.Text.Contains("+right pane diff"), "right pane diff context command");
+            }
+            finally { window.Close(); }
+        }
+        finally
+        {
+            if (OperatingSystem.IsWindows())
+                foreach (string file in Directory.EnumerateFiles(repo, "*", SearchOption.AllDirectories))
+                    File.SetAttributes(file, FileAttributes.Normal);
+            fixture.Delete(true);
+        }
+
+        void Git(params string[] args) => GitWorkspace.RunAsync(repo, args, default).GetAwaiter().GetResult();
+    }
+}

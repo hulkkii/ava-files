@@ -1,12 +1,32 @@
 using Avalonia.Media;
+using System.ComponentModel;
 using System.Text.RegularExpressions;
 using AvaFiles.Core;
 
 namespace AvaFiles.Desktop;
 
 public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime WriteTime,
-    string Detail = "", int? Line = null, string? Snippet = null)
+    string Detail = "", int? Line = null, string? Snippet = null) : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public GitChange? Git { get; private set; }
+    public string? GitRoot { get; private set; }
+    public string GitMarker { get; private set; } = "";
+    public string GitHint => Git?.Description ?? "Contains changed files";
+
+    internal bool ApplyGit(GitWorkspace? workspace)
+    {
+        var change = workspace?.ChangeAt(FullPath);
+        string marker = change?.Code ?? (Folder && workspace?.HasChangedChildren(FullPath) == true ? "•" : "");
+        string? root = change == null ? null : workspace?.Root;
+        if (Git == change && GitMarker == marker && GitRoot == root) return false;
+        Git = change;
+        GitRoot = root;
+        GitMarker = marker;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+        return true;
+    }
+
     internal static readonly Geometry FolderIcon = Geometry.Parse("M2,5 L9,5 11,7 22,7 22,10 6,10 3,18 2,18 Z M7,12 L24,12 20,20 4,20 Z");
     internal static readonly Geometry DocumentIcon = Geometry.Parse("M5,2 L14,2 20,8 20,22 5,22 Z M7,4 L7,20 18,20 18,10 13,10 13,4 Z M15,5 L15,8 18,8 Z");
     public bool IsArchiveMember => ArchiveLocation.IsArchiveLocation(FullPath);
