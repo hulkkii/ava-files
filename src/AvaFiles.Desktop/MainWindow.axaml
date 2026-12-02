@@ -153,10 +153,10 @@
          <ColumnDefinition Width="{DynamicResource FileSizeColumnWidth}"/>
          <ColumnDefinition Width="{DynamicResource FileModifiedColumnWidth}"/>
         </Grid.ColumnDefinitions>
-        <Grid ColumnDefinitions="22,*,Auto" Margin="3,0"><PathIcon Data="{Binding Icon}" Foreground="{Binding Color}" Width="15" Height="15"/><TextBlock Grid.Column="1" Margin="5,0" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><TextBlock Grid.Column="2" Margin="3,0" Classes="caption" Foreground="{DynamicResource RiverAccent}" VerticalAlignment="Center" Text="{Binding GitMarker}" ToolTip.Tip="{Binding GitHint}"/></Grid>
-        <TextBlock Grid.Column="1" Text="{Binding FileType}" TextTrimming="CharacterEllipsis" Margin="2,0,6,0" Classes="muted" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="2" Text="{Binding Size}" TextAlignment="Right" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" Classes="muted" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="3" Text="{Binding Modified}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" Classes="muted" VerticalAlignment="Center"/>
+        <Grid ColumnDefinitions="22,*,Auto" Margin="3,0"><PathIcon Data="{Binding Icon}" Foreground="{Binding Color}" Width="15" Height="15"/><TextBlock Grid.Column="1" Margin="5,0" Text="{Binding Name}" HorizontalAlignment="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><TextBlock Grid.Column="2" Margin="3,0" Classes="caption" Foreground="{DynamicResource RiverAccent}" VerticalAlignment="Center" Text="{Binding GitMarker}" ToolTip.Tip="{Binding GitHint}"/></Grid>
+        <TextBlock Grid.Column="1" Text="{Binding FileType}" TextTrimming="CharacterEllipsis" Margin="2,0,6,0" Classes="muted" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="2" Text="{Binding Size}" TextAlignment="Right" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" Classes="muted" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="3" Text="{Binding Modified}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" Classes="muted" HorizontalAlignment="Left" VerticalAlignment="Center"/>
        </Grid>
        <StackPanel IsVisible="{Binding HasDetail}" Margin="20,1">
         <Grid IsVisible="{Binding GroupStart}" ColumnDefinitions="16,Auto,*,Auto" ColumnSpacing="8" Margin="0,3,0,2">
@@ -173,6 +173,7 @@
        </StackPanel>
        <Border Width="2" HorizontalAlignment="Left" Background="{DynamicResource RiverAccent}" IsHitTestVisible="False" IsVisible="{Binding $parent[ListBoxItem].IsSelected}"/>
       </Panel></DataTemplate></ListBox.ItemTemplate></ListBox>
+      <Canvas Name="FilesSelectionOverlay" IsHitTestVisible="False" ClipToBounds="True"/>
       <StackPanel Name="Recovery" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="7" MaxWidth="470" Margin="12">
        <TextBlock Name="EmptyMessage" HorizontalAlignment="Center" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"/>
        <TextBlock Name="RecoveryHint" IsVisible="False" Classes="muted" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
@@ -185,9 +186,10 @@
       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><Button Classes="quiet" Content="↑" Click="OtherUp" ToolTip.Tip="Parent folder"/><Grid Grid.Column="1" Name="OtherAddressHost"><TextBox Name="OtherAddress" AutomationProperties.Name="Other pane folder" KeyDown="OtherAddressKey"/>
      <local:BreadcrumbBar Name="OtherBreadcrumbs" Classes="breadcrumbs"/></Grid></Grid>
       <StackPanel Name="AcrossButtons" Grid.Row="1" Orientation="Horizontal"><Button Classes="quiet" Content="Copy here" Click="CopyAcross"/><Button Classes="quiet" Content="Move here" Click="MoveAcross"/></StackPanel>
-      <ListBox Grid.Row="2" Name="OtherFiles" Focusable="True" AutomationProperties.Name="Other pane files" SelectionMode="Multiple" DoubleTapped="OtherDoubleTap" SelectionChanged="OtherSelectionChanged">
-       <ListBox.ItemTemplate><DataTemplate x:DataType="local:Entry"><Grid Height="{DynamicResource FileRowHeight}" ColumnDefinitions="22,*,Auto"><PathIcon Data="{Binding Icon}" Foreground="{Binding Color}" Width="15" Height="15"/><TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><TextBlock Grid.Column="2" Margin="3,0" Classes="caption" Foreground="{DynamicResource RiverAccent}" VerticalAlignment="Center" Text="{Binding GitMarker}" ToolTip.Tip="{Binding GitHint}"/></Grid></DataTemplate></ListBox.ItemTemplate>
+      <ListBox Grid.Row="2" Name="OtherFiles" Focusable="True" Background="Transparent" AutomationProperties.Name="Other pane files" SelectionMode="Multiple" DoubleTapped="OtherDoubleTap" SelectionChanged="OtherSelectionChanged">
+       <ListBox.ItemTemplate><DataTemplate x:DataType="local:Entry"><Grid Height="{DynamicResource FileRowHeight}" ColumnDefinitions="22,*,Auto"><PathIcon Data="{Binding Icon}" Foreground="{Binding Color}" Width="15" Height="15"/><TextBlock Grid.Column="1" Text="{Binding Name}" HorizontalAlignment="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><TextBlock Grid.Column="2" Margin="3,0" Classes="caption" Foreground="{DynamicResource RiverAccent}" VerticalAlignment="Center" Text="{Binding GitMarker}" ToolTip.Tip="{Binding GitHint}"/></Grid></DataTemplate></ListBox.ItemTemplate>
       </ListBox>
+      <Canvas Grid.Row="2" Name="OtherFilesSelectionOverlay" IsHitTestVisible="False" ClipToBounds="True"/>
      </Grid>
     </Border>
     <Border ZIndex="2" Name="Inspector" Grid.Column="1" Width="410" IsVisible="False" Background="{DynamicResource RiverSurface}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="1,0,0,0">

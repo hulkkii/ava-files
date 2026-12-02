@@ -61,6 +61,12 @@
      <Setter Property="Width" Value="6"/><Setter Property="Background" Value="Transparent"/>
      <Setter Property="Cursor" Value="SizeWestEast"/><Setter Property="Focusable" Value="True"/>
     </Style>
+    <Style Selector="Border.selection-rectangle">
+     <Setter Property="Background" Value="{DynamicResource RiverTextSelection}"/>
+     <Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/>
+     <Setter Property="BorderThickness" Value="1"/>
+     <Setter Property="Opacity" Value="0.65"/>
+    </Style>
     <Style Selector="Border.resize-grip.column-grip"><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/></Style>
     <Style Selector="Border.resize-grip:pointerover, Border.resize-grip:focus-visible">
      <Setter Property="BorderBrush" Value="{DynamicResource RiverAccentBorder}"/>

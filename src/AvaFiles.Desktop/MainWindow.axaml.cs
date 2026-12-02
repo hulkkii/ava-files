@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     readonly List<string> pins = [];
     readonly string settings;
     readonly WindowsJumpList? jumpList;
+    readonly FileSelectionRectangle primarySelectionRectangle, otherSelectionRectangle;
     readonly string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     readonly List<Entry> rows = [];
     readonly AvaloniaList<Entry> visibleHits = [];
@@ -81,6 +82,8 @@ public partial class MainWindow : Window
         });
         EnableNameNavigation(Files);
         EnableNameNavigation(OtherFiles);
+        primarySelectionRectangle = new(Files, FilesSelectionOverlay);
+        otherSelectionRectangle = new(OtherFiles, OtherFilesSelectionOverlay);
         everythingIndex = index ?? (OperatingSystem.IsWindows() ? new EverythingIpc() : null);
         LoadEverythingOption();
         pins.RemoveAll(string.IsNullOrWhiteSpace);

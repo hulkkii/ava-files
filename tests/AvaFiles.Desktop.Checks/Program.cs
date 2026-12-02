@@ -203,6 +203,7 @@ try
     }
     finally { shortcutWindow.Close(); }
     ColumnChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
+    SelectionRectangleChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     PaneChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     BreadcrumbChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     GitDiffChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
