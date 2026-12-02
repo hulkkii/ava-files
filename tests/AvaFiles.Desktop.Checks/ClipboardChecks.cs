@@ -60,7 +60,18 @@ static class ClipboardChecks
                 }
                 void Click(Window dialog, Control control)
                 {
-                    var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), dialog)!.Value;
+                    Point point = default;
+                    wait(() =>
+                    {
+                        dialog.UpdateLayout();
+                        // Headless pointer input hit-tests the rendered scene.
+                        using var frame = dialog.CaptureRenderedFrame();
+                        if (control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), dialog) is not { } center)
+                            return false;
+                        point = center;
+                        var hit = dialog.InputHitTest(point) as Visual;
+                        return hit == control || hit?.GetVisualAncestors().Contains(control) == true;
+                    }, "paste dialog control is ready for pointer input");
                     dialog.MouseMove(point);
                     dialog.MouseDown(point, MouseButton.Left);
                     dialog.MouseUp(point, MouseButton.Left);
@@ -202,14 +213,17 @@ static class ClipboardChecks
                     !File.Exists(Path.Combine(primary, "Right pane.txt")) && other.IsKeyboardFocusWithin,
                     "secondary paste uses the secondary destination and keeps focus there");
                 if (capture != null) ViewChecks.Save(window, capture, "clipboard-paste-compact");
-                Put(StreamFile.Create("Right pane.txt", () => new MemoryStream([4, 5, 6])));
+                var rightReplacement = StreamFile.Create("Right pane.txt", () => new MemoryStream([4, 5, 6]));
+                Put(rightReplacement);
                 CtrlV(other);
                 var rightConflict = Conflict();
                 SaveConflict(rightConflict, "paste-conflict-compact");
                 Choose(rightConflict, "Replace");
-                wait(() => !rightConflict.IsVisible && other.IsKeyboardFocusWithin &&
-                    File.ReadAllBytes(Path.Combine(secondary, "Right pane.txt")).SequenceEqual(new byte[] { 4, 5, 6 }),
-                    "secondary replace uses the secondary folder");
+                wait(() => !rightConflict.IsVisible, "secondary conflict dialog closes after Replace");
+                wait(() => ((StreamFile)(object)rightReplacement).Disposed, "secondary replacement finished");
+                check(File.ReadAllBytes(Path.Combine(secondary, "Right pane.txt")).SequenceEqual(new byte[] { 4, 5, 6 }),
+                    $"secondary replace uses the secondary folder. Status was “{status.Text}”.");
+                wait(() => other.IsKeyboardFocusWithin, "secondary paste restores focus after the conflict dialog");
 
                 string rightFile = Path.Combine(secondary, "Right pane.txt");
                 string leftFile = Path.Combine(primary, "Right pane.txt");

@@ -333,6 +333,7 @@ public partial class MainWindow
     {
         if (ArchiveDestinationBlocked(folder)) return;
         if (Clipboard is not { } clipboard) { Status.Text = "Clipboard unavailable."; return; }
+        bool refocusOther = OtherFiles.IsKeyboardFocusWithin;
         try
         {
             using var data = await clipboard.TryGetDataAsync();
@@ -384,9 +385,8 @@ public partial class MainWindow
                         if (move) remaining.Remove(source!);
                     }
                 });
-                bool refocusOther = OtherFiles.IsKeyboardFocusWithin;
                 await RefreshOther();
-                if (refocusOther && OtherReady && otherFolder == folder && FocusManager?.GetFocusedElement() is null)
+                if (refocusOther && OtherReady && otherFolder == folder && FocusManager?.GetFocusedElement() is (null or Window))
                     OtherFiles.Focus();
                 if (completed && canceled) Status.Text = "Paste canceled.";
                 else if (completed && skipped > 0) Status.Text = $"Skipped {skipped} {(skipped == 1 ? "item" : "items")}.";
