@@ -130,7 +130,11 @@ public sealed class GitWorkspace
         await Task.WhenAll(stdout, stderr, process.WaitForExitAsync()).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (process.ExitCode != 0 && !(allowChanges && process.ExitCode == 1))
-            throw new GitCommandException(stderr.Result.Trim() is { Length: > 0 } message ? message : "Git command failed.", process.ExitCode);
+        {
+            string details = stderr.Result.Trim();
+            throw new GitCommandException(RepositoryFiles.OwnershipError(details, folder) ??
+                (details.Length > 0 ? details : "Git command failed."), process.ExitCode);
+        }
         return stdout.Result;
 
         async Task<string> Read(StreamReader reader, int max)

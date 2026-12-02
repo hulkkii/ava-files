@@ -144,6 +144,11 @@ public partial class MainWindow
     {
         if (RecoverButton.Content as string == "Search all file types") Glob.Text = "";
         else if (RecoverButton.Content as string == "Include large files") LargeFiles.IsChecked = true;
+        else if (RecoverButton.Content as string == "Include ignored files")
+        {
+            IncludeIgnored.IsChecked = true;
+            Query.Focus();
+        }
         else if (RecoverButton.Content as string == "Try a plain text search") { MatchCase.IsChecked = UseRegex.IsChecked = false; }
         else { Query.Focus(); Query.SelectAll(); return; }
         await Search();

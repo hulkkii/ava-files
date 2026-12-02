@@ -207,7 +207,7 @@ try
     BreadcrumbChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     GitDiffChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     GitSearchChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
-    EverythingChecks.Run();
+    EverythingChecks.Run(args.Length == 1 ? args[0] : null);
     Console.WriteLine("Passed desktop checks for navigation, search, preview, ZIP browsing, editor handoff, picker, split transfers and cut/paste.");
 }
 finally

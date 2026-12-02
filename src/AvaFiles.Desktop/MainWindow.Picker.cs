@@ -18,7 +18,7 @@ public partial class MainWindow
     Task<string[]>? pickerPaths, pickerChangedPaths, pickerWorktrees;
     string pickerFolder = "";
     string? pickerRepository;
-    bool pickerOther, choosingWorktree;
+    bool pickerOther, choosingWorktree, pickerIncludeIgnored;
 
     void DismissPicker(object? sender, PointerPressedEventArgs e) { e.Handled = true; ClosePicker(); }
     void PickerClick(object? sender, RoutedEventArgs e) => ShowPicker();
@@ -30,7 +30,7 @@ public partial class MainWindow
             ? RepositoryFiles.FindRoot(pickerFolder) : null;
         pickerSession = new();
         pickerPaths = pickerChangedPaths = pickerWorktrees = null;
-        choosingWorktree = false;
+        choosingWorktree = pickerIncludeIgnored = false;
         ChangedPicker.IsVisible = pickerRepository != null;
         ChangedPicker.IsChecked = false;
         IndexedPicker.IsVisible = EverythingOption.IsChecked;
@@ -134,16 +134,32 @@ public partial class MainWindow
         if (ArchiveLocation.IsArchiveLocation(root) || !Directory.Exists(root))
             return ([], prefix + "Use folder search here, or type > for commands.");
         PickerStatus.Text = prefix + (changedOnly ? "Reading changed files…" : "Finding files in the current folder…");
-        bool hidden = Hidden.IsChecked == true, ignored = IncludeIgnored.IsChecked == true;
+        bool hidden = Hidden.IsChecked == true, ignored = pickerIncludeIgnored || IncludeIgnored.IsChecked == true;
         var session = pickerSession!.Token;
         var candidates = changedOnly ? pickerChangedPaths ??= FindChangedPickerFiles(root, hidden, session)
             : pickerPaths ??= Task.Run(() => SearchService.EnumerateEntries(root, hidden, ignored, session, new())
             .OfType<FileInfo>().Select(f => Path.GetRelativePath(root, f.FullName)).ToArray(), session);
-        string[] paths = await candidates.WaitAsync(token);
+        string[] paths;
+        try { paths = await candidates.WaitAsync(token); }
+        catch (GitIgnoreRulesException ex)
+        {
+            token.ThrowIfCancellationRequested();
+            return ([new Choice("Search including ignored files", RetryPickerWithIgnoredFiles, KeepPickerOpen: true)],
+                prefix + ex.Message);
+        }
         var matches = await RankPickerPaths(paths, query, token);
         string scope = changedOnly ? "Changed files · " + root : root;
         return (matches.Select(path => new Choice(path, () => JumpToFile(Path.Combine(root, path), other))).ToArray(),
-            $"{prefix}{matches.Length} shown · {scope}");
+            $"{prefix}{matches.Length} shown · {(!changedOnly && ignored ? "Includes ignored files · " : "")}{scope}");
+    }
+
+    void RetryPickerWithIgnoredFiles()
+    {
+        pickerIncludeIgnored = true;
+        pickerPaths = null;
+        PickerQuery.Focus();
+        if (IndexedPicker.IsChecked == true) IndexedPicker.IsChecked = false;
+        else UpdatePicker();
     }
 
     static Task<string[]> FindChangedPickerFiles(string root, bool hidden, CancellationToken token) =>

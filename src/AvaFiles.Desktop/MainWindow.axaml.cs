@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     FolderTab? displayedTab;
     readonly List<string> pins = [];
     readonly string settings;
+    readonly WindowsJumpList? jumpList;
     readonly string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     readonly List<Entry> rows = [];
     readonly AvaloniaList<Entry> visibleHits = [];
@@ -42,7 +43,15 @@ public partial class MainWindow : Window
     bool descending;
     public MainWindow() : this(null) { }
     public MainWindow(string? start) : this(start, Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvaFiles")) { }
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvaFiles"))
+    {
+        if (OperatingSystem.IsWindows() && Environment.ProcessPath is { } executable &&
+            !Path.GetFileName(executable).Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            jumpList = new WindowsJumpList(executable);
+            Opened += (_, _) => Dispatcher.UIThread.Post(UpdateJumpList, DispatcherPriority.Background);
+        }
+    }
 
     internal MainWindow(string? start, string settingsDirectory, IEverythingIndex? index = null)
     {
@@ -324,9 +333,22 @@ public partial class MainWindow : Window
             var temp = settings + "." + Guid.NewGuid().ToString("N");
             await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(pins));
             File.Move(temp, settings, true);
+            UpdateJumpList();
         }
         catch (Exception ex) { Status.Text = ex.Message; }
         finally { PinButton.IsEnabled = !ArchiveLocation.IsArchiveLocation(tab.Folder); }
+    }
+
+    void UpdateJumpList()
+    {
+        if (OperatingSystem.IsWindows()) jumpList?.UpdatePins(pins);
+    }
+
+    void RecordFolderVisit(string folder)
+    {
+        if (OperatingSystem.IsWindows() && jumpList != null && !ArchiveLocation.IsArchiveLocation(folder) &&
+            !pins.Contains(folder, StringComparer.OrdinalIgnoreCase))
+            jumpList.RecordVisit(folder);
     }
 
     void StopWatching()
@@ -431,6 +453,7 @@ public partial class MainWindow : Window
                     pair.First.Bytes == pair.Second.Bytes && pair.First.WriteTime == pair.Second.WriteTime));
             }, request.Token);
             if (request.IsCancellationRequested) return;
+            bool navigated = displayedTab != tab || path != tab.Folder;
             if (path != tab.Folder)
             {
                 if (history == -1) { tab.Back.Pop(); tab.Forward.Push(tab.Folder); }
@@ -446,7 +469,12 @@ public partial class MainWindow : Window
             displayedTab = tab;
             RefreshGitPane(path, false);
             rows.Clear(); visibleHits.Clear();
-            if (select != null) { Files.SelectedItem = entries.FirstOrDefault(e => e.FullPath == select); if (Files.SelectedItem != null) Files.ScrollIntoView(Files.SelectedItem); }
+            if (select != null)
+            {
+                var displayedEntries = keepListing ? previous! : entries;
+                Files.SelectedItem = displayedEntries.FirstOrDefault(e => e.FullPath == select);
+                if (Files.SelectedItem != null) Files.ScrollIntoView(Files.SelectedItem);
+            }
             if (!backgroundRefresh) Address.Text = path;
             Breadcrumbs.SetLocation(path);
             Status.Text = $"{entries.Count:N0} {(entries.Count == 1 ? "item" : "items")}";
@@ -458,6 +486,7 @@ public partial class MainWindow : Window
             }
             if (!keepListing) UpdateInspector();
             if (!archiveFolder) WatchFolder(path);
+            if (navigated && !backgroundRefresh) RecordFolderVisit(path);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -587,6 +616,7 @@ public partial class MainWindow : Window
         ResultsHeading.Text = changedOnly ? "Reading changed files…" : $"Searching in {ArchiveAwareName(options.Root)}…";
         searching = results = true;
         ExitSearch.IsVisible = true; ShowScanning(true);
+        Files.SelectedItems?.Clear();
         rows.Clear(); visibleHits.Clear(); Files.ItemsSource = visibleHits; EmptyMessage.Text = ""; Status.Text = $"Searching {tab.Folder}…";
         const int limit = 10000;
         var coverage = new SearchCoverage();
@@ -715,6 +745,23 @@ public partial class MainWindow : Window
                     Query.Focus();
                     Query.CaretIndex = Math.Min(ex.Offset, Query.Text?.Length ?? 0);
                 }
+            }
+        }
+        catch (GitIgnoreRulesException ex)
+        {
+            if (loading == request)
+            {
+                ResultsHeading.IsVisible = false;
+                if (rows.Count > 0)
+                {
+                    Status.Text = $"{ex.Message} Use Filters → Include ignored files to retry.";
+                    return;
+                }
+                Status.Text = "Search interrupted";
+                EmptyMessage.Text = ex.Message;
+                RecoveryHint.Text = "Search without applying Git ignore rules.";
+                RecoverButton.Content = "Include ignored files";
+                RecoveryHint.IsVisible = RecoverButton.IsVisible = true;
             }
         }
         catch (Exception ex) { if (loading == request) { ResultsHeading.Text = "Search interrupted"; Status.Text = EmptyMessage.Text = ex.Message; } }

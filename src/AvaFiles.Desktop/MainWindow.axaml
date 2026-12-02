@@ -27,10 +27,10 @@
     </StackPanel>
     <Grid Grid.Column="1" Name="AddressHost"><TextBox Name="Address" AutomationProperties.Name="Folder path" PlaceholderText="Folder path" KeyDown="AddressKey"/>
      <local:BreadcrumbBar Name="Breadcrumbs" Classes="breadcrumbs"/></Grid>
-     <TextBox Grid.Column="2" Margin="8,0,0,0" Name="Query" IsVisible="{Binding #Listing.IsVisible}" MinWidth="90" AutomationProperties.Name="Search query" PlaceholderText="Search this folder…" ToolTip.Tip="Search this folder (Ctrl+F)" KeyDown="QueryKey">
+     <TextBox Grid.Column="2" Margin="8,0,0,0" Name="Query" IsVisible="{Binding #Listing.IsVisible}" MinWidth="90" VerticalContentAlignment="Center" AutomationProperties.Name="Search query" PlaceholderText="Search this folder…" ToolTip.Tip="Search this folder (Ctrl+F)" KeyDown="QueryKey">
       <TextBox.InnerLeftContent><Path Classes="icon" Stroke="{DynamicResource RiverMuted}" Margin="9,0,-2,0" Data="{StaticResource IconSearch}" IsHitTestVisible="False"/></TextBox.InnerLeftContent>
       <TextBox.InnerRightContent>
-       <Button Name="SearchButton" Classes="quiet" MinHeight="24" Margin="2,2,3,2" Padding="6,1" Content="Search" AutomationProperties.Name="Search" ToolTip.Tip="Search (Enter)" Click="StartSearch" IsVisible="False"/>
+       <Button Name="SearchButton" Classes="quiet" MinHeight="24" Margin="2,2,3,2" Padding="6,1" VerticalContentAlignment="Center" Content="Search" AutomationProperties.Name="Search" ToolTip.Tip="Search (Enter)" Click="StartSearch" IsVisible="False"/>
       </TextBox.InnerRightContent>
      </TextBox>
   </Grid>

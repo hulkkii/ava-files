@@ -4,6 +4,8 @@ using System.Text;
 
 namespace AvaFiles.Core;
 
+public sealed class GitIgnoreRulesException(string message, Exception innerException) : IOException(message, innerException);
+
 public static class RepositoryFiles
 {
     internal static bool IsRoot(string folder)
@@ -25,7 +27,7 @@ public static class RepositoryFiles
     // --directory lets the scanner prune a whole ignored subtree in one lookup.
     internal static HashSet<string>? Ignored(string folder, CancellationToken token)
     {
-        if (FindRoot(folder) == null) return null;
+        if (FindRoot(folder) is not { } root) return null;
         var start = new ProcessStartInfo("git")
         {
             WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true,
@@ -36,7 +38,7 @@ public static class RepositoryFiles
             start.ArgumentList.Add(arg);
         using var git = new Process { StartInfo = start };
         try { git.Start(); }
-        catch (Win32Exception ex) { throw new IOException("Install Git or turn on Include ignored files to search this repository.", ex); }
+        catch (Win32Exception ex) { throw new GitIgnoreRulesException("Git is unavailable.", ex); }
         using var cancel = token.Register(() =>
         {
             try { if (!git.HasExited) git.Kill(); } catch (InvalidOperationException) { }
@@ -45,9 +47,20 @@ public static class RepositoryFiles
         string output = git.StandardOutput.ReadToEnd();
         git.WaitForExit();
         token.ThrowIfCancellationRequested();
-        if (git.ExitCode != 0) throw new IOException($"Git could not read ignore rules. {error.GetAwaiter().GetResult().Trim()}");
+        if (git.ExitCode != 0)
+        {
+            string details = error.GetAwaiter().GetResult().Trim();
+            string message = OwnershipError(details, root) ?? $"Git could not read ignore rules for “{Path.GetFileName(root)}”.";
+            throw new GitIgnoreRulesException(message, new GitCommandException(details, git.ExitCode));
+        }
         return output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Select(name => Path.GetFullPath(name.TrimEnd('/'), folder))
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     }
+
+    internal static string? OwnershipError(string error, string folder) =>
+        error.Contains("detected dubious ownership", StringComparison.Ordinal) ||
+        error.Contains("git config --global --add safe.directory", StringComparison.Ordinal)
+            ? $"Git blocked access to “{Path.GetFileName(FindRoot(folder) ?? folder)}” because another account owns the repository."
+            : null;
 }

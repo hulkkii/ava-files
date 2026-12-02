@@ -1,16 +1,19 @@
 using System.Buffers.Binary;
 using System.Text;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AvaFiles.Desktop;
 
 static class EverythingChecks
 {
-    internal static void Run()
+    internal static void Run(string? capture)
     {
         CheckWireFormat();
 
@@ -106,6 +109,8 @@ static class EverythingChecks
             provider.BlockDocument = true;
             Search();
             Wait(() => provider.DocumentBlocked && results.ItemCount > 0);
+            CheckSearchBaseline(window, "Stop");
+            if (capture != null) ViewChecks.Save(window, capture, "search-stop");
             var displayedTextHits = results.Items.OfType<Entry>().ToArray();
             Search();
             Wait(() => provider.DocumentCanceled && status.Text!.StartsWith("Search stopped"));
@@ -126,6 +131,114 @@ static class EverythingChecks
         var reopened = new MainWindow(fixture.Root, fixture.Settings, provider);
         try { Check(reopened.FindControl<MenuItem>("EverythingOption")!.IsChecked, "persisted Windows opt-in"); }
         finally { reopened.Close(); }
+        CheckOwnershipRecovery(fixture, provider, capture);
+    }
+
+    private static void CheckOwnershipRecovery(Fixture fixture, FakeIndex provider, string? capture)
+    {
+        GitSearchChecks.Git(fixture.Root, "init", "-q");
+        File.WriteAllText(Path.Combine(fixture.Root, ".gitignore"), "wifi.txt\n");
+        string target = Path.Combine(fixture.Root, "wifi.txt");
+        File.WriteAllText(target, "wifi");
+        var overrides = new Dictionary<string, string>
+        {
+            ["GIT_TEST_ASSUME_DIFFERENT_OWNER"] = "1",
+            ["GIT_CONFIG_NOSYSTEM"] = "1",
+            ["GIT_CONFIG_GLOBAL"] = Path.Combine(fixture.Settings, "test-git-config")
+        };
+        var previous = overrides.Keys.ToDictionary(name => name, Environment.GetEnvironmentVariable);
+        foreach (var (name, value) in overrides) Environment.SetEnvironmentVariable(name, value);
+        try
+        {
+            provider.Available = false;
+            var window = new MainWindow(fixture.Root, fixture.Settings, provider);
+            try
+            {
+                window.Show();
+                T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+                void Key(PhysicalKey key, RawInputModifiers mods = RawInputModifiers.None) => window.KeyPressQwerty(key, mods);
+                void Click(Control control)
+                {
+                    var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+                    window.MouseDown(point, MouseButton.Left);
+                    window.MouseUp(point, MouseButton.Left);
+                }
+
+                var files = Find<ListBox>("Files");
+                var picker = Find<Border>("Picker");
+                var pickerQuery = Find<TextBox>("PickerQuery");
+                var pickerStatus = Find<TextBlock>("PickerStatus");
+                var indexed = Find<ToggleButton>("IndexedPicker");
+                var choices = Find<ListBox>("PickerList");
+                var includeIgnored = Find<CheckBox>("IncludeIgnored");
+                const string recovery = "Search including ignored files";
+                Wait(() => files.Items.OfType<Entry>().Any(entry => entry.FullPath == target));
+                Key(PhysicalKey.P, RawInputModifiers.Control);
+                Wait(() => indexed.Bounds.Width > 0);
+                Click(indexed);
+                pickerQuery.Focus();
+                pickerQuery.Text = "wifi.txt";
+                Wait(() => choices.SelectedItem?.ToString() == recovery);
+                Check(pickerStatus.Text == "Everything is unavailable · Git blocked access to “search folder” because another account owns the repository.",
+                    "indexed fallback reports both failures without Git stderr");
+                if (capture != null) ViewChecks.Save(window, capture, "picker-git-ownership");
+                Key(PhysicalKey.Enter);
+                Wait(() => choices.SelectedItem?.ToString() == "wifi.txt");
+                Check(indexed.IsChecked == false && pickerStatus.Text!.Contains("Includes ignored files") &&
+                    includeIgnored.IsChecked == false && pickerQuery.IsKeyboardFocusWithin, "retry uses this picker session and keeps typing focus");
+                Key(PhysicalKey.Enter);
+                Wait(() => !picker.IsVisible && files.SelectedItem is Entry entry && entry.FullPath == target);
+                Check(files.IsKeyboardFocusWithin, "choosing a recovered file returns focus to the file list");
+
+                window.Width = 860;
+                Wait(() => window.Bounds.Width == 860);
+                Find<MenuItem>("LightTheme").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Click(Find<Button>("GoToButton"));
+                Wait(() => choices.ContainerFromIndex(0) is { Bounds.Width: > 0 } && choices.SelectedItem?.ToString() == recovery);
+                if (capture != null) ViewChecks.Save(window, capture, "picker-git-ownership-compact");
+                var retry = (Control)choices.ContainerFromIndex(0)!;
+                Click(retry);
+                Click(retry);
+                Wait(() => pickerStatus.Text!.Contains("Includes ignored files"));
+                Key(PhysicalKey.Escape);
+                Check(!picker.IsVisible && includeIgnored.IsChecked == false, "closing the picker clears its include-ignored option");
+
+                Find<ComboBox>("Mode").SelectedIndex = 1;
+                var query = Find<TextBox>("Query");
+                query.Focus();
+                query.Text = "wifi";
+                var search = Find<Button>("SearchButton");
+                Wait(() => search.IsVisible && search.Bounds.Width > 0);
+                Click(search);
+                var recover = Find<Button>("RecoverButton");
+                Wait(() => recover.IsVisible && recover.Bounds.Width > 0);
+                Check(Find<TextBlock>("EmptyMessage").Text == "Git blocked access to “search folder” because another account owns the repository." &&
+                    files.ItemCount == 0 && !Find<StackPanel>("SelectionBar").IsVisible && Equals(recover.Content, "Include ignored files"),
+                    "main search explains the Git block and offers a retry");
+                CheckSearchBaseline(window, "Search");
+                if (capture != null) ViewChecks.Save(window, capture, "search-git-ownership");
+                Click(recover);
+                Wait(() => files.Items.OfType<Entry>().Any(entry => entry.FullPath == target) && !recover.IsVisible);
+                Check(includeIgnored.IsChecked == true && query.IsKeyboardFocusWithin,
+                    "main search retry uses the visible Include ignored files filter and returns focus to the query");
+            }
+            finally { window.Close(); }
+        }
+        finally
+        {
+            foreach (var (name, value) in previous) Environment.SetEnvironmentVariable(name, value);
+        }
+    }
+
+    private static void CheckSearchBaseline(MainWindow window, string label)
+    {
+        Dispatcher.UIThread.RunJobs();
+        var query = window.FindControl<TextBox>("Query")!.GetVisualDescendants().OfType<TextPresenter>().Single();
+        var button = window.FindControl<Button>("SearchButton")!.GetVisualDescendants().OfType<TextBlock>()
+            .Single(text => text.Text == label);
+        double queryBaseline = query.TranslatePoint(default, window)!.Value.Y + query.TextLayout.TextLines[0].Baseline;
+        double buttonBaseline = button.TranslatePoint(default, window)!.Value.Y + button.TextLayout.TextLines[0].Baseline;
+        Check(Math.Abs(queryBaseline - buttonBaseline) <= 1, $"{label} aligns with the query baseline ({queryBaseline}, {buttonBaseline})");
     }
 
     private static void CheckWireFormat()

@@ -54,13 +54,15 @@ public partial class MainWindow
                     .Where(e => hidden || (!e.Name.StartsWith('.') && !e.Attributes.HasFlag(FileAttributes.Hidden))).Select(Entry.Read)),
                 request.Token);
             if (version != otherVersion) return;
-            if (otherFolder != target) ClearGitPane(true);
+            bool navigated = otherFolder != target;
+            if (navigated) ClearGitPane(true);
             OtherAddress.Text = otherFolder = target;
             OtherBreadcrumbs.SetLocation(target);
             var selected = OtherSelection.Select(e => e.FullPath).ToHashSet();
             OtherFiles.ItemsSource = entries;
             RefreshGitPane(target, true);
             foreach (var item in entries.Where(item => selected.Contains(item.FullPath))) OtherFiles.SelectedItems?.Add(item);
+            if (navigated) RecordFolderVisit(target);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or InvalidDataException)

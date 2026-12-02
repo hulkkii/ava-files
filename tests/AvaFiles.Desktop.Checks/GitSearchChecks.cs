@@ -187,7 +187,7 @@ static class GitSearchChecks
         }
     }
 
-    static void Git(string root, params string[] args)
+    internal static void Git(string root, params string[] args)
     {
         var start = new ProcessStartInfo("git")
         {
