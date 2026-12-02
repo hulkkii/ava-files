@@ -174,7 +174,16 @@ static class GitSearchChecks
             if (OperatingSystem.IsWindows())
                 foreach (var file in fixture.EnumerateFiles("*", SearchOption.AllDirectories))
                     if (file.IsReadOnly) file.IsReadOnly = false;
-            fixture.Delete(true);
+            // A canceled Git process can briefly hold .git/config open on Windows.
+            var elapsed = Stopwatch.StartNew();
+            while (true)
+            {
+                try { fixture.Delete(true); break; }
+                catch (IOException) when (OperatingSystem.IsWindows() && elapsed.Elapsed < TimeSpan.FromSeconds(3))
+                {
+                    Thread.Sleep(50);
+                }
+            }
         }
     }
 

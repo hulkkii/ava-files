@@ -40,7 +40,9 @@ static class GitDiffChecks
                 }
                 void Click(Button button)
                 {
+                    window.UpdateLayout();
                     var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+                    window.MouseMove(center);
                     window.MouseDown(center, MouseButton.Left);
                     window.MouseUp(center, MouseButton.Left);
                 }
@@ -70,7 +72,15 @@ static class GitDiffChecks
                 Click(wrap);
                 check(code.WordWrap == wrapped, "pointer restores Wrap");
                 Click(diff);
-                wait(() => code.IsVisible && code.Text.Contains("+    public string Name = \"working\";"), "pointer opens unstaged diff");
+                try
+                {
+                    wait(() => code.IsVisible && code.Text.Contains("+    public string Name = \"working\";"), "pointer opens unstaged diff");
+                }
+                catch (TimeoutException ex)
+                {
+                    throw new InvalidOperationException($"Diff checked: {diff.IsChecked}, status: {Find<TextBlock>("PreviewStatus").Text}, "
+                        + $"message: {Find<TextBlock>("PreviewText").Text}, document: {code.Text}", ex);
+                }
                 check(code.IsReadOnly && unstaged.IsChecked == true, "read-only unified diff");
 
                 wait(() => staged.IsEffectivelyVisible && staged.Bounds.Width > 0, "staged switch arranged");
