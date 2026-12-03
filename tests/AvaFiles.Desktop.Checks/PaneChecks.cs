@@ -40,8 +40,9 @@ static class PaneChecks
             wait(() => preview.IsVisible && Find<TextBlock>("PreviewName").Text == "Alpine", "folder preview");
             check(window.Title == "Ava Files" && !Find<TextBlock>("PreviewInfo").Text!.Contains(folder),
                 "browse path belongs in the address field");
-            check(Find<StackPanel>("SearchTools").Parent == Find<DockPanel>("CommandBar") && !Find<Grid>("PreviewFooter").IsVisible,
-                "search options are in the command bar and the folder preview has no empty footer");
+            check(Find<StackPanel>("SearchTools").Parent == Find<DockPanel>("CommandBar") &&
+                Find<Grid>("PreviewFooter").IsVisible && Equals(Find<Button>("ExternalOpen").Content, "Open folder"),
+                "search options are in the command bar and the folder preview footer offers Open folder");
             if (capture != null) ViewChecks.Save(window, capture, "browse-folder");
             window.KeyTextInput("a");
             wait(() => files.SelectedItem is Entry { Name: "apple.cs" }, "repeat to cycle to file");

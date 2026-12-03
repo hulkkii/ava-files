@@ -282,7 +282,8 @@ public partial class MainWindow
         ImageView.Source = null;
         image?.Dispose();
         image = null;
-        ImageScroll.IsVisible = CodeView.IsVisible = WrapToggle.IsVisible = false;
+        ImageScroll.IsVisible = CodeView.IsVisible = WrapToggle.IsVisible = FolderPreview.IsVisible = false;
+        FolderContents.ItemsSource = null;
         PreviewText.IsVisible = true;
         PreviewText.Text = "";
         PreviewStatus.Text = "";
@@ -304,9 +305,10 @@ public partial class MainWindow
         GitPreviewModes.IsVisible = diffAvailable && (entry != null || GitDiffKinds.IsVisible);
 
         bool zipFile = entry is { Folder: false, IsArchiveMember: false } && ArchiveLocation.IsZipFile(entry.FullPath);
-        ExternalOpen.IsVisible = entry is { Folder: false, IsArchiveMember: false };
-        ExternalOpen.Content = zipFile ? "Browse ZIP" : "Open file";
-        ToolTip.SetTip(ExternalOpen, zipFile ? "Browse ZIP contents (Ctrl+Enter)" : "Open in the system-associated application (Ctrl+Enter)");
+        bool openFolder = entry is { Folder: true } && detached == null;
+        ExternalOpen.IsVisible = openFolder || entry is { Folder: false, IsArchiveMember: false };
+        ExternalOpen.Content = openFolder ? "Open folder" : zipFile ? "Browse ZIP" : "Open file";
+        ToolTip.SetTip(ExternalOpen, openFolder ? "Open folder (Enter)" : zipFile ? "Browse ZIP contents (Ctrl+Enter)" : "Open in the system-associated application (Ctrl+Enter)");
         WrapToggle.Content = "Wrap";
         WrapToggle.IsChecked = wrapCode;
         PreviewName.Text = entry?.Name ?? Path.GetFileName(path);
@@ -314,14 +316,14 @@ public partial class MainWindow
         ToolTip.SetTip(PreviewName, entry?.Modified is { Length: > 0 } modified
             ? $"{path}\nModified {modified}" : path);
         RevealButton.IsVisible = detached == null && results;
-        PreviewFooter.IsVisible = diffMode != null || entry is { Folder: false } || RevealButton.IsVisible;
+        PreviewFooter.IsVisible = diffMode != null || entry != null || RevealButton.IsVisible;
         if (diffMode is { } kind && change != null && gitRoot != null)
         {
             await LoadGitPreview(gitRoot, change, kind, version);
             return;
         }
         if (entry == null) return;
-        if (entry.Folder) { PreviewText.Text = "Open folder to browse its contents."; return; }
+        if (entry.Folder) { await LoadFolderPreview(entry, version); return; }
         if (zipFile) { PreviewText.Text = "Open ZIP to browse its contents."; return; }
         if (entry.IsDocumentMatch)
         {

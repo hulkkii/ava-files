@@ -566,18 +566,7 @@ public partial class MainWindow : Window
             var (entries, keepListing) = await Task.Run(() =>
             {
                 if (archiveFolder) return (SortEntries(ReadArchiveFolder(path, hidden, request.Token)), false);
-                List<Entry> list = [];
-                foreach (var item in new DirectoryInfo(path).EnumerateFileSystemInfos())
-                {
-                    request.Token.ThrowIfCancellationRequested();
-                    try
-                    {
-                        if (hidden || (!item.Name.StartsWith('.') && !item.Attributes.HasFlag(FileAttributes.Hidden)))
-                            list.Add(Entry.Read(item));
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-                }
-                var sorted = SortEntries(list);
+                var sorted = SortEntries(ReadPhysicalFolder(path, hidden, request.Token));
                 return (sorted, refreshCurrent && previous!.Count == sorted.Count && previous.Zip(sorted).All(pair =>
                     pair.First.FullPath == pair.Second.FullPath && pair.First.Folder == pair.Second.Folder &&
                     pair.First.Bytes == pair.Second.Bytes && pair.First.WriteTime == pair.Second.WriteTime));
@@ -631,6 +620,22 @@ public partial class MainWindow : Window
             }
         }
         finally { if (loading == request) loading = null; }
+    }
+
+    static List<Entry> ReadPhysicalFolder(string path, bool hidden, CancellationToken token)
+    {
+        List<Entry> list = [];
+        foreach (var item in new DirectoryInfo(path).EnumerateFileSystemInfos())
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                if (hidden || (!item.Name.StartsWith('.') && !item.Attributes.HasFlag(FileAttributes.Hidden)))
+                    list.Add(Entry.Read(item));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return list;
     }
 
     static void UpdateFolderHistory(string previous, int direction, Stack<string> back, Stack<string> forward)

@@ -238,6 +238,24 @@
        <editor:TextEditor Name="CodeView" AutomationProperties.Name="Read-only file preview" IsReadOnly="True" ShowLineNumbers="True" FontSize="13" FontFamily="Cascadia Code,Consolas,DejaVu Sans Mono,monospace" Background="{DynamicResource RiverCanvas}" Foreground="{DynamicResource RiverForeground}" IsVisible="False" Padding="4,8"/>
        <ScrollViewer Name="ImageScroll" IsVisible="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"><Image Name="ImageView" Stretch="Uniform"/></ScrollViewer>
        <TextBlock Name="PreviewText" Margin="12" Classes="muted" TextWrapping="Wrap"/>
+       <ScrollViewer Name="FolderPreview" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="12,10,12,12" Spacing="8">
+         <StackPanel Spacing="3">
+          <TextBlock Name="FolderSummary" FontWeight="SemiBold"/>
+          <TextBlock Name="FolderDetail" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+         </StackPanel>
+         <ItemsControl Name="FolderContents" AutomationProperties.Name="Folder contents">
+          <ItemsControl.ItemTemplate><DataTemplate x:DataType="local:Entry">
+           <Grid Height="{DynamicResource FileRowHeight}" ColumnDefinitions="22,*,Auto" ToolTip.Tip="{Binding Name}">
+            <PathIcon Data="{Binding Icon}" Foreground="{Binding Color}" Width="14" Height="14"/>
+            <TextBlock Grid.Column="1" Margin="4,0" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Grid.Column="2" Text="{Binding PreviewSize}" Classes="muted" FontSize="12" VerticalAlignment="Center"/>
+           </Grid>
+          </DataTemplate></ItemsControl.ItemTemplate>
+         </ItemsControl>
+         <TextBlock Name="FolderMore" Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="False"/>
+        </StackPanel>
+       </ScrollViewer>
       </Panel>
       <Grid Name="PreviewFooter" Grid.Row="3" ColumnDefinitions="*,Auto,Auto" Margin="8,4"><Button Name="ExternalOpen" Grid.Column="1" Classes="quiet" Content="Open file" ToolTip.Tip="Open in the system-associated application (Ctrl+Enter)" Click="OpenExternal"/><TextBlock Name="PreviewStatus" VerticalAlignment="Center" FontSize="11" Classes="muted" TextTrimming="CharacterEllipsis"/>
        <Button Name="RevealButton" Grid.Column="2" Classes="quiet" Content="Show in folder" IsVisible="False" Click="Reveal"/></Grid>

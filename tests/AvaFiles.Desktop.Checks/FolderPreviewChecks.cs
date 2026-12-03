@@ -1,0 +1,66 @@
+using Avalonia.Controls;
+using AvaFiles.Desktop;
+
+static class FolderPreviewChecks
+{
+    /// <summary>Checks the folder summary, the capped contents list, and the empty-folder state in the preview pane.</summary>
+    internal static void Run(Action<Func<bool>, string?> wait, Action<bool, string> check, string? capture)
+    {
+        var fixture = Directory.CreateTempSubdirectory("ava-folder-preview-");
+        try
+        {
+            string root = fixture.CreateSubdirectory("Root").FullName;
+            var project = Directory.CreateDirectory(Path.Combine(root, "Project"));
+            project.CreateSubdirectory("src");
+            File.WriteAllText(Path.Combine(project.FullName, "b.cs"), "class B {}");
+            File.WriteAllText(Path.Combine(project.FullName, "a.txt"), "alpha");
+            File.WriteAllText(Path.Combine(project.FullName, ".hidden"), "hidden");
+            var large = Directory.CreateDirectory(Path.Combine(root, "Large"));
+            for (int i = 0; i < 205; i++) File.WriteAllText(Path.Combine(large.FullName, $"file {i:000}.txt"), "");
+            Directory.CreateDirectory(Path.Combine(root, "Empty"));
+
+            var window = new MainWindow(root, fixture.CreateSubdirectory("Settings").FullName) { Width = 1280, Height = 720 };
+            window.Show();
+            try
+            {
+                T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+                var files = Find<ListBox>("Files");
+                var preview = Find<ScrollViewer>("FolderPreview");
+                var summary = Find<TextBlock>("FolderSummary");
+                var contents = Find<ItemsControl>("FolderContents");
+                wait(() => files.ItemCount == 3, "folder preview fixture loaded");
+                void Select(string name)
+                {
+                    files.SelectedItems?.Clear();
+                    files.SelectedItem = files.Items.OfType<Entry>().Single(entry => entry.Name == name);
+                }
+
+                Select("Project");
+                wait(() => preview.IsEffectivelyVisible && summary.Text == "1 folder · 2 files", "folder summary counts visible children");
+                check(contents.Items.OfType<Entry>().Select(entry => entry.Name).SequenceEqual(["src", "a.txt", "b.cs"]),
+                    "folder contents list folders first, then names");
+                check(Find<TextBlock>("FolderDetail").Text!.StartsWith("15 B in files"), "folder detail sums file sizes");
+                check(!Find<TextBlock>("FolderMore").IsVisible && Equals(Find<Button>("ExternalOpen").Content, "Open folder"),
+                    "a short folder has no overflow note and offers Open folder");
+                check(!Find<TextBlock>("PreviewText").IsVisible, "the folder preview replaces the placeholder text");
+                if (capture != null) ViewChecks.Save(window, capture, "folder-preview");
+
+                Select("Large");
+                wait(() => summary.Text == "205 files" && contents.ItemCount == 200, "a large folder shows the first 200 entries");
+                check(Find<TextBlock>("FolderMore").IsVisible && Find<TextBlock>("FolderMore").Text!.StartsWith("Showing 200 of 205"),
+                    "a large folder explains the cap");
+
+                Select("Empty");
+                wait(() => summary.Text == "Empty folder" && contents.ItemCount == 0 && !Find<TextBlock>("FolderDetail").Text!.Contains("in files"),
+                    "an empty folder says so");
+
+                Select("Project");
+                wait(() => summary.Text == "1 folder · 2 files", "selection returns to the project folder");
+                Find<Button>("ExternalOpen").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                wait(() => Find<TextBox>("Address").Text == project.FullName && files.ItemCount == 3, "Open folder browses into the folder");
+            }
+            finally { window.Close(); }
+        }
+        finally { fixture.Delete(true); }
+    }
+}
