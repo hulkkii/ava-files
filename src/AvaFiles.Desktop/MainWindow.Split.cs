@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -31,7 +32,9 @@ public partial class MainWindow
         if (!open && detachedGitPreview?.Source == OtherFiles) DismissDetachedGitPreview(close: true);
         OtherPane.IsVisible = open;
         Workspace.ColumnDefinitions[2].Width = open ? new GridLength(0.78, GridUnitType.Star) : new GridLength(0);
-        SplitButton.Content = open ? "Close split" : "Split";
+        SplitLabel.Text = open ? "Close split" : "Split";
+        AutomationProperties.SetName(SplitButton, SplitLabel.Text);
+        ToolTip.SetTip(SplitButton, open ? "Close the second folder pane" : "Show a second folder pane");
         LayoutPreview();
         if (open && Inspector.IsVisible) { InspectorToggle.IsChecked = false; UpdateInspector(); }
     }

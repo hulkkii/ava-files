@@ -42,10 +42,19 @@ static class ClipboardChecks
                     list.Focus();
                     Key(PhysicalKey.V, RawInputModifiers.Control);
                 }
+                var pasteButton = Find<Button>("PasteButton");
+                Point PointAtPaste()
+                {
+                    var point = pasteButton.TranslatePoint(new Point(pasteButton.Bounds.Width / 2, pasteButton.Bounds.Height / 2), window)!.Value;
+                    // The command bar rechecks the clipboard when the pointer enters it.
+                    window.MouseMove(point + new Point(0, 200));
+                    window.MouseMove(point);
+                    return point;
+                }
                 void ClickPaste()
                 {
-                    var button = Find<StackPanel>("FolderActions").Children.OfType<Button>().Single(b => Equals(b.Content, "Paste"));
-                    var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+                    var point = PointAtPaste();
+                    wait(() => pasteButton.IsEnabled, "Paste enables when the clipboard holds files");
                     window.MouseDown(point, MouseButton.Left);
                     window.MouseUp(point, MouseButton.Left);
                 }
@@ -89,6 +98,11 @@ static class ClipboardChecks
                 }
 
                 wait(() => status.Text == "0 items", "primary destination loaded");
+                var cleared = window.Clipboard!.ClearAsync();
+                wait(() => cleared.IsCompleted, "clipboard cleared");
+                PointAtPaste();
+                wait(() => !pasteButton.IsEnabled && (ToolTip.GetTip(pasteButton) as string)!.Contains("no files"),
+                    "Paste is disabled and explains why while the clipboard has no files");
                 var local = window.StorageProvider.TryGetFileFromPathAsync(source);
                 wait(() => local.IsCompleted, "local clipboard source");
                 var virtualFile = StreamFile.Create("Résumé.txt", () => new MemoryStream(Encoding.UTF8.GetBytes("from Explorer")));

@@ -37,6 +37,9 @@ static class ViewChecks
             Path.Combine("Archive", "Meeting notes") + Path.DirectorySeparatorChar]), "same-named hits expose distinct parent paths");
         check(Name(Find<Button>("RefreshButton")) == "Refresh" && ToolTip.GetTip(Find<Button>("RefreshButton")) as string == "Refresh (F5)", "refresh name and shortcut");
         check(Name(Find<Button>("CreateButton")) == "New folder", "new folder name");
+        check(Name(Find<Button>("PasteButton")) == "Paste" && Name(Find<ToggleButton>("FilterToggle")) == "Filters" &&
+            Name(Find<ToggleButton>("InspectorToggle")) == "Preview" && Name(Find<Button>("GoToButton")) == "Go to" &&
+            Name(Find<Button>("SplitButton")) == "Split", "toolbar command names");
         check(Name(Find<Button>("SearchButton")) == "Search" && !Find<Button>("SearchButton").Classes.Contains("stop"), "idle search button");
 
         var expand = Find<Button>("ExpandPreview");

@@ -314,6 +314,7 @@ public partial class MainWindow
             cutToken = cut ? token : null;
             pendingCut = cut ? FileActions.TopLevel(selected.Select(e => e.FullPath)).ToHashSet() : [];
             Status.Text = cut ? $"Cut {items.Count} items. Paste in the destination folder." : $"Copied {items.Count} items to the clipboard.";
+            UpdatePasteState();
         }
         catch (Exception ex) { Status.Text = ex.Message; }
     }
@@ -324,6 +325,26 @@ public partial class MainWindow
         Status.Text = "Open the destination folder before transferring files.";
         return false;
     }
+
+    int pasteProbe;
+
+    /// <summary>
+    /// Enables the Paste button only while the clipboard offers files. Avalonia has no clipboard change event, so this
+    /// runs when the window activates, after the app copies, and when the pointer reaches the command bar.
+    /// Ctrl+V always runs and reports an empty clipboard in the status bar.
+    /// </summary>
+    async void UpdatePasteState()
+    {
+        int probe = ++pasteProbe;
+        bool files;
+        try { files = Clipboard is { } clipboard && (await clipboard.GetDataFormatsAsync()).Contains(DataFormat.File); }
+        catch (Exception) { files = true; } // Another app can hold the clipboard open. Leave Paste available.
+        if (probe != pasteProbe) return;
+        PasteButton.IsEnabled = files;
+        ToolTip.SetTip(PasteButton, files ? "Paste files (Ctrl+V)" : "Paste files (Ctrl+V) · The clipboard has no files");
+    }
+
+    void CommandBarEntered(object? sender, PointerEventArgs e) => UpdatePasteState();
 
     void Paste(object? sender, RoutedEventArgs e)
     {

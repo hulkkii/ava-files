@@ -149,6 +149,8 @@ public partial class MainWindow : Window
         CodeView.TextArea.SelectionForeground = null;
         CodeView.TextArea.LeftMargins.Add(new Border { Width = 7, IsHitTestVisible = false });
         Opened += async (_, _) => await Browse(startArchive ?? tab.Folder);
+        Activated += (_, _) => UpdatePasteState();
+        UpdatePasteState();
         Closed += (_, _) => { searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
         AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
         BuildSidebar();

@@ -76,7 +76,7 @@ public partial class MainWindow
         Query.PlaceholderText = placeholder + "…";
         ToolTip.SetTip(Query, placeholder + " (Ctrl+F)");
         int count = ActiveFilters.Children.Count;
-        FilterToggle.Content = count == 0 ? "Filters" : $"Filters ({count})";
+        FilterLabel.Text = count == 0 ? "Filters" : $"Filters ({count})";
         if (count > 1) Chip("Clear all", () =>
         {
             MatchCase.IsChecked = UseRegex.IsChecked = Hidden.IsChecked = LargeFiles.IsChecked =

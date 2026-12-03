@@ -47,6 +47,11 @@
 <StreamGeometry x:Key="IconPin">M5.5,1.75 L10.5,1.75 M6.5,1.75 L6.5,6.25 L4,8.75 L4,9.75 L12,9.75 L12,8.75 L9.5,6.25 L9.5,1.75 M8,9.75 L8,14.25</StreamGeometry>
 <StreamGeometry x:Key="IconSearch">M6.75,1.75 A5,5 0 1 1 6.75,11.75 A5,5 0 1 1 6.75,1.75 Z M10.5,10.5 L14.25,14.25</StreamGeometry>
 <StreamGeometry x:Key="IconView">M1.75,3.25 L14.25,3.25 L14.25,12.75 L1.75,12.75 Z M1.75,6.25 L14.25,6.25 M1.75,9.5 L14.25,9.5</StreamGeometry>
+<StreamGeometry x:Key="IconPaste">M5.25,2.75 L3.25,2.75 L3.25,14.25 L12.75,14.25 L12.75,2.75 L10.75,2.75 M5.75,1.75 L10.25,1.75 L10.25,4 L5.75,4 Z M6,8 L10,8 M6,11 L9,11</StreamGeometry>
+<StreamGeometry x:Key="IconFilter">M2,3 L14,3 L9.5,8.5 L9.5,12.75 L6.5,14 L6.5,8.5 Z</StreamGeometry>
+<StreamGeometry x:Key="IconPreview">M1.5,8 C3.5,4.5 5.5,3.25 8,3.25 C10.5,3.25 12.5,4.5 14.5,8 C12.5,11.5 10.5,12.75 8,12.75 C5.5,12.75 3.5,11.5 1.5,8 Z M8,6 A2,2 0 1 1 8,10 A2,2 0 1 1 8,6 Z</StreamGeometry>
+<StreamGeometry x:Key="IconGoTo">M2.5,8 L13,8 M9,4 L13,8 L9,12</StreamGeometry>
+<StreamGeometry x:Key="IconSplit">M1.75,2.75 L14.25,2.75 L14.25,13.25 L1.75,13.25 Z M8,2.75 L8,13.25</StreamGeometry>
 </ResourceDictionary></Application.Resources>
   <Application.Styles>
     <FluentTheme><FluentTheme.Palettes><ColorPaletteResources x:Key="Light" Accent="#806600"/><ColorPaletteResources x:Key="Dark" Accent="#ffcc00"/></FluentTheme.Palettes></FluentTheme>
@@ -92,6 +97,16 @@
     <Style Selector="Button.tab-close"><Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="22"/><Setter Property="Width" Value="22"/><Setter Property="Height" Value="22"/><Setter Property="Margin" Value="0,0,5,0"/><Setter Property="CornerRadius" Value="4"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
     <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/></Style>
     <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/></Style>
+    <!-- A keyboard shortcut shown next to a command, styled like a key cap. -->
+    <Style Selector="Border.kbd">
+     <Setter Property="Background" Value="{DynamicResource RiverCanvas}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/>
+     <Setter Property="BorderThickness" Value="1,1,1,2"/><Setter Property="CornerRadius" Value="4"/><Setter Property="Padding" Value="4,0,4,1"/>
+     <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+    <Style Selector="Border.kbd > TextBlock">
+     <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,DejaVu Sans Mono,monospace"/><Setter Property="FontSize" Value="10.5"/>
+     <Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/>
+    </Style>
     <Style Selector="Button.column"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="MinHeight" Value="24"/><Setter Property="Padding" Value="2,2"/></Style>
     <!-- Align the chevron with the letterforms inside the text line. -->
     <Style Selector="Path.sort-indicator"><Setter Property="Width" Value="9"/><Setter Property="Height" Value="9"/><Setter Property="Margin" Value="0,0,0,5"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Stroke" Value="{DynamicResource RiverAccent}"/><Setter Property="StrokeThickness" Value="1.5"/><Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/></Style>
