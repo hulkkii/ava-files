@@ -173,13 +173,13 @@ internal static class EverythingSearch
         IEnumerable<FileInfo> Candidates()
         {
             HashSet<string>? indexedPaths = reply.Capped ? new(comparer) : null;
-            foreach (var file in IndexedFiles.InScope(reply.Paths, options, token))
+            foreach (var file in IndexedFiles.InScope(reply.Paths, options, token, coverage))
             {
                 indexedPaths?.Add(file.FullName);
                 yield return file;
             }
             if (indexedPaths == null) yield break;
-            foreach (var entry in SearchService.EnumerateEntries(options.Root, options.IncludeHidden, options.IncludeIgnored, token, coverage))
+            foreach (var entry in SearchService.EnumerateEntries(options.Root, options.IncludeHidden, options.IncludeIgnored, token, coverage, options.UnfilteredRepositories))
                 if (entry is FileInfo file && !indexedPaths.Contains(file.FullName) &&
                     FileSystemName.MatchesSimpleExpression(options.Glob, file.Name, !options.MatchCase))
                     yield return file;

@@ -40,4 +40,37 @@ public sealed class RepositoryFilesTests
         }
         finally { repo.Delete(true); }
     }
+
+    [Fact]
+    public void SearchSkipsANestedRepositoryGitCannotReadAndKeepsSearching()
+    {
+        var root = Directory.CreateTempSubdirectory("ava-skip-");
+        try
+        {
+            var good = root.CreateSubdirectory("good");
+            var blocked = root.CreateSubdirectory("blocked");
+            // A .git file that points nowhere makes Git refuse the repository, like a repository another account owns.
+            File.WriteAllText(Path.Combine(blocked.FullName, ".git"), "gitdir: missing\n");
+            File.WriteAllText(Path.Combine(good.FullName, "a.txt"), "needle");
+            File.WriteAllText(Path.Combine(blocked.FullName, "b.txt"), "needle");
+            var options = new SearchOptions(root.FullName, "needle", true);
+            var coverage = new SearchCoverage();
+            Assert.Equal(new[] { "a.txt" }, SearchService.Run(options, default, coverage).Select(hit => Path.GetFileName(hit.Path)));
+            var skipped = Assert.Single(coverage.SkippedRepositories);
+            Assert.Equal(blocked.FullName, skipped.Path);
+            Assert.Contains("“blocked”", skipped.Reason);
+
+            var unfiltered = options with { UnfilteredRepositories = new HashSet<string> { blocked.FullName } };
+            var retry = new SearchCoverage();
+            Assert.Equal(new[] { "a.txt", "b.txt" }, SearchService.Run(unfiltered, default, retry).Select(hit => Path.GetFileName(hit.Path)).Order());
+            Assert.Empty(retry.SkippedRepositories);
+
+            string[] candidates = [Path.Combine(good.FullName, "a.txt"), Path.Combine(blocked.FullName, "b.txt")];
+            var indexed = new SearchCoverage();
+            Assert.Equal(new[] { "a.txt" }, IndexedFiles.InScope(candidates, options, default, indexed).Select(file => file.Name));
+            Assert.Single(indexed.SkippedRepositories);
+            Assert.Equal(2, IndexedFiles.InScope(candidates, unfiltered, default).Count());
+        }
+        finally { root.Delete(true); }
+    }
 }

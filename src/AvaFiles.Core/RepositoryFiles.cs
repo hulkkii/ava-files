@@ -58,6 +58,27 @@ public static class RepositoryFiles
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// Reads a nested repository's ignore rules. Returns false and records the repository when Git refuses, so the
+    /// caller can skip it and keep searching. A repository in <paramref name="unfiltered"/> gets no rules.
+    /// </summary>
+    internal static bool TryNestedRules(string repository, IReadOnlySet<string>? unfiltered, CancellationToken token,
+        SearchCoverage? coverage, out HashSet<string>? rules)
+    {
+        rules = null;
+        if (unfiltered?.Contains(repository) == true) return true;
+        try
+        {
+            rules = Ignored(repository, token);
+            return true;
+        }
+        catch (GitIgnoreRulesException ex)
+        {
+            coverage?.Skip(repository, ex.Message);
+            return false;
+        }
+    }
+
     internal static string? OwnershipError(string error, string folder) =>
         error.Contains("detected dubious ownership", StringComparison.Ordinal) ||
         error.Contains("git config --global --add safe.directory", StringComparison.Ordinal)

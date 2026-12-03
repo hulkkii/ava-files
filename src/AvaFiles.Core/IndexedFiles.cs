@@ -5,13 +5,16 @@ namespace AvaFiles.Core;
 /// <summary>Validates an index reply against the requested folder and the rules used by the local scanner.</summary>
 public static class IndexedFiles
 {
-    public static IEnumerable<FileInfo> InScope(IEnumerable<string> paths, SearchOptions options, CancellationToken token)
+    public static IEnumerable<FileInfo> InScope(IEnumerable<string> paths, SearchOptions options, CancellationToken token,
+        SearchCoverage? coverage = null)
     {
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.Root));
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         // A null rule set means this directory is outside Git, or ignored files are explicitly included.
         var directories = new Dictionary<string, (bool Allowed, HashSet<string>? Rules)>(comparer);
-        var rootRules = options.IncludeIgnored ? null : RepositoryFiles.Ignored(root, token);
+        var rootRules = options.IncludeIgnored ||
+            RepositoryFiles.FindRoot(root) is { } repo && options.UnfilteredRepositories?.Contains(repo) == true
+            ? null : RepositoryFiles.Ignored(root, token);
         directories[root] = (rootRules?.Contains(root) != true && Eligible(new DirectoryInfo(root), false), rootRules);
         var seen = new HashSet<string>(comparer);
         foreach (var path in paths)
@@ -48,7 +51,11 @@ public static class IndexedFiles
                 state.Allowed = state.Allowed && state.Rules?.Contains(child.FullName) != true &&
                     !(state.Rules != null && child.Name == ".git") && Eligible(child, !options.IncludeHidden);
                 if (state.Allowed && !options.IncludeIgnored && RepositoryFiles.IsRoot(child.FullName))
-                    state.Rules = RepositoryFiles.Ignored(child.FullName, token);
+                {
+                    // A nested repository Git refuses to read is skipped, as in the folder scan.
+                    state.Allowed = RepositoryFiles.TryNestedRules(child.FullName, options.UnfilteredRepositories, token, coverage, out var rules);
+                    state.Rules = rules;
+                }
                 directories[child.FullName] = state;
             }
             return state;

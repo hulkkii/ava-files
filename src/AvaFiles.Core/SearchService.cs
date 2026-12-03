@@ -14,9 +14,17 @@ namespace AvaFiles.Core;
 /// <param name="Glob">A wildcard filter on each result's basename. Supports * and ?. An empty glob uses *.</param>
 /// <param name="LargeFiles">Include files larger than 16 MiB in content searches.</param>
 /// <param name="IncludeHidden">Include dot-prefixed entries and entries with the Hidden attribute.</param>
+/// <param name="IncludeIgnored">Search every repository without its Git ignore rules.</param>
+/// <param name="UnfilteredRepositories">
+/// Nested repositories to search without ignore rules, typically ones Git refused to read in an earlier search.
+/// </param>
 public record SearchOptions(
     string Root, string Query, bool Contents, bool MatchCase = false,
-    bool Regex = false, string Glob = "*", bool IncludeHidden = false, bool LargeFiles = false, bool IncludeIgnored = false);
+    bool Regex = false, string Glob = "*", bool IncludeHidden = false, bool LargeFiles = false, bool IncludeIgnored = false,
+    IReadOnlySet<string>? UnfilteredRepositories = null);
+
+/// <summary>A nested repository left out of a search because Git could not read its ignore rules.</summary>
+public sealed record SkippedRepository(string Path, string Reason);
 
 /// <summary>A match with an absolute path and, for content hits, a 1-based line and snippet.</summary>
 public record SearchHit(string Path, bool IsDirectory, int? Line, string? Snippet)
@@ -33,6 +41,13 @@ public sealed class SearchCoverage
     public int LongLines { get; internal set; }
     public int RegexTimeouts { get; internal set; }
     public bool ArchiveReadLimitReached { get; internal set; }
+    readonly List<SkippedRepository> skippedRepositories = [];
+    /// <summary>Nested repositories left out because Git could not read their ignore rules, in traversal order.</summary>
+    public IReadOnlyList<SkippedRepository> SkippedRepositories => skippedRepositories;
+    internal void Skip(string path, string reason)
+    {
+        if (!skippedRepositories.Any(repo => repo.Path == path)) skippedRepositories.Add(new(path, reason));
+    }
 }
 
 public static partial class SearchService
@@ -93,7 +108,7 @@ public static partial class SearchService
             yield break;
 
         coverage ??= new();
-        var entries = EnumerateEntries(root, options.IncludeHidden, options.IncludeIgnored, token, coverage);
+        var entries = EnumerateEntries(root, options.IncludeHidden, options.IncludeIgnored, token, coverage, options.UnfilteredRepositories);
         foreach (var hit in RunEntries(options, entries, token, coverage))
             yield return hit;
     }
@@ -139,10 +154,18 @@ public static partial class SearchService
         }
     }
 
+    /// <summary>Walks the entries below a folder, applying hidden-entry and Git ignore rules.</summary>
+    /// <remarks>
+    /// A nested repository whose ignore rules Git cannot read is skipped and recorded in
+    /// <see cref="SearchCoverage.SkippedRepositories"/>, unless it is listed in <paramref name="unfiltered"/>.
+    /// Failing rules for the repository that holds the root still throw <see cref="GitIgnoreRulesException"/>.
+    /// </remarks>
     public static IEnumerable<FileSystemInfo> EnumerateEntries(
-        string root, bool includeHidden, bool includeIgnored, CancellationToken token, SearchCoverage coverage)
+        string root, bool includeHidden, bool includeIgnored, CancellationToken token, SearchCoverage coverage,
+        IReadOnlySet<string>? unfiltered = null)
     {
-        var ignored = includeIgnored ? null : RepositoryFiles.Ignored(root, token);
+        var ignored = includeIgnored || RepositoryFiles.FindRoot(root) is { } repo && unfiltered?.Contains(repo) == true
+            ? null : RepositoryFiles.Ignored(root, token);
         if (ignored?.Contains(root) == true) yield break;
         var rootEntries = OpenDirectory(root, coverage);
         if (rootEntries is null)
@@ -173,8 +196,10 @@ public static partial class SearchService
                 token.ThrowIfCancellationRequested();
                 if (entry is DirectoryInfo)
                 {
-                    var childIgnore = !includeIgnored && RepositoryFiles.IsRoot(entry.FullName)
-                        ? RepositoryFiles.Ignored(entry.FullName, token) : directory.Ignored;
+                    var childIgnore = directory.Ignored;
+                    if (!includeIgnored && RepositoryFiles.IsRoot(entry.FullName) &&
+                        !RepositoryFiles.TryNestedRules(entry.FullName, unfiltered, token, coverage, out childIgnore))
+                        continue;
                     if (OpenDirectory(entry.FullName, coverage) is { } children)
                         directories.Push((children, childIgnore));
                 }

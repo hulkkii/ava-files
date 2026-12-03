@@ -156,6 +156,13 @@
       <StackPanel Margin="14,0">
        <TextBlock Name="ResultsHeading" IsVisible="False" Classes="caption" Margin="4,4,0,5"/>
        <TextBlock Name="EverythingCoverageText" IsVisible="False" Classes="muted" TextWrapping="Wrap" Margin="4,0,4,5"/>
+       <Border Name="SkippedRepositories" IsVisible="False" Classes="notice" Margin="0,0,0,6">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+         <Path Data="{StaticResource IconWarning}" Classes="icon notice-icon" VerticalAlignment="Center"/>
+         <TextBlock Grid.Column="1" Name="SkippedRepositoriesText" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+         <Button Grid.Column="2" Name="SearchSkippedRepositories" Classes="quiet" Padding="8,2" MinHeight="24" VerticalAlignment="Center" VerticalContentAlignment="Center" Click="SearchSkippedRepositoriesClick"/>
+        </Grid>
+       </Border>
       </StackPanel>
      </Grid>
      <Grid Grid.Row="2"><ListBox Name="Files" Focusable="True" SelectionMode="Multiple" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Auto" DoubleTapped="ActivateItem" SelectionChanged="SelectionChanged">

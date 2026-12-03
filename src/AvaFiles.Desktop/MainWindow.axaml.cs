@@ -794,7 +794,8 @@ public partial class MainWindow : Window
             ? RepositoryFiles.FindRoot(tab.Folder) ?? tab.Folder : tab.Folder;
         if (ArchiveLocation.IsArchiveLocation(rootPath)) loadedSource = null;
         var options = new SearchOptions(rootPath, Query.Text, Mode.SelectedIndex == 0, MatchCase.IsChecked == true,
-            UseRegex.IsChecked == true, string.IsNullOrWhiteSpace(Glob.Text) ? "*" : Glob.Text, Hidden.IsChecked == true, LargeFiles.IsChecked == true, IncludeIgnored.IsChecked == true);
+            UseRegex.IsChecked == true, string.IsNullOrWhiteSpace(Glob.Text) ? "*" : Glob.Text, Hidden.IsChecked == true, LargeFiles.IsChecked == true, IncludeIgnored.IsChecked == true,
+            unfilteredRepositories.Count == 0 ? null : unfilteredRepositories.ToHashSet(unfilteredRepositories.Comparer));
         ResetSearchFeedback();
         ShowFileColumns(false);
         FolderActions.IsVisible = false;
@@ -901,6 +902,7 @@ public partial class MainWindow : Window
             EverythingCoverageText.IsVisible = indexCoverage.Summary.Length > 0;
             if (capped && indexCoverage.Summary.Length > 0)
                 EverythingCoverageText.Text += " · The search stopped at the result limit.";
+            ShowSkippedRepositories(coverage.SkippedRepositories);
             if (rows.Count == 0) ShowNoMatches(options, coverage, changedOnly);
             ResultsHeading.IsVisible = false;
             Status.Text = capped ? "Showing the first 10,000 matches. Narrow your search to see more." : summary;
@@ -912,6 +914,7 @@ public partial class MainWindow : Window
             if (loading == request)
             {
                 ResultsHeading.IsVisible = false;
+                ShowSkippedRepositories(coverage.SkippedRepositories);
                 Status.Text = $"Search stopped · partial results   ·   {rows.Count:N0} matches";
             }
         }

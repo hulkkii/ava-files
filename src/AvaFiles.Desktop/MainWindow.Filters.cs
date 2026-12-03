@@ -118,6 +118,7 @@ public partial class MainWindow
         ErrorBox.IsVisible = RecoverButton.IsVisible = RecoveryHint.IsVisible = false;
         EmptyMessage.Text = "";
         EverythingCoverageText.IsVisible = false;
+        SkippedRepositories.IsVisible = false;
         Query.ClearValue(BorderBrushProperty);
     }
 
@@ -139,6 +140,34 @@ public partial class MainWindow
         if (details.Count > 0) RecoveryHint.Text += "\n" + string.Join("  ·  ", details);
         RecoverButton.Content = pattern ? "Search all file types" : coverage.LargeFilesSkipped > 0 ? "Include large files" : options.MatchCase || options.Regex ? "Try a plain text search" : "Edit search";
         RecoveryHint.IsVisible = RecoverButton.IsVisible = true;
+    }
+
+    /// <summary>Repositories the user chose to search without ignore rules after Git refused to read them. Kept for this window.</summary>
+    readonly HashSet<string> unfilteredRepositories = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    IReadOnlyList<SkippedRepository> skippedRepositories = [];
+
+    /// <summary>Names the nested repositories a search skipped, and offers to search them without their ignore rules.</summary>
+    void ShowSkippedRepositories(IReadOnlyList<SkippedRepository> skipped)
+    {
+        skippedRepositories = skipped;
+        SkippedRepositories.IsVisible = skipped.Count > 0;
+        if (skipped.Count == 0) return;
+        string Name(SkippedRepository repo) => $"“{Path.GetFileName(repo.Path)}”";
+        SkippedRepositoriesText.Text = skipped.Count == 1
+            ? $"Skipped {Name(skipped[0])} · {skipped[0].Reason.Replace($"Git blocked access to {Name(skipped[0])} because a", "a").Replace($"ignore rules for {Name(skipped[0])}", "its ignore rules").TrimEnd('.')}"
+            : $"Skipped {skipped.Count} repositories Git could not read: {string.Join(", ", skipped.Take(3).Select(Name))}{(skipped.Count > 3 ? "…" : "")}";
+        ToolTip.SetTip(SkippedRepositoriesText, string.Join("\n", skipped.Select(repo => $"{repo.Path} · {repo.Reason}")));
+        string label = skipped.Count == 1 ? $"Search {Name(skipped[0])} too" : "Search them too";
+        SearchSkippedRepositories.Content = label;
+        AutomationProperties.SetName(SearchSkippedRepositories, label);
+        ToolTip.SetTip(SearchSkippedRepositories, "Search these repositories without their Git ignore rules. Ignored folders such as build output are included.");
+    }
+
+    async void SearchSkippedRepositoriesClick(object? sender, RoutedEventArgs e)
+    {
+        foreach (var repo in skippedRepositories) unfilteredRepositories.Add(repo.Path);
+        Query.Focus();
+        await Search();
     }
 
     async void Recover(object? sender, RoutedEventArgs e)

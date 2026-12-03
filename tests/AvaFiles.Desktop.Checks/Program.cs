@@ -207,6 +207,7 @@ try
     ClipboardChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     SidebarChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     FileDragChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
+    SkippedRepositoryChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     FolderPreviewChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     PaneChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     BreadcrumbChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
