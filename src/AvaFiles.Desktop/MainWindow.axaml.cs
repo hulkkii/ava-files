@@ -64,8 +64,7 @@ public partial class MainWindow : Window
         string? startArchive = start != null && ArchiveLocation.IsZipFile(start) && File.Exists(start)
             ? Path.GetFullPath(start) : null;
         tabs.Add(tab);
-        try { if (File.Exists(settings)) pins.AddRange(JsonSerializer.Deserialize<string[]>(File.ReadAllText(settings)) ?? []); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        LoadPins();
         try { SetTheme(File.Exists(ThemeFile) && File.ReadAllText(ThemeFile).Trim() == "light"); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetTheme(false); }
         LoadDensity();
@@ -149,11 +148,12 @@ public partial class MainWindow : Window
         CodeView.TextArea.SelectionForeground = null;
         CodeView.TextArea.LeftMargins.Add(new Border { Width = 7, IsHitTestVisible = false });
         Opened += async (_, _) => await Browse(startArchive ?? tab.Folder);
-        Activated += (_, _) => UpdatePasteState();
+        Activated += (_, _) => { UpdatePasteState(); RefreshDriveSpace(); };
         UpdatePasteState();
         Closed += (_, _) => { searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
         AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
         BuildSidebar();
+        RefreshDriveSpace();
     }
 
     internal void UseWindowsTitleBar()
@@ -186,29 +186,143 @@ public partial class MainWindow : Window
         return item;
     }
 
+    string PinsFile => Path.Combine(Path.GetDirectoryName(settings)!, "sidebar-pins.json");
+
+    (string Name, string Path, string Icon)[] KnownFolders() =>
+    [
+        ("Desktop", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "IconDesktop"),
+        ("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "IconDocuments"),
+        ("Downloads", Path.Combine(home, "Downloads"), "IconDownloads"),
+        ("Pictures", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "IconPictures"),
+    ];
+
+    /// <summary>
+    /// The sidebar keeps one ordered pin list. Desktop, Documents, Downloads and Pictures start pinned and can be unpinned
+    /// like any other folder. Before the first change, the list is the defaults plus the folders pinned in pins.json.
+    /// </summary>
+    void LoadPins()
+    {
+        try
+        {
+            if (File.Exists(PinsFile))
+            {
+                pins.AddRange(JsonSerializer.Deserialize<string[]>(File.ReadAllText(PinsFile)) ?? []);
+                return;
+            }
+            pins.AddRange(KnownFolders().Select(folder => folder.Path).Where(Directory.Exists).Distinct());
+            if (File.Exists(settings))
+                pins.AddRange((JsonSerializer.Deserialize<string[]>(File.ReadAllText(settings)) ?? []).Where(path => !pins.Contains(path)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+    }
+
     void BuildSidebar()
     {
         Places.Children.Clear(); Drives.Children.Clear(); Pins.Children.Clear();
-        var known = new[] { ("Home", home), ("Desktop", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)),
-            ("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)), ("Downloads", Path.Combine(home,"Downloads")),
-            ("Pictures",Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)) };
-        foreach (var (name, path) in known.Where(x => Directory.Exists(x.Item2)).DistinctBy(x => x.Item2))
-            AddPlace(Places, name, path);
-        foreach (var path in pins) AddPlace(Pins, new DirectoryInfo(path).Name, path);
+        AddPlace(Places, "Home", home, "IconHome");
+        var known = KnownFolders();
+        foreach (var path in pins)
+        {
+            var folder = known.FirstOrDefault(folder => folder.Path == path);
+            bool root = Path.GetPathRoot(path) == path;
+            var button = AddPlace(Pins, folder.Name ?? new DirectoryInfo(path).Name, path, folder.Icon ?? (root ? "IconDrive" : "IconFolder"), pinned: true);
+            var unpin = new MenuItem { Header = "Unpin from sidebar" };
+            unpin.Click += async (_, _) => await SetPinned(path, false);
+            button.ContextMenu = new ContextMenu { ItemsSource = new[] { unpin } };
+        }
         if (pins.Count == 0) Pins.Children.Add(new TextBlock { Text = "No pinned folders", Margin = new Thickness(12, 5), Classes = { "muted" } });
-        foreach (var drive in DriveInfo.GetDrives().Where(d => OperatingSystem.IsWindows() || d.Name == "/" || d.Name.StartsWith("/media/") || d.Name.StartsWith("/Volumes/") || d.Name.StartsWith("/run/media/")))
-            AddPlace(Drives, drive.Name, drive.Name);
-        PinButton.Content = pins.Contains(tab.Folder) ? "−  Unpin folder" : "＋  Pin folder";
+        BuildDrives();
+        bool pinned = pins.Contains(tab.Folder);
+        PinLabel.Text = pinned ? "Unpin this folder" : "Pin this folder";
+        AutomationProperties.SetName(PinButton, PinLabel.Text);
         PinButton.IsEnabled = !ArchiveLocation.IsArchiveLocation(tab.Folder);
     }
 
-    void AddPlace(StackPanel panel, string label, string path)
+    static IEnumerable<DriveInfo> SidebarDrives() => DriveInfo.GetDrives().Where(d => OperatingSystem.IsWindows() || d.Name == "/" ||
+        d.Name.StartsWith("/media/") || d.Name.StartsWith("/Volumes/") || d.Name.StartsWith("/run/media/"));
+
+    Button AddPlace(StackPanel panel, string label, string path, string icon, bool pinned = false)
     {
-        var button = new Button { Content = label, Classes = { "quiet", "place" } };
+        var content = new Grid { ColumnDefinitions = new("Auto,*,Auto") };
+        content.Children.Add(SidebarIcon(icon));
+        content.Children.Add(new TextBlock { Text = label, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis, [Grid.ColumnProperty] = 1 });
+        if (pinned)
+            content.Children.Add(new Avalonia.Controls.Shapes.Path { Data = (Geometry)this.FindResource("IconPin")!, Classes = { "pin-mark" },
+                [Grid.ColumnProperty] = 2, [ToolTip.TipProperty] = "Pinned · right-click to unpin" });
+        var button = new Button { Content = content, Classes = { "quiet", "place" } };
+        AutomationProperties.SetName(button, pinned ? $"{label}, pinned" : label);
         ToolTip.SetTip(button, path);
         if (tab.Folder == path) button.Classes.Add("active");
         button.Click += async (_, _) => await Browse(path);
         panel.Children.Add(button);
+        return button;
+    }
+
+    Avalonia.Controls.Shapes.Path SidebarIcon(string icon) =>
+        new() { Data = (Geometry)this.FindResource(icon)!, Classes = { "icon", "sidebar-icon" } };
+
+    readonly record struct DriveSpace(long Free, long Total, string Label);
+    readonly Dictionary<string, DriveSpace> driveSpace = [];
+    bool readingDriveSpace;
+
+    void BuildDrives()
+    {
+        Drives.Children.Clear();
+        foreach (var drive in SidebarDrives()) AddDrive(drive.Name);
+    }
+
+    void AddDrive(string name)
+    {
+        var button = AddPlace(Drives, name, name, "IconDrive");
+        if (!driveSpace.TryGetValue(name, out var space) || space.Total <= 0) return;
+        var row = (Grid)button.Content!;
+        row.RowDefinitions = new("Auto,Auto");
+        string free = FreeSpace(space.Free);
+        row.Children.Add(new TextBlock { Text = free, FontSize = 11, Classes = { "muted" }, Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center, [Grid.ColumnProperty] = 2 });
+        double used = 1 - (double)space.Free / space.Total;
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions { new(Math.Max(used, 0), GridUnitType.Star), new(Math.Max(1 - used, 0), GridUnitType.Star) } };
+        var fill = new Border { Classes = { "space-used" } };
+        fill.Classes.Set("full", used >= 0.9);
+        bar.Children.Add(fill);
+        row.Children.Add(new Border { Classes = { "space-bar" }, Child = bar, [Grid.RowProperty] = 1, [Grid.ColumnSpanProperty] = 3 });
+        string label = space.Label.Length > 0 ? $"{space.Label} ({name.TrimEnd(Path.DirectorySeparatorChar)})" : name;
+        ToolTip.SetTip(button, $"{label} · {free} of {Capacity(space.Total)}");
+        AutomationProperties.SetName(button, $"{name}, {free}");
+    }
+
+    static string FreeSpace(long bytes) => Capacity(bytes) + " free";
+
+    static string Capacity(long bytes) => bytes switch
+    {
+        >= 1L << 40 => $"{bytes / 1099511627776d:0.#} TB",
+        >= 10L << 30 => $"{bytes / 1073741824d:0} GB",
+        >= 1L << 30 => $"{bytes / 1073741824d:0.#} GB",
+        _ => $"{bytes / 1048576d:0} MB"
+    };
+
+    /// <summary>Reads free space off the UI thread, because a disconnected network drive can block for seconds.</summary>
+    async void RefreshDriveSpace()
+    {
+        if (readingDriveSpace) return;
+        readingDriveSpace = true;
+        try
+        {
+            var read = await Task.Run(() => SidebarDrives().Select(drive =>
+            {
+                try { return (drive.Name, Space: drive.IsReady ? new DriveSpace(drive.AvailableFreeSpace, drive.TotalSize, drive.VolumeLabel) : default); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (drive.Name, Space: default(DriveSpace)); }
+            }).ToArray());
+            // Rebuild the drive rows only when what they show changes.
+            static string Shown(DriveSpace space) => space.Total <= 0 ? "" : $"{FreeSpace(space.Free)} {space.Free * 50 / space.Total} {space.Label}";
+            bool changed = read.Length != driveSpace.Count ||
+                read.Any(drive => !driveSpace.TryGetValue(drive.Name, out var shown) || Shown(shown) != Shown(drive.Space));
+            driveSpace.Clear();
+            foreach (var (name, space) in read) driveSpace[name] = space;
+            if (changed) BuildDrives();
+        }
+        finally { readingDriveSpace = false; }
     }
 
     void TabStrip()
@@ -329,15 +443,24 @@ public partial class MainWindow : Window
     async void TogglePin(object? sender, RoutedEventArgs e)
     {
         if (ArchiveDestinationBlocked(tab.Folder)) return;
+        await SetPinned(tab.Folder, !pins.Contains(tab.Folder));
+    }
+
+    async Task SetPinned(string path, bool pinned)
+    {
+        if (pinned == pins.Contains(path)) return;
         PinButton.IsEnabled = false;
-        if (!pins.Remove(tab.Folder)) pins.Add(tab.Folder);
+        if (pinned) pins.Add(path); else pins.Remove(path);
+        bool focusPinButton = Pins.IsKeyboardFocusWithin;
         BuildSidebar();
+        // The unpinned row is gone. Keep keyboard focus in the sidebar.
+        if (focusPinButton) PinButton.Focus();
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
-            var temp = settings + "." + Guid.NewGuid().ToString("N");
+            var temp = PinsFile + "." + Guid.NewGuid().ToString("N");
             await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(pins));
-            File.Move(temp, settings, true);
+            File.Move(temp, PinsFile, true);
             UpdateJumpList();
         }
         catch (Exception ex) { Status.Text = ex.Message; }

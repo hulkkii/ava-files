@@ -30,8 +30,9 @@ public partial class MainWindow
 
     void UpdateViewSummary()
     {
-        ViewSummary.Text = $"{(LightTheme.IsChecked ? "Light" : "Dark")} · {rowHeight}";
-        ToolTip.SetTip(ViewButton, $"Theme: River {(LightTheme.IsChecked ? "light" : "dark")} · Rows: {rowHeight} px");
+        string density = rowHeight switch { 22 => "Compact", 28 => "Comfortable", _ => "Default" };
+        ViewSummary.Text = density;
+        ToolTip.SetTip(ViewButton, $"View options · River {(LightTheme.IsChecked ? "light" : "dark")} theme · {density} rows ({rowHeight} px)");
     }
 
     void ChooseDensity(object? sender, RoutedEventArgs e)

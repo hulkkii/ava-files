@@ -9,7 +9,7 @@ namespace AvaFiles.Desktop;
 
 public partial class MainWindow
 {
-    sealed record PaneWidths(double Sidebar = 160, double? Preview = null);
+    sealed record PaneWidths(double Sidebar = 180, double? Preview = null);
     PaneWidths widths = new();
     string WidthsFile => Path.Combine(Path.GetDirectoryName(settings)!, "pane-widths.json");
 

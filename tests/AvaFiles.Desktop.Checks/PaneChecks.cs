@@ -33,7 +33,7 @@ static class PaneChecks
             var preview = Find<Border>("Inspector");
             wait(() => files.ItemCount == 5 && sidebar.Bounds.Width > 0, "loaded pane fixture");
             Drag("SidebarGrip", 40);
-            wait(() => sidebar.Bounds.Width == 200, "drag sidebar edge");
+            wait(() => sidebar.Bounds.Width == 220, "drag sidebar edge");
             files.Focus();
             window.KeyTextInput("A");
             wait(() => files.SelectedItem is Entry { Name: "Alpine" }, "jump to matching folder");
@@ -91,7 +91,7 @@ static class PaneChecks
         {
             reopened.Show();
             var listing = reopened.FindControl<ListBox>("Files")!;
-            wait(() => listing.ItemCount == 5 && reopened.FindControl<Border>("Sidebar")!.Bounds.Width == 200, "sidebar width restored");
+            wait(() => listing.ItemCount == 5 && reopened.FindControl<Border>("Sidebar")!.Bounds.Width == 220, "sidebar width restored");
             listing.SelectedIndex = 0;
             var inspector = reopened.FindControl<Border>("Inspector")!;
             wait(() => inspector.IsVisible && Math.Abs(inspector.Bounds.Width - savedPreviewWidth) < 1, "preview width restored");

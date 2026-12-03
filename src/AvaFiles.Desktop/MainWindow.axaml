@@ -75,10 +75,10 @@
     </StackPanel>
    </DockPanel>
   </Border>
-  <Border Grid.Row="3" Name="Sidebar" Width="160" Background="{DynamicResource RiverSidebar}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="0,0,1,0">
+  <Border Grid.Row="3" Name="Sidebar" Width="180" Background="{DynamicResource RiverSidebar}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="0,0,1,0">
    <DockPanel Margin="9,16,9,10">
     <Button DockPanel.Dock="Bottom" Name="ViewButton" Classes="quiet place" AutomationProperties.Name="View options" ToolTip.Tip="Theme and row height">
-     <Grid ColumnDefinitions="Auto,*,Auto"><Path Classes="icon" Data="{StaticResource IconView}"/><TextBlock Grid.Column="1" Text="View" Margin="8,0,6,0" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Name="ViewSummary" Classes="muted" FontSize="11" VerticalAlignment="Center"/></Grid>
+     <Grid ColumnDefinitions="Auto,Auto,*"><Path Classes="icon sidebar-icon" Data="{StaticResource IconSettings}"/><TextBlock Grid.Column="1" Text="View" Margin="8,0,6,0" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Name="ViewSummary" Classes="muted" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/></Grid>
      <Button.Flyout><MenuFlyout Placement="RightEdgeAlignedBottom">
       <MenuItem Name="DarkTheme" Header="River dark" ToggleType="Radio" GroupName="Theme" Click="ChooseTheme"/>
       <MenuItem Name="LightTheme" Header="River light" ToggleType="Radio" GroupName="Theme" Click="ChooseTheme"/>
@@ -90,11 +90,16 @@
                 ToolTip.Tip="Enable the indexed-drive picker and PDF and Office search through the Windows Everything client"/>
      </MenuFlyout></Button.Flyout>
     </Button>
-    <Button DockPanel.Dock="Bottom" Classes="quiet place" Content="＋  Pin current folder" Name="PinButton" Click="TogglePin"/>
+    <Button DockPanel.Dock="Bottom" Classes="quiet place" Name="PinButton" AutomationProperties.Name="Pin this folder" Click="TogglePin">
+     <Grid ColumnDefinitions="Auto,*"><Path Classes="icon sidebar-icon" Data="{StaticResource IconPin}"/><TextBlock Grid.Column="1" Name="PinLabel" Text="Pin this folder" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Grid></Button>
+    <Border DockPanel.Dock="Bottom" Classes="sidebar-rule"/>
+    <!-- Home, then one list of pinned folders, then drives, like the Explorer navigation pane. -->
     <ScrollViewer><StackPanel Classes="sidebar-sections">
-     <TextBlock Classes="caption" Text="PINNED" Margin="12,0,0,7"/><StackPanel Name="Pins"/>
-     <TextBlock Classes="caption section-heading" Text="PLACES"/><StackPanel Name="Places"/>
-     <TextBlock Classes="caption section-heading" Text="DRIVES"/><StackPanel Name="Drives"/>
+     <StackPanel Name="Places"/>
+     <Border Classes="sidebar-rule"/>
+     <StackPanel Name="Pins"/>
+     <Border Classes="sidebar-rule"/>
+     <StackPanel Name="Drives"/>
     </StackPanel></ScrollViewer>
    </DockPanel>
   </Border>

@@ -66,12 +66,12 @@ static class ViewChecks
         var light = Find<MenuItem>("LightTheme");
         var dark = Find<MenuItem>("DarkTheme");
         bool wasLight = light.IsChecked;
-        string originalRows = Find<TextBlock>("ViewSummary").Text!.Split(" · ")[1];
+        string originalRows = new[] { "22", "25", "28" }.Single(rows => Find<MenuItem>("Rows" + rows).IsChecked);
         light.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         wait(() => window.ActualThemeVariant == ThemeVariant.Light, "light theme applied");
-        check(light.IsChecked && !dark.IsChecked && Find<TextBlock>("ViewSummary").Text!.StartsWith("Light"), "theme radio state");
+        check(light.IsChecked && !dark.IsChecked && (ToolTip.GetTip(Find<Button>("ViewButton")) as string)!.Contains("River light theme"), "theme radio state");
         Find<MenuItem>("Rows22").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        check(window.Resources["FileRowHeight"] is 22d && Find<TextBlock>("ViewSummary").Text == "Light · 22"
+        check(window.Resources["FileRowHeight"] is 22d && Find<TextBlock>("ViewSummary").Text == "Compact"
             && Find<MenuItem>("Rows22").IsChecked && !Find<MenuItem>("Rows25").IsChecked, "row height radio state");
         if (capture != null) Save(window, capture, "light");
         CheckSelectionActionBaselines();

@@ -52,6 +52,14 @@
 <StreamGeometry x:Key="IconPreview">M1.5,8 C3.5,4.5 5.5,3.25 8,3.25 C10.5,3.25 12.5,4.5 14.5,8 C12.5,11.5 10.5,12.75 8,12.75 C5.5,12.75 3.5,11.5 1.5,8 Z M8,6 A2,2 0 1 1 8,10 A2,2 0 1 1 8,6 Z</StreamGeometry>
 <StreamGeometry x:Key="IconGoTo">M2.5,8 L13,8 M9,4 L13,8 L9,12</StreamGeometry>
 <StreamGeometry x:Key="IconSplit">M1.75,2.75 L14.25,2.75 L14.25,13.25 L1.75,13.25 Z M8,2.75 L8,13.25</StreamGeometry>
+<StreamGeometry x:Key="IconSettings">M8,5.5 A2.5,2.5 0 1 1 8,10.5 A2.5,2.5 0 1 1 8,5.5 Z M8,1.5 L8,3.25 M8,12.75 L8,14.5 M1.5,8 L3.25,8 M12.75,8 L14.5,8 M3.4,3.4 L4.65,4.65 M11.35,11.35 L12.6,12.6 M3.4,12.6 L4.65,11.35 M11.35,4.65 L12.6,3.4</StreamGeometry>
+<StreamGeometry x:Key="IconHome">M1.75,7.5 L8,2.25 L14.25,7.5 M3.5,6.25 L3.5,13.75 L6.5,13.75 L6.5,10 L9.5,10 L9.5,13.75 L12.5,13.75 L12.5,6.25</StreamGeometry>
+<StreamGeometry x:Key="IconDesktop">M1.75,2.75 L14.25,2.75 L14.25,10.75 L1.75,10.75 Z M5.5,13.75 L10.5,13.75 M8,10.75 L8,13.75</StreamGeometry>
+<StreamGeometry x:Key="IconDocuments">M3.75,1.75 L9.5,1.75 L12.25,4.5 L12.25,14.25 L3.75,14.25 Z M9.25,1.75 L9.25,4.75 L12.25,4.75 M6,8 L10,8 M6,11 L10,11</StreamGeometry>
+<StreamGeometry x:Key="IconDownloads">M8,1.75 L8,10 M4.75,6.75 L8,10 L11.25,6.75 M2.75,13.75 L13.25,13.75</StreamGeometry>
+<StreamGeometry x:Key="IconPictures">M1.75,2.75 L14.25,2.75 L14.25,13.25 L1.75,13.25 Z M1.75,11 L5.5,7.25 L9,10.75 L10.75,9 L14.25,12.5 M10.5,4.75 A1,1 0 1 1 10.5,6.75 A1,1 0 1 1 10.5,4.75 Z</StreamGeometry>
+<StreamGeometry x:Key="IconFolder">M1.75,12.75 L1.75,3.25 L6,3.25 L7.5,4.75 L14.25,4.75 L14.25,12.75 Z</StreamGeometry>
+<StreamGeometry x:Key="IconDrive">M1.75,9.25 L14.25,9.25 L14.25,13.25 L1.75,13.25 Z M2.75,9.25 L4.5,3.25 L11.5,3.25 L13.25,9.25 M11,11.25 L11.25,11.25</StreamGeometry>
 </ResourceDictionary></Application.Resources>
   <Application.Styles>
     <FluentTheme><FluentTheme.Palettes><ColorPaletteResources x:Key="Light" Accent="#806600"/><ColorPaletteResources x:Key="Dark" Accent="#ffcc00"/></FluentTheme.Palettes></FluentTheme>
@@ -60,7 +68,7 @@
     <Style Selector="Window"><Setter Property="FontFamily" Value="avares://Avalonia.Fonts.Inter/Assets#Inter"/><Setter Property="FontSize" Value="13"/><Setter Property="Background" Value="{DynamicResource RiverCanvas}"/><Setter Property="Foreground" Value="{DynamicResource RiverForeground}"/></Style>
     <Style Selector="Button"><Setter Property="CornerRadius" Value="5"/><Setter Property="Padding" Value="10,6"/><Setter Property="MinHeight" Value="32"/></Style>
     <Style Selector="Button.quiet"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
-    <Style Selector="Button.place"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Padding" Value="10,4"/></Style>
+    <Style Selector="Button.place"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="10,4"/></Style>
     <Style Selector="Button.active"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/></Style>
     <Style Selector="Border.resize-grip">
      <Setter Property="Width" Value="6"/><Setter Property="Background" Value="Transparent"/>
@@ -112,10 +120,22 @@
     <Style Selector="Path.sort-indicator"><Setter Property="Width" Value="9"/><Setter Property="Height" Value="9"/><Setter Property="Margin" Value="0,0,0,5"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Stroke" Value="{DynamicResource RiverAccent}"/><Setter Property="StrokeThickness" Value="1.5"/><Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/></Style>
     <Style Selector="ListBoxItem"><Setter Property="MinHeight" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Margin" Value="0"/></Style>
     <Style Selector="StackPanel.sidebar-sections"><Setter Property="Spacing" Value="4"/></Style>
-    <Style Selector="TextBlock.section-heading"><Setter Property="Margin" Value="12,16,0,7"/></Style>
+    <Style Selector="Border.sidebar-rule"><Setter Property="Height" Value="1"/><Setter Property="Background" Value="{DynamicResource RiverBorder}"/><Setter Property="Margin" Value="8,6"/></Style>
     <Style Selector="Border#Sidebar.short Button.place"><Setter Property="MinHeight" Value="24"/><Setter Property="Padding" Value="10,2"/></Style>
     <Style Selector="Border#Sidebar.short StackPanel.sidebar-sections"><Setter Property="Spacing" Value="1"/></Style>
-    <Style Selector="Border#Sidebar.short TextBlock.section-heading"><Setter Property="Margin" Value="12,8,0,3"/></Style>
+    <Style Selector="Border#Sidebar.short Border.sidebar-rule"><Setter Property="Margin" Value="8,3"/></Style>
+    <Style Selector="Path.sidebar-icon"><Setter Property="Stroke" Value="{DynamicResource RiverSecondary}"/></Style>
+    <Style Selector="Button.active Path.sidebar-icon"><Setter Property="Stroke" Value="{DynamicResource RiverAccent}"/></Style>
+    <!-- Marks a pinned folder, like the pin in the Explorer navigation pane. -->
+    <Style Selector="Path.pin-mark">
+     <Setter Property="Width" Value="11"/><Setter Property="Height" Value="11"/><Setter Property="Stretch" Value="Uniform"/><Setter Property="StrokeThickness" Value="1.25"/>
+     <Setter Property="Stroke" Value="{DynamicResource RiverMuted}"/><Setter Property="Opacity" Value="0.7"/><Setter Property="Margin" Value="6,0,0,0"/>
+     <Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/><Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.place:pointerover Path.pin-mark, Button.place:focus-visible Path.pin-mark"><Setter Property="Opacity" Value="1"/></Style>
+    <Style Selector="Border.space-bar"><Setter Property="Height" Value="3"/><Setter Property="CornerRadius" Value="1.5"/><Setter Property="Background" Value="{DynamicResource RiverBorder}"/><Setter Property="ClipToBounds" Value="True"/><Setter Property="Margin" Value="24,4,0,1"/></Style>
+    <Style Selector="Border.space-used"><Setter Property="Background" Value="{DynamicResource RiverMuted}"/><Setter Property="CornerRadius" Value="1.5"/></Style>
+    <Style Selector="Border.space-used.full"><Setter Property="Background" Value="{DynamicResource RiverDanger}"/></Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/><Setter Property="BorderThickness" Value="2,0,0,0"/></Style>
     <Style Selector="ListBox#Files ListBoxItem:selected /template/ ContentPresenter"><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="Border#Inspector:focus-within"><Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/></Style>
