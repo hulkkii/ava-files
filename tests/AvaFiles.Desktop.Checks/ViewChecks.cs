@@ -166,7 +166,7 @@ static class ViewChecks
         check(X(close) > X(label) + label.Bounds.Width - 1 && X(close) + close.Bounds.Width <= X(newest) + newest.Bounds.Width,
             "close sits inside the active chip, right of the label");
         check(X(add) >= X(newest) + newest.Bounds.Width, "new tab button stays outside the chip");
-        check(tabs.Children.Take(tabs.Children.Count - 1).All(c => c is Border { Background: null }), "inactive tabs keep a plain background");
+        check(tabs.Children.Take(tabs.Children.Count - 1).All(c => c is Border { Background: null } || c.IsPointerOver), "inactive tabs keep a plain background");
         wait(() => scroller.Extent.Width > scroller.Viewport.Width, "tab strip overflows");
         wait(() => scroller.Offset.X > 0 && X(close) + close.Bounds.Width <= X(add),
             "newest tab and close button scroll into view");

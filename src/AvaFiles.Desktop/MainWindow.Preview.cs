@@ -218,6 +218,7 @@ public partial class MainWindow
     void SetTheme(bool light)
     {
         Application.Current!.RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark;
+        ApplyTerminalTheme();
         LightTheme.IsChecked = light;
         DarkTheme.IsChecked = !light;
         UpdateViewSummary();

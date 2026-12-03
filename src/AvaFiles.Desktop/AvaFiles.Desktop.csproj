@@ -16,6 +16,11 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.4"/>
     <PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0"/>
     <PackageReference Include="AvaloniaEdit.TextMate" Version="12.0.0"/>
+    <!-- The terminal drawer (Ctrl+J): an Avalonia terminal control over a local ConPTY or forkpty shell, with Ghostty's VT parser. -->
+    <PackageReference Include="RoyalApps.RoyalTerminal.Avalonia" Version="0.6.3"/>
+    <PackageReference Include="RoyalApps.RoyalTerminal.Terminal.Vt.Ghostty" Version="0.6.3"/>
+    <PackageReference Include="RoyalApps.RoyalTerminal.GhosttySharp.Native.Win64" Version="0.6.3"/>
+    <PackageReference Include="RoyalApps.RoyalTerminal.GhosttySharp.Native.Linux64" Version="0.6.3"/>
     <InternalsVisibleTo Include="AvaFiles.Desktop.Checks"/>
     <ProjectReference Include="../AvaFiles.Core/AvaFiles.Core.csproj"/>
   </ItemGroup>

@@ -21,6 +21,7 @@ public partial class MainWindow
     {
         bool ctrl = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
         if (Picker.IsVisible) { PickerShortcut(e); return; }
+        if (TerminalShortcut(e)) return;
         if (PinShortcut(e)) return;
         if (e.Key == Key.Escape && (primarySelectionRectangle.Cancel() || otherSelectionRectangle.Cancel()))
         { e.Handled = true; return; }

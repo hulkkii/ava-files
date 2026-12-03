@@ -89,6 +89,7 @@ public partial class MainWindow : Window
         primarySelectionRectangle = new(Files, FilesSelectionOverlay);
         otherSelectionRectangle = new(OtherFiles, OtherFilesSelectionOverlay);
         InitializeFileDrag();
+        InitializeTerminal();
         InitializePinOrder();
         everythingIndex = index ?? (OperatingSystem.IsWindows() ? new EverythingIpc() : null);
         LoadEverythingOption();

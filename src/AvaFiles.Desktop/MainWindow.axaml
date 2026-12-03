@@ -47,6 +47,8 @@
      <Style Selector=":is(Button).icon"><Setter Property="Padding" Value="7,0"/></Style>
      <Style Selector="ComboBox"><Setter Property="Padding" Value="12,0,0,0"/></Style>
     </DockPanel.Styles>
+     <ToggleButton DockPanel.Dock="Right" Name="TerminalToggle" Classes="icon" Margin="2,0,0,0" AutomationProperties.Name="Terminal" ToolTip.Tip="Terminal (Ctrl+J)" Click="TerminalToggleClick">
+      <Path Classes="icon" Data="{StaticResource IconTerminal}"/></ToggleButton>
      <Button DockPanel.Dock="Right" Name="SplitButton" Classes="quiet" AutomationProperties.Name="Split" ToolTip.Tip="Show a second folder pane" Click="ToggleSplit">
       <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconSplit}"/><TextBlock Name="SplitLabel" Text="Split"/></StackPanel></Button>
      <Button DockPanel.Dock="Right" Name="GoToButton" Classes="quiet" AutomationProperties.Name="Go to" ToolTip.Tip="Files and commands (Ctrl+P)" Click="PickerClick">
@@ -107,7 +109,9 @@
   </Border>
   <Border Grid.Row="3" Name="SidebarGrip" Classes="resize-grip" BorderThickness="0,0,2,0" HorizontalAlignment="Right" IsVisible="{Binding #Sidebar.IsVisible}"
           AutomationProperties.Name="Resize sidebar" ToolTip.Tip="Resize sidebar · drag or use Left/Right"/>
-  <Grid Grid.Row="3" Grid.Column="1" Name="Workspace" ColumnDefinitions="*,Auto,0">
+  <!-- The terminal drawer sits below the panes. Its row is 0 high while the drawer is hidden. -->
+  <Grid Grid.Row="3" Grid.Column="1" Name="WorkArea" RowDefinitions="*,Auto,0">
+  <Grid Name="Workspace" ColumnDefinitions="*,Auto,0" MinHeight="120">
     <Grid Name="Listing" RowDefinitions="Auto,Auto,*">
      <StackPanel Spacing="4" Margin="14,0">
       <WrapPanel Name="FilterPanel" IsVisible="False" Margin="0,1,0,5">
@@ -279,6 +283,26 @@
               AutomationProperties.Name="Resize preview" ToolTip.Tip="Resize preview · drag or use Left/Right"/>
      </Grid>
     </Border>
+  </Grid>
+  <GridSplitter Grid.Row="1" Name="TerminalSplitter" IsVisible="False" Height="5" ResizeDirection="Rows" Background="Transparent"
+                AutomationProperties.Name="Resize terminal" ToolTip.Tip="Resize terminal · drag or use Up/Down"/>
+  <Border Grid.Row="2" Name="TerminalDrawer" IsVisible="False" Background="{DynamicResource RiverCanvas}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="0,1,0,0">
+   <DockPanel>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="14,2,6,0">
+     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+      <Path Classes="icon terminal-caption" Data="{StaticResource IconTerminal}"/>
+      <TextBlock Classes="caption" Text="TERMINAL" VerticalAlignment="Center"/>
+      <TextBlock Name="TerminalShellName" Classes="muted" FontSize="12" VerticalAlignment="Center"/>
+     </StackPanel>
+     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+      <Button Name="TerminalCdButton" Classes="quiet icon" AutomationProperties.Name="Change to the pane's folder" ToolTip.Tip="Change to the pane's folder (cd)" Click="TerminalCdClick"><Path Classes="icon" Data="{StaticResource IconTerminalCd}"/></Button>
+      <Button Classes="quiet icon" AutomationProperties.Name="Restart terminal" ToolTip.Tip="Restart terminal in the pane's folder" Click="TerminalRestartClick"><Path Classes="icon" Data="{StaticResource IconRefresh}"/></Button>
+      <Button Classes="quiet icon" AutomationProperties.Name="Hide terminal" ToolTip.Tip="Hide terminal (Ctrl+J)" Click="TerminalHideClick"><Path Classes="icon" Data="M4,6 L8,10 L12,6"/></Button>
+     </StackPanel>
+    </Grid>
+    <ContentControl Name="TerminalHost" Margin="14,2,4,6"/>
+   </DockPanel>
+  </Border>
   </Grid>
   <Border Name="PickerBackdrop" Grid.RowSpan="4" Grid.ColumnSpan="2" IsVisible="{Binding #Picker.IsVisible}" ZIndex="9" Background="Transparent" PointerPressed="DismissPicker"/>
   <Border Name="Picker" Grid.RowSpan="4" Grid.ColumnSpan="2" IsVisible="False" ZIndex="10" VerticalAlignment="Top" HorizontalAlignment="Center" Width="560" Margin="0,40,0,0" Padding="8" CornerRadius="6" Background="{DynamicResource RiverSurface}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="1">

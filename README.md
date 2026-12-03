@@ -59,9 +59,13 @@ Press **Ctrl+P** and type parts of a filename in order. For example, `mw prev` f
 
 Click **Split** to browse a second folder while keeping search results on the left. Both lists use your chosen row height. **Copy here** and **Move here** transfer the left selection to the right folder. Each list also has **Copy to other pane** and **Move to other pane** in its context menu. Use **Ctrl+X**, navigate to a different pane or tab, then press **Ctrl+V** to move local files. A cut takes effect when you paste in Ava Files. Existing destination names stop the transfer.
 
+### Use the terminal
+
+Press **Ctrl+J**, or click the terminal button at the right end of the toolbar, to open a terminal below the panes. It runs your default shell (PowerShell 7, Windows PowerShell or Command Prompt on Windows) in the active pane's folder; inside a ZIP it starts beside the archive. While the terminal has focus, every key goes to the shell except **Ctrl+J**, which hides the terminal and returns to the files. A hidden terminal keeps running. Its header buttons change the shell to the pane's current folder, restart the shell in that folder, and hide the terminal. Drag the top edge to resize it. Typing `exit` closes it, and the next **Ctrl+J** starts a new shell. **Open terminal here** still opens a separate console window.
+
 ### Right-click files on Windows
 
-Right-click a file in either pane, or select it and press **Shift+F10**, to open the classic Explorer menu. A ZIP can offer **Extract All…** and, when the 7-Zip shell extension is enabled, **7-Zip → Extract Here**, **Extract to…**, **Test archive**, and compression commands. Windows and your installed extensions supply the commands for the selection. Select several files or folders in the same directory to archive them together.
+Right-click a file in either pane, or select it and press **Shift+F10**, to open the classic Explorer menu. Right-click empty space, or press **Shift+F10** with nothing selected, for the folder's menu: **Paste**, **New folder**, **Open terminal here** and **Refresh**, followed by Windows' **New** and **Properties** and your installed folder extensions. A ZIP can offer **Extract All…** and, when the 7-Zip shell extension is enabled, **7-Zip → Extract Here**, **Extract to…**, **Test archive**, and compression commands. Windows and your installed extensions supply the commands for the selection. Select several files or folders in the same directory to archive them together.
 
 The **Ava Files** submenu contains the editor, Git, and split-pane commands. Inside a ZIP, or when selected search results span different folders, the app opens its own menu.
 
@@ -125,6 +129,7 @@ Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the syste
 | Backspace | Back when the file list has focus |
 | Ctrl+Shift+N / F2 | Create a folder / rename the selection |
 | Ctrl+C / Ctrl+V | Copy / paste files |
+| Ctrl+J | Show, focus or hide the terminal |
 | F5 / Esc | Refresh folder / stop search or leave results |
 
 ## Build and verify
