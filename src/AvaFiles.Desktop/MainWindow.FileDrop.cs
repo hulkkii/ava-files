@@ -85,7 +85,9 @@ public partial class MainWindow
         var row = (e.Source as Visual)?.GetVisualAncestors().Prepend((Visual)e.Source!).OfType<ListBoxItem>().FirstOrDefault();
         if (row?.DataContext is Entry { Folder: true, IsArchiveMember: false } entry && !ArchiveLocation.IsArchiveLocation(entry.FullPath))
             return (entry.FullPath, row);
-        string? folder = list == Files ? (!results && displayedTab == tab ? tab.Folder : null) : OtherReady ? otherFolder : null;
+        // While the primary pane loads another folder, tab.Folder still names the folder being left.
+        string? folder = list == Files ? (!results && displayedTab == tab && loading == null && Address.Text == tab.Folder ? tab.Folder : null)
+            : OtherReady ? otherFolder : null;
         return folder == null || ArchiveLocation.IsArchiveLocation(folder) ? null : (folder, null);
     }
 
@@ -97,7 +99,7 @@ public partial class MainWindow
         {
             hover?.Invoke(e);
             var found = target(e);
-            var effect = found is { } drop && !ArchiveLocation.IsArchiveLocation(drop.Folder) ? DropEffect(e, drop.Folder, out _) : DragDropEffects.None;
+            var effect = !busy && found is { } drop && !ArchiveLocation.IsArchiveLocation(drop.Folder) ? DropEffect(e, drop.Folder, out _) : DragDropEffects.None;
             SetDropHighlight(effect == DragDropEffects.None ? null : found?.Highlight);
             e.DragEffects = effect;
             e.Handled = true;
@@ -110,9 +112,11 @@ public partial class MainWindow
             hover?.Invoke(null);
             SetDropHighlight(null);
             e.Handled = true;
-            if (target(e) is not { } drop || ArchiveLocation.IsArchiveLocation(drop.Folder)) { e.DragEffects = DragDropEffects.None; return; }
+            if (busy || target(e) is not { } drop || ArchiveLocation.IsArchiveLocation(drop.Folder)) { e.DragEffects = DragDropEffects.None; return; }
             var effect = DropEffect(e, drop.Folder, out var paths);
-            e.DragEffects = effect;
+            // Ava Files performs a move itself and reports None, as Explorer does for an optimized move. A source that
+            // receives Move deletes its originals, and the move here finishes only after this handler returns.
+            e.DragEffects = effect == DragDropEffects.Move ? DragDropEffects.None : effect;
             if (effect != DragDropEffects.None) DropInto(drop.Folder, paths, effect == DragDropEffects.Move);
         });
     }
@@ -149,11 +153,25 @@ public partial class MainWindow
                 string.Equals(Path.GetDirectoryName(path), folder, comparison))
                 return DragDropEffects.None;
         var allowed = e.DragEffects & (DragDropEffects.Copy | DragDropEffects.Move);
-        var wanted = (e.KeyModifiers & KeyModifiers.Control) != 0 ? DragDropEffects.Copy
-            : (e.KeyModifiers & KeyModifiers.Shift) != 0 ? DragDropEffects.Move
-            : paths.All(path => string.Equals(Path.GetPathRoot(path), Path.GetPathRoot(folder), comparison)) ? DragDropEffects.Move
-            : DragDropEffects.Copy;
+        // An explicit Ctrl or Shift is never swapped for the other effect.
+        if ((e.KeyModifiers & KeyModifiers.Control) != 0) return allowed & DragDropEffects.Copy;
+        if ((e.KeyModifiers & KeyModifiers.Shift) != 0) return allowed & DragDropEffects.Move;
+        string? volume = Volume(folder);
+        var wanted = volume != null && paths.All(path => string.Equals(Volume(path), volume, comparison)) ? DragDropEffects.Move : DragDropEffects.Copy;
         return (allowed & wanted) != 0 ? wanted : allowed.HasFlag(DragDropEffects.Copy) ? DragDropEffects.Copy : allowed;
+    }
+
+    /// <summary>The mount point that holds a path. Every Unix path shares the root "/", so a drive root alone cannot tell volumes apart.</summary>
+    static string? Volume(string path)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        try
+        {
+            return DriveInfo.GetDrives().Select(drive => drive.Name)
+                .Where(mount => path.StartsWith(mount, comparison) || string.Equals(Path.TrimEndingDirectorySeparator(mount), path, comparison))
+                .MaxBy(mount => mount.Length);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     async void DropInto(string folder, string[] paths, bool move)

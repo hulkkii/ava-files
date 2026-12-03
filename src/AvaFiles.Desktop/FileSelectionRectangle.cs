@@ -84,6 +84,8 @@ internal sealed class FileSelectionRectangle
     void Move(object? sender, PointerEventArgs e)
     {
         if (pointer != e.Pointer) return;
+        // The release can reach another control after a row press. Never select with the button up.
+        if (!e.GetCurrentPoint(list).Properties.IsLeftButtonPressed) { Stop(); return; }
         cursor = e.GetPosition(list);
         if (outline.IsVisible || Math.Abs(cursor.X - start.X) >= DragThreshold || Math.Abs(cursor.Y - start.Y) >= DragThreshold)
         {

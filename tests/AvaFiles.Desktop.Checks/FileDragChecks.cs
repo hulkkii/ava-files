@@ -131,6 +131,12 @@ static class FileDragChecks
                 Drop(Name("c.txt"), Paths("c.txt"));
                 check(Directory.Exists(inbox) && File.Exists(Path.Combine(root, "c.txt")) && status.Text == "Copied 1 item to Archive.",
                     "a folder does not take itself, and a pane does not take its own files");
+                var moveOnly = Paths("d.txt");
+                window.DragDrop(Name("Archive"), RawDragEventType.DragEnter, moveOnly, DragDropEffects.Move, RawInputModifiers.Control);
+                window.DragDrop(Name("Archive"), RawDragEventType.Drop, moveOnly, DragDropEffects.Move, RawInputModifiers.Control);
+                Dispatcher.UIThread.RunJobs();
+                check(File.Exists(Path.Combine(root, "d.txt")) && !File.Exists(Path.Combine(archive, "d.txt")),
+                    "Ctrl never moves a file when the source offers only Move");
 
                 Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var other = Find<ListBox>("OtherFiles");

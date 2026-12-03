@@ -20,6 +20,7 @@ public partial class MainWindow
         Pins.AddHandler(PointerPressedEvent, PinPressed, RoutingStrategies.Tunnel);
         Pins.AddHandler(PointerMovedEvent, PinMoved, RoutingStrategies.Tunnel);
         Pins.AddHandler(PointerReleasedEvent, PinReleased, RoutingStrategies.Tunnel);
+        Pins.PointerCaptureLost += (_, e) => { if (e.Pointer == pinPointer) EndPinDrag(); };
     }
 
     Button[] PinButtons => Pins.Children.OfType<Button>().ToArray();
@@ -43,6 +44,7 @@ public partial class MainWindow
     {
         if (pinDragged == null || e.Pointer != pinPointer) return;
         e.Handled = true;
+        if (!e.GetCurrentPoint(Pins).Properties.IsLeftButtonPressed) { EndPinDrag(); return; }
         var point = e.GetPosition(Pins);
         if (!pinMoving && Math.Abs(point.Y - pinStart.Y) < 4) return;
         if (!pinMoving)

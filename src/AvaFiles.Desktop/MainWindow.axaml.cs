@@ -473,9 +473,13 @@ public partial class MainWindow : Window
         await SavePins();
     }
 
+    readonly SemaphoreSlim pinSave = new(1, 1);
+
+    /// <summary>Saves the current pin order. Saves run one at a time, so a later order is never replaced by an earlier one.</summary>
     async Task SavePins()
     {
         PinButton.IsEnabled = false;
+        await pinSave.WaitAsync();
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
@@ -485,7 +489,11 @@ public partial class MainWindow : Window
             UpdateJumpList();
         }
         catch (Exception ex) { Status.Text = ex.Message; }
-        finally { PinButton.IsEnabled = !ArchiveLocation.IsArchiveLocation(tab.Folder); }
+        finally
+        {
+            pinSave.Release();
+            PinButton.IsEnabled = !ArchiveLocation.IsArchiveLocation(tab.Folder);
+        }
     }
 
     void UpdateJumpList()
