@@ -1,0 +1,16 @@
+<!-- Brushes for the Acrylic material, a frosted blur of whatever is behind the window. The chrome is
+     nearly clear and the panes keep enough River tint for dense rows to stay readable. -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <ResourceDictionary.ThemeDictionaries>
+  <ResourceDictionary x:Key="Light">
+   <SolidColorBrush x:Key="RiverSidebar">#c7f4f3ed</SolidColorBrush>
+   <SolidColorBrush x:Key="RiverCanvas">#ccfafaf7</SolidColorBrush>
+   <SolidColorBrush x:Key="RiverSurface">#d9ffffff</SolidColorBrush>
+  </ResourceDictionary>
+  <ResourceDictionary x:Key="Dark">
+   <SolidColorBrush x:Key="RiverSidebar">#d1080c11</SolidColorBrush>
+   <SolidColorBrush x:Key="RiverCanvas">#cc11151b</SolidColorBrush>
+   <SolidColorBrush x:Key="RiverSurface">#d919212a</SolidColorBrush>
+  </ResourceDictionary>
+ </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

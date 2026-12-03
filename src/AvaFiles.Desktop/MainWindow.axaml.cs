@@ -73,6 +73,7 @@ public partial class MainWindow : Window
         try { SetTheme(File.Exists(ThemeFile) && File.ReadAllText(ThemeFile).Trim() == "light"); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetTheme(false); }
         LoadDensity();
+        LoadMaterial();
         InitializePaneSizing();
         InitializeFileColumns();
         InitializeGitStatus();

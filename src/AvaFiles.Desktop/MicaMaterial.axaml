@@ -1,0 +1,12 @@
+<!-- Window chrome brushes for the Mica material. Mica is an opaque, wallpaper-tinted backdrop, so the
+     title row, sidebar, and status bar stay nearly clear to let it show. Panes keep the solid River brushes. -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <ResourceDictionary.ThemeDictionaries>
+  <ResourceDictionary x:Key="Light">
+   <SolidColorBrush x:Key="RiverSidebar">#1ff4f3ed</SolidColorBrush>
+  </ResourceDictionary>
+  <ResourceDictionary x:Key="Dark">
+   <SolidColorBrush x:Key="RiverSidebar">#26080c11</SolidColorBrush>
+  </ResourceDictionary>
+ </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

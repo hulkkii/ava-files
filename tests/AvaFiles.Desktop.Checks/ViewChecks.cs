@@ -78,6 +78,24 @@ static class ViewChecks
         dark.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         wait(() => window.ActualThemeVariant == ThemeVariant.Dark, "dark theme applied");
 
+        // Mica and Acrylic are offered on Windows 11. Without a granted backdrop, as in a headless
+        // render, the choice is kept but the window keeps its solid River background.
+        var solid = Find<MenuItem>("MaterialSolid");
+        check(solid.IsVisible == OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000), "materials offered only on Windows 11");
+        if (solid.IsVisible)
+        {
+            var solidBackground = window.Background;
+            foreach (var (name, level) in new[] { ("MaterialMica", WindowTransparencyLevel.Mica), ("MaterialAcrylic", WindowTransparencyLevel.AcrylicBlur) })
+            {
+                Find<MenuItem>(name).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                check(Find<MenuItem>(name).IsChecked && !solid.IsChecked && window.TransparencyLevelHint.Contains(level), name + " requested");
+                check(window.ActualTransparencyLevel != level && window.AppliedMaterial == WindowTransparencyLevel.None
+                    && ReferenceEquals(window.Background, solidBackground), name + " refused keeps the solid background");
+            }
+            solid.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            check(solid.IsChecked && window.TransparencyLevelHint.SequenceEqual([WindowTransparencyLevel.None]), "solid window restored");
+        }
+
         // Reset the fixture for the remaining desktop checks.
         (wasLight ? light : dark).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Find<MenuItem>("Rows" + originalRows).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));

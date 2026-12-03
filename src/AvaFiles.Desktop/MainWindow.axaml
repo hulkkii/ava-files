@@ -20,6 +20,8 @@
     </StackPanel>
    </Grid>
   </Border>
+  <!-- Paints the panes when a Mica or Acrylic material makes the window background transparent. -->
+  <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource RiverCanvas}"/>
   <Grid Name="NavigationBar" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,7*,3*" Margin="14,5">
     <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
      <Button Name="BackButton" Content="←" Classes="quiet" AutomationProperties.Name="Back" ToolTip.Tip="Back (Alt+Left or Backspace in the file list)" Click="Back"/>
@@ -90,6 +92,12 @@
       <MenuItem Name="Rows22" Header="Compact rows · 22 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
       <MenuItem Name="Rows25" Header="Default rows · 25 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
       <MenuItem Name="Rows28" Header="Comfortable rows · 28 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
+      <Separator Name="MaterialSeparator" IsVisible="False"/>
+      <MenuItem Name="MaterialSolid" Header="Solid window" ToggleType="Radio" GroupName="Material" IsVisible="False" Click="ChooseMaterial"/>
+      <MenuItem Name="MaterialMica" Header="Mica · tinted chrome" ToggleType="Radio" GroupName="Material" IsVisible="False" Click="ChooseMaterial"
+                ToolTip.Tip="Let the Windows 11 Mica backdrop, tinted by the wallpaper, show through the title bar, sidebar, and status bar"/>
+      <MenuItem Name="MaterialAcrylic" Header="Acrylic · frosted glass" ToggleType="Radio" GroupName="Material" IsVisible="False" Click="ChooseMaterial"
+                ToolTip.Tip="Blur whatever is behind the window through the chrome and, more faintly, the panes"/>
       <MenuItem Name="EverythingOption" Header="Use Everything" ToggleType="CheckBox" IsVisible="False" Click="ChooseEverything"
                 ToolTip.Tip="Enable the indexed-drive picker and PDF and Office search through the Windows Everything client"/>
      </MenuFlyout></Button.Flyout>
@@ -110,7 +118,7 @@
   <Border Grid.Row="3" Name="SidebarGrip" Classes="resize-grip" BorderThickness="0,0,2,0" HorizontalAlignment="Right" IsVisible="{Binding #Sidebar.IsVisible}"
           AutomationProperties.Name="Resize sidebar" ToolTip.Tip="Resize sidebar · drag or use Left/Right"/>
   <!-- The terminal drawer sits below the panes. Its row is 0 high while the drawer is hidden. -->
-  <Grid Grid.Row="3" Grid.Column="1" Name="WorkArea" RowDefinitions="*,Auto,0">
+  <Grid Grid.Row="3" Grid.Column="1" Name="WorkArea" RowDefinitions="*,Auto,0" Background="{DynamicResource RiverCanvas}">
   <Grid Name="Workspace" ColumnDefinitions="*,Auto,0" MinHeight="120">
     <Grid Name="Listing" RowDefinitions="Auto,Auto,*">
      <StackPanel Spacing="4" Margin="14,0">
