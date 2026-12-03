@@ -1,0 +1,173 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using AvaFiles.Desktop;
+
+static class FileDragChecks
+{
+    /// <summary>Checks that a row's name or icon starts a file drag and that rows, panes, and pins accept dropped files.</summary>
+    internal static void Run(Action<Func<bool>, string?> wait, Action<bool, string> check, string? capture)
+    {
+        var fixture = Directory.CreateTempSubdirectory("ava-file-drag-");
+        try
+        {
+            string root = fixture.CreateSubdirectory("Root").FullName;
+            string inbox = Directory.CreateDirectory(Path.Combine(root, "Inbox")).FullName;
+            string archive = Directory.CreateDirectory(Path.Combine(root, "Archive")).FullName;
+            foreach (string name in new[] { "a.txt", "b.txt", "c.txt", "d.txt" })
+                File.WriteAllText(Path.Combine(root, name), name);
+
+            var window = new MainWindow(root, fixture.CreateSubdirectory("Settings").FullName) { Width = 1280, Height = 720 };
+            window.Show();
+            try
+            {
+                T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+                var files = Find<ListBox>("Files");
+                var status = Find<TextBlock>("Status");
+                var outline = Find<Canvas>("FilesSelectionOverlay").Children.OfType<Border>().Single();
+                Find<ToggleButton>("InspectorToggle").IsChecked = false;
+                Point At(Visual visual, double x, double y) => visual.TranslatePoint(new Point(x, y), window)!.Value;
+                ListBoxItem Row(string name) => files.GetRealizedContainers().OfType<ListBoxItem>()
+                    .Single(row => (row.DataContext as Entry)?.Name == name);
+                Point Name(string name)
+                {
+                    var text = Row(name).GetVisualDescendants().OfType<TextBlock>().First(t => t.IsEffectivelyVisible && t.Text == name);
+                    return At(text, 6, text.Bounds.Height / 2);
+                }
+                void Arranged(int count) => wait(() =>
+                {
+                    window.UpdateLayout();
+                    using var frame = window.CaptureRenderedFrame();
+                    return files.ItemCount == count && files.GetRealizedContainers().Count() == count &&
+                        files.GetRealizedContainers().All(row => row.Bounds.Height > 0);
+                }, $"{count} rows arranged");
+                Arranged(6);
+
+                List<string[]> started = [];
+                window.PrimaryDrag.Run = (_, data, effects) =>
+                {
+                    started.Add(data.TryGetValues(FileDrag.PathFormat) ?? []);
+                    check(effects == (DragDropEffects.Copy | DragDropEffects.Move), "a file drag offers Copy and Move");
+                    return Task.FromResult(DragDropEffects.None);
+                };
+                void DragFrom(Point from, RawInputModifiers mods = RawInputModifiers.None)
+                {
+                    window.MouseDown(from, MouseButton.Left, mods);
+                    window.MouseMove(from + new Point(0, 24), mods | RawInputModifiers.LeftMouseButton);
+                    window.MouseUp(from + new Point(0, 24), MouseButton.Left, mods);
+                }
+                string[] Expect(params string[] names) => names.Select(name => Path.Combine(root, name)).ToArray();
+
+                DragFrom(Name("a.txt"));
+                wait(() => started.Count == 1, "dragging a name starts a file drag");
+                check(started[0].SequenceEqual(Expect("a.txt")) && !outline.IsVisible, "the drag carries the pressed file instead of drawing a rectangle");
+
+                var icon = Row("b.txt").GetVisualDescendants().OfType<PathIcon>().First();
+                window.MouseDown(Name("a.txt"), MouseButton.Left);
+                window.MouseUp(Name("a.txt"), MouseButton.Left);
+                window.MouseDown(Name("b.txt"), MouseButton.Left, RawInputModifiers.Control);
+                window.MouseUp(Name("b.txt"), MouseButton.Left, RawInputModifiers.Control);
+                check(files.Selection.Count == 2, "two files selected before the drag");
+                DragFrom(At(icon, icon.Bounds.Width / 2, icon.Bounds.Height / 2));
+                wait(() => started.Count == 2, "dragging an icon starts a file drag");
+                check(started[1].Order().SequenceEqual(Expect("a.txt", "b.txt")) && files.Selection.Count == 2,
+                    "dragging a selected row carries the whole selection");
+                window.MouseDown(Name("b.txt"), MouseButton.Left);
+                window.MouseUp(Name("b.txt"), MouseButton.Left);
+                check(files.SelectedItems!.OfType<Entry>().Select(entry => entry.Name).SequenceEqual(["b.txt"]),
+                    "a click without a drag selects only that row");
+
+                var blank = At(Row("c.txt"), 185, Row("c.txt").Bounds.Height / 2);
+                window.MouseDown(blank, MouseButton.Left);
+                window.MouseMove(blank + new Point(0, 24), RawInputModifiers.LeftMouseButton);
+                check(outline.IsVisible && started.Count == 2, "dragging a row's blank space still draws the selection rectangle");
+                window.MouseUp(blank + new Point(0, 24), MouseButton.Left);
+
+                DataTransfer Paths(params string[] names)
+                {
+                    var data = new DataTransfer();
+                    foreach (string path in Expect(names))
+                    {
+                        var item = new DataTransferItem();
+                        item.Set(FileDrag.PathFormat, path);
+                        data.Add(item);
+                    }
+                    return data;
+                }
+                void Drop(Point point, DataTransfer data, RawInputModifiers mods = RawInputModifiers.None, Action? hovering = null)
+                {
+                    window.DragDrop(point, RawDragEventType.DragEnter, data, DragDropEffects.Copy | DragDropEffects.Move, mods);
+                    window.DragDrop(point, RawDragEventType.DragOver, data, DragDropEffects.Copy | DragDropEffects.Move, mods);
+                    hovering?.Invoke();
+                    window.DragDrop(point, RawDragEventType.Drop, data, DragDropEffects.Copy | DragDropEffects.Move, mods);
+                }
+
+                var inboxRow = Row("Inbox");
+                Drop(Name("Inbox"), Paths("a.txt"), hovering: () =>
+                {
+                    check(inboxRow.Classes.Contains("drop-target"), "the folder under the pointer is highlighted");
+                    if (capture != null) ViewChecks.Save(window, capture, "file-drag");
+                });
+                wait(() => File.Exists(Path.Combine(inbox, "a.txt")) && !File.Exists(Path.Combine(root, "a.txt")), "a drop on a folder row moves the file");
+                wait(() => status.Text == "Moved 1 item to Inbox." && files.ItemCount == 5, "the pane refreshes after the move");
+                check(!inboxRow.Classes.Contains("drop-target"), "the highlight clears after the drop");
+
+                Arranged(5);
+                Drop(Name("Archive"), Paths("b.txt"), RawInputModifiers.Control);
+                wait(() => File.Exists(Path.Combine(archive, "b.txt")) && File.Exists(Path.Combine(root, "b.txt")), "Ctrl copies the dropped file");
+                wait(() => status.Text == "Copied 1 item to Archive.", "copy status");
+
+                Arranged(5);
+                Drop(Name("Inbox"), Paths("Inbox"));
+                Drop(Name("c.txt"), Paths("c.txt"));
+                check(Directory.Exists(inbox) && File.Exists(Path.Combine(root, "c.txt")) && status.Text == "Copied 1 item to Archive.",
+                    "a folder does not take itself, and a pane does not take its own files");
+
+                Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var other = Find<ListBox>("OtherFiles");
+                var otherAddress = Find<TextBox>("OtherAddress");
+                wait(() => otherAddress.Text == root, "the other pane opens");
+                otherAddress.Focus();
+                otherAddress.Text = archive;
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() =>
+                {
+                    window.UpdateLayout();
+                    using var frame = window.CaptureRenderedFrame();
+                    return other.ItemCount == 1 && other.Bounds.Height > 0;
+                }, "the other pane shows Archive");
+                Drop(At(other, other.Bounds.Width / 2, other.Bounds.Height - 20), Paths("c.txt"));
+                wait(() => File.Exists(Path.Combine(archive, "c.txt")) && other.ItemCount == 2 && files.ItemCount == 4,
+                    "a drop on the other pane's blank space moves into its folder and refreshes both panes");
+
+                var pins = Find<StackPanel>("Pins");
+                Find<TextBox>("Address").Text = inbox;
+                Find<TextBox>("Address").Focus();
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() => files.ItemCount == 1, "Inbox opens");
+                Find<Button>("PinButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Find<TextBox>("Address").Text = root;
+                Find<TextBox>("Address").Focus();
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() => files.ItemCount == 4, "the root opens again");
+                var pin = pins.Children.OfType<Button>().Single(button => Equals(ToolTip.GetTip(button), inbox));
+                wait(() =>
+                {
+                    window.UpdateLayout();
+                    using var frame = window.CaptureRenderedFrame();
+                    return pin.Bounds.Height > 0;
+                }, "the pin is arranged");
+                Drop(At(pin, pin.Bounds.Width / 2, pin.Bounds.Height / 2), Paths("d.txt"));
+                wait(() => File.Exists(Path.Combine(inbox, "d.txt")) && files.ItemCount == 3, "a drop on a pinned folder moves the file there");
+            }
+            finally { window.Close(); }
+        }
+        finally { fixture.Delete(true); }
+    }
+}

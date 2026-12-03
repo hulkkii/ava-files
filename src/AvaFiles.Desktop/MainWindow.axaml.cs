@@ -83,6 +83,7 @@ public partial class MainWindow : Window
         EnableNameNavigation(OtherFiles);
         primarySelectionRectangle = new(Files, FilesSelectionOverlay);
         otherSelectionRectangle = new(OtherFiles, OtherFilesSelectionOverlay);
+        InitializeFileDrag();
         everythingIndex = index ?? (OperatingSystem.IsWindows() ? new EverythingIpc() : null);
         LoadEverythingOption();
         pins.RemoveAll(string.IsNullOrWhiteSpace);
@@ -255,6 +256,7 @@ public partial class MainWindow : Window
         ToolTip.SetTip(button, path);
         if (tab.Folder == path) button.Classes.Add("active");
         button.Click += async (_, _) => await Browse(path);
+        AcceptDrops(button, _ => (path, button));
         panel.Children.Add(button);
         return button;
     }
