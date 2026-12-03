@@ -109,7 +109,7 @@
     <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/></Style>
     <!-- A keyboard shortcut shown next to a command, styled like a key cap. -->
     <!-- A slim strip for search coverage warnings that still leave results to show. -->
-    <Style Selector="Border.notice"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverAccentBorder}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="4"/><Setter Property="Padding" Value="8,2,4,2"/></Style>
+    <Style Selector="Border.notice"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="Padding" Value="22,2,10,2"/></Style>
     <Style Selector="Path.notice-icon"><Setter Property="Stroke" Value="{DynamicResource RiverAccent}"/></Style>
     <Style Selector="Border.kbd">
      <Setter Property="Background" Value="{DynamicResource RiverCanvas}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/>

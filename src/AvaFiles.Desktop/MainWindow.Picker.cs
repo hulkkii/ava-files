@@ -64,7 +64,7 @@ public partial class MainWindow
 
     void UpdatePickerPlaceholder() => PickerQuery.PlaceholderText = choosingWorktree ? "Find a worktree"
         : ChangedPicker.IsChecked == true ? "Find a changed file, or type > for commands"
-        : IndexedPicker.IsChecked == true ? "Type words from a file name" : "Find a file, or type > for commands";
+        : IndexedPicker.IsChecked == true ? "Type words from a file name" : "Find a file or folder, or type > for commands";
 
     async void UpdatePicker()
     {
@@ -133,12 +133,13 @@ public partial class MainWindow
         string prefix = indexStatus == null ? "" : indexStatus + " · ";
         if (ArchiveLocation.IsArchiveLocation(root) || !Directory.Exists(root))
             return ([], prefix + "Use folder search here, or type > for commands.");
-        PickerStatus.Text = prefix + (changedOnly ? "Reading changed files…" : "Finding files in the current folder…");
+        PickerStatus.Text = prefix + (changedOnly ? "Reading changed files…" : "Finding files and folders in the current folder…");
         bool hidden = Hidden.IsChecked == true, ignored = pickerIncludeIgnored || IncludeIgnored.IsChecked == true;
         var session = pickerSession!.Token;
         var candidates = changedOnly ? pickerChangedPaths ??= FindChangedPickerFiles(root, hidden, session)
+            // Folders end with a separator, so they read as folders in the list and open instead of being selected.
             : pickerPaths ??= Task.Run(() => SearchService.EnumerateEntries(root, hidden, ignored, session, new())
-            .OfType<FileInfo>().Select(f => Path.GetRelativePath(root, f.FullName)).ToArray(), session);
+            .Select(entry => Path.GetRelativePath(root, entry.FullName) + (entry is DirectoryInfo ? Path.DirectorySeparatorChar : "")).ToArray(), session);
         string[] paths;
         try { paths = await candidates.WaitAsync(token); }
         catch (GitIgnoreRulesException ex)
@@ -149,7 +150,7 @@ public partial class MainWindow
         }
         var matches = await RankPickerPaths(paths, query, token);
         string scope = changedOnly ? "Changed files · " + root : root;
-        return (matches.Select(path => new Choice(path, () => JumpToFile(Path.Combine(root, path), other))).ToArray(),
+        return (matches.Select(path => new Choice(path, () => JumpTo(Path.Combine(root, path), other))).ToArray(),
             $"{prefix}{matches.Length} shown · {(!changedOnly && ignored ? "Includes ignored files · " : "")}{scope}");
     }
 
@@ -226,6 +227,18 @@ public partial class MainWindow
             position = at + 1;
         }
         return score;
+    }
+
+    /// <summary>Opens a folder choice, or opens a file choice's folder and selects the file.</summary>
+    async void JumpTo(string path, bool other)
+    {
+        if (!Path.EndsInDirectorySeparator(path)) { JumpToFile(path, other); return; }
+        string folder = Path.TrimEndingDirectorySeparator(path);
+        if (!other) { await Browse(folder); return; }
+        var initialFocus = FocusManager?.GetFocusedElement();
+        await BrowseOther(folder);
+        var focus = FocusManager?.GetFocusedElement();
+        if (OtherPane.IsVisible && (focus == null || focus == initialFocus)) OtherFiles.Focus();
     }
 
     async void JumpToFile(string path, bool other)

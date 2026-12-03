@@ -50,6 +50,22 @@ static class SkippedRepositoryChecks
                 wait(() => Hits().SequenceEqual(["notes.txt", "page.txt"]) && Find<Button>("SearchButton").Content as string == "Search",
                     "the notice searches the skipped repository without its ignore rules");
                 check(!strip.IsVisible && query.IsKeyboardFocusWithin, "the notice closes and focus returns to the query");
+
+                // Go to lists folders as well as files, and a folder choice opens that folder.
+                Find<Button>("ExitSearch").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                wait(() => files.ItemCount == 2 && Find<TextBox>("Address").Text == root, "the search closes");
+                files.Focus();
+                window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.Control);
+                var pickerQuery = Find<TextBox>("PickerQuery");
+                var choices = Find<ListBox>("PickerList");
+                wait(() => Find<Border>("Picker").IsVisible && pickerQuery.IsKeyboardFocusWithin, "Go to opens");
+                check(pickerQuery.PlaceholderText == "Find a file or folder, or type > for commands", "Go to says it finds folders");
+                pickerQuery.Text = "app";
+                string[] Choices() => choices.Items.Select(item => item?.ToString() ?? "").ToArray();
+                wait(() => Choices().SequenceEqual([$"app{Path.DirectorySeparatorChar}", Path.Combine("app", "notes.txt")]),
+                    "Go to lists the folder before its file");
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() => Find<TextBox>("Address").Text == good && files.ItemCount == 1, "choosing a folder opens it");
             }
             finally { window.Close(); }
         }

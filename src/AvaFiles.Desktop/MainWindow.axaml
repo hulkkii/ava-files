@@ -153,10 +153,10 @@
                 AutomationProperties.Name="Resize Modified column" ToolTip.Tip="Resize Modified column · drag or use Left/Right"/>
        </Grid></ScrollViewer>
       </Border>
-      <StackPanel Margin="14,0">
-       <TextBlock Name="ResultsHeading" IsVisible="False" Classes="caption" Margin="4,4,0,5"/>
-       <TextBlock Name="EverythingCoverageText" IsVisible="False" Classes="muted" TextWrapping="Wrap" Margin="4,0,4,5"/>
-       <Border Name="SkippedRepositories" IsVisible="False" Classes="notice" Margin="0,0,0,6">
+      <StackPanel>
+       <TextBlock Name="ResultsHeading" IsVisible="False" Classes="caption" Margin="18,4,14,5"/>
+       <TextBlock Name="EverythingCoverageText" IsVisible="False" Classes="muted" TextWrapping="Wrap" Margin="18,0,18,5"/>
+       <Border Name="SkippedRepositories" IsVisible="False" Classes="notice">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
          <Path Data="{StaticResource IconWarning}" Classes="icon notice-icon" VerticalAlignment="Center"/>
          <TextBlock Grid.Column="1" Name="SkippedRepositoriesText" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
