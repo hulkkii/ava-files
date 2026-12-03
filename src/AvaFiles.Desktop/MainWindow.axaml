@@ -243,6 +243,7 @@
          <StackPanel Spacing="3">
           <TextBlock Name="FolderSummary" FontWeight="SemiBold"/>
           <TextBlock Name="FolderDetail" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+          <TextBlock Name="FolderGit" FontSize="12" Foreground="{DynamicResource RiverAccent}" IsVisible="False"/>
          </StackPanel>
          <ItemsControl Name="FolderContents" AutomationProperties.Name="Folder contents">
           <ItemsControl.ItemTemplate><DataTemplate x:DataType="local:Entry">

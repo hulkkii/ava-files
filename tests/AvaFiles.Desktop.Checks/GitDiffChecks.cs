@@ -90,7 +90,8 @@ static class GitDiffChecks
                 catch (TimeoutException ex)
                 {
                     throw new InvalidOperationException($"Diff checked: {diff.IsChecked}, status: {Find<TextBlock>("PreviewStatus").Text}, "
-                        + $"message: {Find<TextBlock>("PreviewText").Text}, document: {code.Text}", ex);
+                        + $"message: {Find<TextBlock>("PreviewText").Text}, file: {(files.SelectedItem as Entry)?.Git}, "
+                        + $"Git status: {Find<Button>("GitSummary").Content} ({ToolTip.GetTip(Find<Button>("GitSummary"))}), document: {code.Text}", ex);
                 }
                 check(code.IsReadOnly && unstaged.IsChecked == true, "read-only unified diff");
 

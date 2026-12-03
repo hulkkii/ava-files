@@ -5,6 +5,7 @@ namespace AvaFiles.Desktop;
 public partial class MainWindow
 {
     const int FolderPreviewItems = 200;
+    Entry? folderPreviewEntry;
 
     const int ReadmeLimit = 32 * 1024;
     static readonly string[] ReadmeNames = ["README.md", "README.markdown", "README.txt", "README.rst", "README"];
@@ -88,8 +89,24 @@ public partial class MainWindow
         ReadmeSection.IsVisible = summary.ReadmeText != null;
         ReadmeName.Text = summary.ReadmeName + (summary.ReadmeTruncated ? " · first 32 KiB" : "");
         ReadmeText.Text = summary.ReadmeText;
+        folderPreviewEntry = folder;
+        UpdateFolderGit();
         FolderPreview.Offset = default;
         FolderPreview.IsVisible = true;
         PreviewText.IsVisible = false;
     }
+
+    /// <summary>Counts the Git changes under the previewed folder. Runs again when the Git status refreshes.</summary>
+    void UpdateFolderGit()
+    {
+        var folder = folderPreviewEntry;
+        int count = folder is { Folder: true, IsArchiveMember: false } && primaryGit.Snapshot is { } repo
+            ? repo.Changes.Count(change => IsInside(change.Path, folder.FullPath)) : 0;
+        FolderGit.IsVisible = count > 0;
+        FolderGit.Text = $"{count:N0} changed {(count == 1 ? "file" : "files")} in Git";
+    }
+
+    static bool IsInside(string path, string folder) =>
+        path.Length > folder.Length + 1 && path[folder.Length] is var separator &&
+        (separator == Path.DirectorySeparatorChar || separator == Path.AltDirectorySeparatorChar) && path.StartsWith(folder, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 }

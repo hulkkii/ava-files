@@ -284,6 +284,7 @@ public partial class MainWindow
         image = null;
         ImageScroll.IsVisible = CodeView.IsVisible = WrapToggle.IsVisible = FolderPreview.IsVisible = false;
         FolderContents.ItemsSource = null;
+        folderPreviewEntry = null;
         PreviewText.IsVisible = true;
         PreviewText.Text = "";
         PreviewStatus.Text = "";

@@ -88,6 +88,7 @@ public partial class MainWindow
         foreach (var entry in !other && results ? (IEnumerable<Entry>)rows : list.Items.OfType<Entry>())
             if (entry.ApplyGit(snapshot) && ReferenceEquals(list.SelectedItem, entry)) selectionChanged = true;
         if (!other && selectionChanged) UpdateInspector();
+        else if (!other && FolderPreview.IsVisible) UpdateFolderGit();
     }
 
     sealed record ChangedPath(string Root, GitChange Change)
