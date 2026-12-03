@@ -44,7 +44,8 @@
 <StreamGeometry x:Key="IconNewFolder">M1.75,12.75 L1.75,3.25 L6,3.25 L7.5,4.75 L14.25,4.75 L14.25,12.75 Z M8,7 L8,11 M6,9 L10,9</StreamGeometry>
 <StreamGeometry x:Key="IconExpand">M9.5,2.25 L13.75,2.25 L13.75,6.5 M13.75,2.25 L9.25,6.75 M6.5,13.75 L2.25,13.75 L2.25,9.5 M2.25,13.75 L6.75,9.25</StreamGeometry>
 <StreamGeometry x:Key="IconRestore">M13.75,2.25 L9.5,6.5 M9.5,2.75 L9.5,6.5 L13.25,6.5 M2.25,13.75 L6.5,9.5 M2.75,9.5 L6.5,9.5 L6.5,13.25</StreamGeometry>
-<StreamGeometry x:Key="IconPin">M5.5,1.75 L10.5,1.75 M6.5,1.75 L6.5,6.25 L4,8.75 L4,9.75 L12,9.75 L12,8.75 L9.5,6.25 L9.5,1.75 M8,9.75 L8,14.25</StreamGeometry>
+<StreamGeometry x:Key="IconGrip">M5,3 h2 v2 h-2 Z M9,3 h2 v2 h-2 Z M5,7 h2 v2 h-2 Z M9,7 h2 v2 h-2 Z M5,11 h2 v2 h-2 Z M9,11 h2 v2 h-2 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconPin">M5.5,1.75 L10.5,1.75 M6.5,1.75 L6.5,6.25 L4,8.75 L4,9.75 L12,9.75 L12,8.75 L9.5,6.25 L9.5,1.75 M8,9.75 L8,14.25</StreamGeometry>
 <StreamGeometry x:Key="IconSearch">M6.75,1.75 A5,5 0 1 1 6.75,11.75 A5,5 0 1 1 6.75,1.75 Z M10.5,10.5 L14.25,14.25</StreamGeometry>
 <StreamGeometry x:Key="IconView">M1.75,3.25 L14.25,3.25 L14.25,12.75 L1.75,12.75 Z M1.75,6.25 L14.25,6.25 M1.75,9.5 L14.25,9.5</StreamGeometry>
 <StreamGeometry x:Key="IconPaste">M5.25,2.75 L3.25,2.75 L3.25,14.25 L12.75,14.25 L12.75,2.75 L10.75,2.75 M5.75,1.75 L10.25,1.75 L10.25,4 L5.75,4 Z M6,8 L10,8 M6,11 L9,11</StreamGeometry>
@@ -133,6 +134,14 @@
      <Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/><Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <Style Selector="Button.place:pointerover Path.pin-mark, Button.place:focus-visible Path.pin-mark"><Setter Property="Opacity" Value="1"/></Style>
+    <!-- A pin's icon turns into a drag grip under the pointer. Dragging the grip reorders the pins. -->
+    <Style Selector="Border.pin-grip"><Setter Property="Background" Value="Transparent"/><Setter Property="Opacity" Value="0"/><Setter Property="Cursor" Value="SizeNorthSouth"/></Style>
+    <Style Selector="Border.pin-grip > Path"><Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="Fill" Value="{DynamicResource RiverMuted}"/></Style>
+    <Style Selector="Button.place:pointerover Border.pin-grip, Button.place.dragging Border.pin-grip"><Setter Property="Opacity" Value="1"/></Style>
+    <Style Selector="Button.place:pointerover Path.sidebar-icon.grip-swap, Button.place.dragging Path.sidebar-icon.grip-swap"><Setter Property="Opacity" Value="0"/></Style>
+    <Style Selector="Button.place.dragging"><Setter Property="Opacity" Value="0.6"/></Style>
+    <Style Selector="Button.place.insert-before /template/ ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/><Setter Property="BorderThickness" Value="0,2,0,0"/></Style>
+    <Style Selector="Button.place.insert-after /template/ ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/><Setter Property="BorderThickness" Value="0,0,0,2"/></Style>
     <Style Selector="Border.space-bar"><Setter Property="Height" Value="3"/><Setter Property="CornerRadius" Value="1.5"/><Setter Property="Background" Value="{DynamicResource RiverBorder}"/><Setter Property="ClipToBounds" Value="True"/><Setter Property="Margin" Value="24,4,0,1"/></Style>
     <Style Selector="Border.space-used"><Setter Property="Background" Value="{DynamicResource RiverMuted}"/><Setter Property="CornerRadius" Value="1.5"/></Style>
     <Style Selector="Border.space-used.full"><Setter Property="Background" Value="{DynamicResource RiverDanger}"/></Style>

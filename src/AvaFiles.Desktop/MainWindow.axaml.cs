@@ -84,6 +84,7 @@ public partial class MainWindow : Window
         primarySelectionRectangle = new(Files, FilesSelectionOverlay);
         otherSelectionRectangle = new(OtherFiles, OtherFilesSelectionOverlay);
         InitializeFileDrag();
+        InitializePinOrder();
         everythingIndex = index ?? (OperatingSystem.IsWindows() ? new EverythingIpc() : null);
         LoadEverythingOption();
         pins.RemoveAll(string.IsNullOrWhiteSpace);
@@ -229,7 +230,12 @@ public partial class MainWindow : Window
             var button = AddPlace(Pins, folder.Name ?? new DirectoryInfo(path).Name, path, folder.Icon ?? (root ? "IconDrive" : "IconFolder"), pinned: true);
             var unpin = new MenuItem { Header = "Unpin from sidebar" };
             unpin.Click += async (_, _) => await SetPinned(path, false);
-            button.ContextMenu = new ContextMenu { ItemsSource = new[] { unpin } };
+            int index = pins.IndexOf(path);
+            var up = Menu("Move up   Alt+Up", () => MovePin(index, index - 1, focus: true));
+            var down = Menu("Move down   Alt+Down", () => MovePin(index, index + 2, focus: true));
+            up.IsEnabled = index > 0;
+            down.IsEnabled = index < pins.Count - 1;
+            button.ContextMenu = new ContextMenu { ItemsSource = new[] { up, down, unpin } };
         }
         if (pins.Count == 0) Pins.Children.Add(new TextBlock { Text = "No pinned folders", Margin = new Thickness(12, 5), Classes = { "muted" } });
         BuildDrives();
@@ -245,7 +251,14 @@ public partial class MainWindow : Window
     Button AddPlace(StackPanel panel, string label, string path, string icon, bool pinned = false)
     {
         var content = new Grid { ColumnDefinitions = new("Auto,*,Auto") };
-        content.Children.Add(SidebarIcon(icon));
+        var iconPath = SidebarIcon(icon);
+        content.Children.Add(iconPath);
+        if (pinned)
+        {
+            iconPath.Classes.Add("grip-swap");
+            content.Children.Add(new Border { Classes = { "pin-grip" }, Child = new Avalonia.Controls.Shapes.Path { Data = (Geometry)this.FindResource("IconGrip")! },
+                [ToolTip.TipProperty] = "Drag to reorder · Alt+Up / Alt+Down" });
+        }
         content.Children.Add(new TextBlock { Text = label, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis, [Grid.ColumnProperty] = 1 });
         if (pinned)
@@ -457,6 +470,12 @@ public partial class MainWindow : Window
         BuildSidebar();
         // The unpinned row is gone. Keep keyboard focus in the sidebar.
         if (focusPinButton) PinButton.Focus();
+        await SavePins();
+    }
+
+    async Task SavePins()
+    {
+        PinButton.IsEnabled = false;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
