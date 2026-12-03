@@ -89,6 +89,18 @@ static class SelectionRectangleChecks
                 window.MouseDown(onName, MouseButton.Left);
                 Release(onName);
                 Selected(files, 3);
+                var blank = Row(files, 5, 185);
+                window.MouseDown(blank, MouseButton.Left);
+                Release(blank);
+                Selected(files, 5);
+                check(!outline.IsVisible && files.IsKeyboardFocusWithin, "a click on a row's blank space selects that row");
+                var blankToggle = Row(files, 6, 185);
+                window.MouseDown(blankToggle, MouseButton.Left, RawInputModifiers.Control);
+                Release(blankToggle, RawInputModifiers.Control);
+                Selected(files, 5, 6);
+                window.MouseDown(onName, MouseButton.Left);
+                Release(onName);
+                Selected(files, 3);
 
                 window.Width = 860;
                 Find<MenuItem>("LightTheme").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));

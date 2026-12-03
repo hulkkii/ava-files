@@ -24,7 +24,7 @@ internal sealed class FileSelectionRectangle
     (int First, int Last) startRows;
     (int First, int Last)? previousRange;
     HashSet<int> original = [];
-    bool add, toggle;
+    bool add, toggle, onRow;
 
     public FileSelectionRectangle(ListBox list, Canvas overlay)
     {
@@ -73,6 +73,9 @@ internal sealed class FileSelectionRectangle
         toggle = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         add = (e.KeyModifiers & KeyModifiers.Shift) != 0;
         pointer = e.Pointer;
+        // A press on a row's blank space selects that row like any click. The rectangle starts only if the pointer drags.
+        onRow = source.GetVisualAncestors().Prepend(source).TakeWhile(visual => visual != list).Any(visual => visual is ListBoxItem);
+        if (onRow) return;
         pointer.Capture(list);
         list.Focus();
         e.Handled = true;
@@ -86,6 +89,11 @@ internal sealed class FileSelectionRectangle
         {
             if (!outline.IsVisible)
             {
+                if (onRow)
+                {
+                    pointer.Capture(list);
+                    list.Focus();
+                }
                 outline.IsVisible = true;
                 scrollTimer.Start();
             }
@@ -97,6 +105,12 @@ internal sealed class FileSelectionRectangle
     void Release(object? sender, PointerReleasedEventArgs e)
     {
         if (pointer != e.Pointer || e.InitialPressMouseButton != MouseButton.Left) return;
+        if (onRow && !outline.IsVisible)
+        {
+            // The row already handled the click. Leave the release to it.
+            Stop();
+            return;
+        }
         if (outline.IsVisible)
         {
             cursor = e.GetPosition(list);
