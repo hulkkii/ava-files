@@ -122,7 +122,7 @@ public partial class MainWindow
                 await Browse(ArchiveAwareParent(entry.FullPath), select: entry.FullPath);
                 if (Files.SelectedItem is Entry selected && selected.FullPath == entry.FullPath) OpenArchiveMemberPreview();
             }
-            else System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(entry.FullPath) { UseShellExecute = true })?.Dispose();
+            else ShellOpen(entry.FullPath);
         }
         catch (Exception ex) { Status.Text = ex.Message; }
     }

@@ -126,6 +126,10 @@ public partial class MainWindow
         if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true) != null) OpenSelected();
     }
 
+    /// <summary>Opens a file with its default app. Checks replace it so they never launch real apps.</summary>
+    internal static Action<string> ShellOpen { get; set; } =
+        path => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
+
     async void OpenSelected()
     {
         if (Files.SelectedItem is not Entry entry) return;
@@ -134,7 +138,7 @@ public partial class MainWindow
             if (entry.Folder) await Browse(entry.FullPath);
             else if (entry.IsArchiveMember) OpenArchiveMemberPreview();
             else if (ArchiveLocation.IsZipFile(entry.FullPath)) await Browse(entry.FullPath);
-            else Process.Start(new ProcessStartInfo(entry.FullPath) { UseShellExecute = true })?.Dispose();
+            else ShellOpen(entry.FullPath);
         }
         catch (Exception ex) { Status.Text = ex.Message; }
     }
