@@ -60,6 +60,11 @@ public partial class MainWindow
             UpdateFilterLabels();
         };
         Glob.TextChanged += (_, _) => UpdateFilterLabels();
+        // Switching between contents and file names stops a running search and searches again in the new mode.
+        Mode.SelectionChanged += async (_, _) =>
+        {
+            if (results && !string.IsNullOrEmpty(Query.Text)) await Search();
+        };
     }
 
     void UpdateFilterLabels()

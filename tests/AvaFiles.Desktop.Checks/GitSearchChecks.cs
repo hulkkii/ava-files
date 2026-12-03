@@ -91,7 +91,9 @@ static class GitSearchChecks
                     files.Items.OfType<Entry>().Single(hit => hit.FullPath == staged).Line == 2,
                     "changed content search includes staged, unstaged and untracked files");
                 if (capture != null) ViewChecks.Save(window, capture, "git-changed-search");
+                query.Text = "needle";
                 Find<ComboBox>("Mode").SelectedIndex = 1;
+                wait(() => status.Text!.StartsWith("3 matching items"), "switching to file names searches again by name");
                 Find<TextBox>("Glob").Text = "*.txt";
                 query.Text = "needle";
                 query.Focus();
