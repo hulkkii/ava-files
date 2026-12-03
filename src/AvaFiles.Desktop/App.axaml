@@ -101,9 +101,22 @@
     <Style Selector="Button.crumb.current"><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="Button.crumb"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="MinWidth" Value="24"/></Style>
     <Style Selector="Path.crumb-chevron"><Setter Property="Stroke" Value="{DynamicResource RiverMuted}"/></Style>
-    <Style Selector="Border.tab"><Setter Property="CornerRadius" Value="5"/></Style>
-    <Style Selector="Border.tab.active"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/></Style>
-    <Style Selector="Button.tab-label.active"><Setter Property="Background" Value="Transparent"/></Style>
+    <!-- Inactive tabs float above the line; the active tab joins the navigation bar, with an accent along its top. -->
+    <Style Selector="Border.tab"><Setter Property="CornerRadius" Value="5"/><Setter Property="Margin" Value="0,0,0,4"/><Setter Property="BorderThickness" Value="1,0,1,0"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="ClipToBounds" Value="True"/></Style>
+    <Style Selector="Border.tab:pointerover"><Setter Property="Background" Value="{DynamicResource RiverSurface}"/></Style>
+    <Style Selector="Border.tab.active"><Setter Property="Background" Value="{DynamicResource RiverCanvas}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/><Setter Property="CornerRadius" Value="6,6,0,0"/><Setter Property="Margin" Value="0"/><Setter Property="Padding" Value="0,0,0,4"/></Style>
+    <Style Selector="Border.tab-accent"><Setter Property="Height" Value="2"/><Setter Property="VerticalAlignment" Value="Top"/><Setter Property="Background" Value="{DynamicResource RiverAccent}"/><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="Border.tab.active Border.tab-accent"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="Button.tab-label"><Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/><Setter Property="Padding" Value="10,5,6,5"/></Style>
+    <Style Selector="Border.tab:pointerover Button.tab-label, Border.tab.active Button.tab-label"><Setter Property="Foreground" Value="{DynamicResource RiverForeground}"/></Style>
+    <Style Selector="Border.tab Button.tab-label:pointerover /template/ ContentPresenter, Border.tab Button.tab-label:pressed /template/ ContentPresenter">
+     <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource RiverForeground}"/>
+    </Style>
+    <Style Selector="Path.tab-folder"><Setter Property="Data" Value="M1.75,12.75 L1.75,3.25 L6,3.25 L7.5,4.75 L14.25,4.75 L14.25,12.75 Z"/><Setter Property="Stroke" Value="{DynamicResource RiverMuted}"/><Setter Property="Margin" Value="0,0,7,0"/></Style>
+    <Style Selector="Border.tab.active Path.tab-folder"><Setter Property="Stroke" Value="{DynamicResource RiverAccent}"/></Style>
+    <!-- Close stays in the layout so tabs don't shift, but shows only on the active or hovered tab, or with keyboard focus. -->
+    <Style Selector="Border.tab Button.tab-close"><Setter Property="Opacity" Value="0"/></Style>
+    <Style Selector="Border.tab:pointerover Button.tab-close, Border.tab.active Button.tab-close, Border.tab Button.tab-close:focus-visible"><Setter Property="Opacity" Value="1"/></Style>
     <Style Selector="Button.tab-close"><Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="22"/><Setter Property="Width" Value="22"/><Setter Property="Height" Value="22"/><Setter Property="Margin" Value="0,0,5,0"/><Setter Property="CornerRadius" Value="4"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
     <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/></Style>
     <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource RiverMuted}"/></Style>
@@ -158,7 +171,7 @@
     <!-- Center these marks on the text's capital letters within the 32 px tab strip. -->
     <Style Selector="Path.icon.tab-add"><Setter Property="Data" Value="M3,6 L13,6 M8,1 L8,11"/></Style>
     <Style Selector="Path.icon.tab-dismiss"><Setter Property="Data" Value="M4.5,2.5 L11.5,9.5 M11.5,2.5 L4.5,9.5"/><Setter Property="Stroke" Value="{DynamicResource RiverMuted}"/></Style>
-    <Style Selector="Border.tab.active Path.tab-dismiss"><Setter Property="Stroke" Value="{DynamicResource RiverAccent}"/></Style>
+    <Style Selector="Button.tab-close:pointerover Path.tab-dismiss"><Setter Property="Stroke" Value="{DynamicResource RiverForeground}"/></Style>
     <Style Selector="Button.icon, ToggleButton.icon"><Setter Property="Padding" Value="7,6"/><Setter Property="MinWidth" Value="30"/></Style>
     <Style Selector="ToggleButton"><Setter Property="CornerRadius" Value="5"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/></Style>
     <Style Selector="ToggleButton:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverAccentBorder}"/></Style>

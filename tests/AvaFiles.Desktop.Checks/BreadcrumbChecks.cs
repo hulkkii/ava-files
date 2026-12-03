@@ -62,8 +62,9 @@ static class BreadcrumbChecks
                     .Where(b => b.IsEffectivelyVisible && b.Text is "Paste" or "Contents" or "Filters" or "Preview" or "Go to…" or "Split")
                     .Select(b => Y(b) + b.TextLayout.TextLines[0].Baseline).ToArray();
                 check(labels.Length >= 5 && labels.Max() - labels.Min() <= 1, $"command text baselines align ({string.Join(", ", labels)})");
-                check(Math.Abs(Y(tabs) + tabs.Bounds.Height / 2 - Y(captions) - captions.Bounds.Height / 2) <= 1,
-                    "tab and window buttons share a vertical center");
+                var activeTab = tabs.Children.Single(c => c.Classes.Contains("active"));
+                check(Math.Abs(Y(activeTab) + activeTab.Bounds.Height - Y(captions) - captions.Bounds.Height) <= 1,
+                    "the active tab reaches the navigation row below");
                 check(Y(query) >= Y(captions) + captions.Bounds.Height && Math.Abs(Y(query) - Y(bar)) <= 1,
                     "address and search share the navigation row");
                 check(Y(commands) >= Y(query) + query.Bounds.Height && Y(sidebar) >= Y(commands) + commands.Bounds.Height,

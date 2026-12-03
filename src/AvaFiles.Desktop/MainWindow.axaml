@@ -1,10 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:editor="using:AvaloniaEdit" xmlns:local="using:AvaFiles.Desktop" x:Class="AvaFiles.Desktop.MainWindow" Title="Ava Files" Width="1230" Height="790" MinWidth="860" MinHeight="540">
  <Grid RowDefinitions="Auto,Auto,Auto,*,31" ColumnDefinitions="Auto,*">
-  <Border Name="TitleRow" Grid.ColumnSpan="2" Background="{DynamicResource RiverSidebar}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="0,0,0,1">
+  <Border Name="TitleRow" Grid.ColumnSpan="2" Background="{DynamicResource RiverSidebar}">
    <Grid ColumnDefinitions="*,72,Auto">
     <Border Grid.ColumnSpan="3" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar"/>
-    <Grid Margin="14,3,0,3" HorizontalAlignment="Stretch">
+    <!-- The active tab covers this line, so it reads as part of the navigation bar below. -->
+    <Border Grid.ColumnSpan="3" Height="1" VerticalAlignment="Bottom" Background="{DynamicResource RiverBorder}" IsHitTestVisible="False"/>
+    <Grid Margin="14,6,0,0" HorizontalAlignment="Stretch">
      <DockPanel HorizontalAlignment="Left" WindowDecorationProperties.ElementRole="User">
       <Button DockPanel.Dock="Right" Classes="quiet icon" VerticalContentAlignment="Center" Margin="4,0,0,0" AutomationProperties.Name="New tab" ToolTip.Tip="New tab (Ctrl+T)" Click="NewTab"><Path Classes="icon tab-add"/></Button>
       <Button DockPanel.Dock="Right" Name="TabListButton" IsVisible="False" Classes="quiet" VerticalContentAlignment="Center" Width="30" Padding="0" HorizontalContentAlignment="Center" AutomationProperties.Name="List open tabs" ToolTip.Tip="List open tabs"><Path Classes="icon" Data="M4,6 L8,10 L12,6"/><Button.Flyout><MenuFlyout Opening="ListTabs"/></Button.Flyout></Button>

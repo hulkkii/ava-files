@@ -127,7 +127,7 @@ static class ViewChecks
         address.Focus();
         address.Text = archive;
         window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
-        wait(() => LabelIn(Active()).Content as string == "Archive" && CloseIn(Active()).Bounds.Width > 0
+        wait(() => LabelIn(Active()).Tag as string == "Archive" && CloseIn(Active()).Bounds.Width > 0
             && files.ItemCount == 1 && back.IsEnabled, "second tab has its own folder and history");
         files.SelectedIndex = 0;
         var selected = files.SelectedItem;
@@ -159,7 +159,8 @@ static class ViewChecks
         check(tabs.Children.All(c => CloseIn(c).Bounds.Width > 0), "every tab has a close button");
         check(!close.GetVisualAncestors().OfType<Button>().Any() && !label.GetVisualDescendants().OfType<Button>().Any(),
             "label and close are sibling buttons, not nested");
-        check(AutomationProperties.GetName(close) == $"Close tab {label.Content}", "close button has an accessible name");
+        check(AutomationProperties.GetName(close) == $"Close tab {label.Tag}" && AutomationProperties.GetName(label) == label.Tag as string,
+            "tab buttons have accessible names");
         check(newest.Background != null && label.Background is Avalonia.Media.ISolidColorBrush { Color.A: 0 },
             "active background belongs to the chip shared by label and close");
         check(X(close) > X(label) + label.Bounds.Width - 1 && X(close) + close.Bounds.Width <= X(newest) + newest.Bounds.Width,

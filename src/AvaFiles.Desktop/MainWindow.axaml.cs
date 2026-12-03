@@ -372,25 +372,43 @@ public partial class MainWindow : Window
     {
         Tabs.Children.Clear();
         Dictionary<string, int> occurrences = new(StringComparer.OrdinalIgnoreCase);
+        // Tabs for different folders with the same name also show the parent folder, as in "src · ava-files".
+        var sharedNames = tabs.GroupBy(item => ArchiveAwareName(item.Folder), StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Select(item => item.Folder).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
+            .Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var item in tabs)
         {
             // The label and × are sibling buttons inside one chip so the active background spans both
             // without nesting interactive controls.
             string folderName = ArchiveAwareName(item.Folder);
+            if (sharedNames.Contains(folderName) &&
+                Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(item.Folder) ?? "")) is { Length: > 0 } parent)
+                folderName = $"{folderName} · {parent}";
             int occurrence = occurrences.GetValueOrDefault(folderName) + 1;
             occurrences[folderName] = occurrence;
             string name = occurrence == 1 ? folderName : $"{folderName} · {occurrence}";
             var chip = new StackPanel { Orientation = Orientation.Horizontal };
-            var shell = new Border { Child = chip, Classes = { "tab" } };
-            var button = new Button { Content = name, Classes = { "quiet", "tab-label" }, MaxWidth = 180 };
+            var shell = new Border { Child = new Panel { Children = { chip, new Border { Classes = { "tab-accent" } } } }, Classes = { "tab" } };
+            var button = new Button
+            {
+                Tag = name, Classes = { "quiet", "tab-label" }, MaxWidth = 200,
+                VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Children =
+                    {
+                        new Avalonia.Controls.Shapes.Path { Classes = { "icon", "tab-folder" } },
+                        new TextBlock { Text = name, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+                            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }
+                    }
+                }
+            };
+            AutomationProperties.SetName(button, name);
             ToolTip.SetTip(button, item.Folder);
             button.Click += async (_, _) => await ActivateTab(item);
             chip.Children.Add(button);
-            if (item == tab)
-            {
-                shell.Classes.Add("active");
-                button.Classes.Add("active");
-            }
+            if (item == tab) shell.Classes.Add("active");
             var close = new Button { Content = new Avalonia.Controls.Shapes.Path { Classes = { "icon", "tab-dismiss" } }, Classes = { "quiet", "tab-close" } };
             AutomationProperties.SetName(close, $"Close tab {name}");
             ToolTip.SetTip(close, item == tab ? "Close tab (Ctrl+W)" : $"Close tab {name}");
