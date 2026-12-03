@@ -64,7 +64,7 @@ public partial class MainWindow
 
     void UpdatePickerPlaceholder() => PickerQuery.PlaceholderText = choosingWorktree ? "Find a worktree"
         : ChangedPicker.IsChecked == true ? "Find a changed file, or type > for commands"
-        : IndexedPicker.IsChecked == true ? "Type words from a file name" : "Find a file or folder, or type > for commands";
+        : IndexedPicker.IsChecked == true ? "Type words from a file or folder name" : "Find a file or folder, or type > for commands";
 
     async void UpdatePicker()
     {

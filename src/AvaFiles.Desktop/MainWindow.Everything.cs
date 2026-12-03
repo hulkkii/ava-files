@@ -41,26 +41,38 @@ public partial class MainWindow
     {
         var index = everythingIndex!;
         bool hidden = Hidden.IsChecked == true;
-        if (query.Length == 0) return ([], "Type a file name to search indexed drives.", false);
-        if (EverythingSearch.PickerQuery(query, hidden) is not { } expression)
-            return ([], "Use plain words from a file name.", false);
+        if (query.Length == 0) return ([], "Type a file or folder name to search indexed drives.", false);
+        if (EverythingSearch.PickerQuery(query, hidden) is not { } expression ||
+            EverythingSearch.PickerQuery(query, hidden, folders: true) is not { } folderExpression)
+            return ([], "Use plain words from a file or folder name.", false);
 
         PickerStatus.Text = "Searching indexed drives…";
         await Task.Delay(150, token);
         return await Task.Run(() =>
         {
-            var reply = index.Query(expression, EverythingSearch.PickerLimit, EverythingSearch.IndexTimeout, token);
-            if (reply.Error != null) return (Array.Empty<Choice>(), reply.Error, true);
+            var folders = index.Query(folderExpression, EverythingSearch.PickerFolderLimit, EverythingSearch.IndexTimeout, token);
+            if (folders.Error != null) return (Array.Empty<Choice>(), folders.Error, true);
+            var files = index.Query(expression, EverythingSearch.PickerLimit, EverythingSearch.IndexTimeout, token);
+            if (files.Error != null) return (Array.Empty<Choice>(), files.Error, true);
 
             var choices = new List<Choice>();
-            foreach (var path in reply.Paths.Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var path in folders.Paths.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 token.ThrowIfCancellationRequested();
-                if (EverythingSearch.IsPickerFile(path, hidden))
+                if (EverythingSearch.IsPickerEntry(path, hidden, folder: true))
+                {
+                    string folder = Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar;
+                    choices.Add(new Choice(folder, () => JumpTo(folder, other)));
+                }
+            }
+            foreach (var path in files.Paths.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                token.ThrowIfCancellationRequested();
+                if (EverythingSearch.IsPickerEntry(path, hidden))
                     choices.Add(new Choice(path, () => JumpToFile(path, other)));
             }
             string status = $"{choices.Count} shown · Indexed drives" +
-                (reply.Capped ? " · Refine your search to see more" : "");
+                (folders.Capped || files.Capped ? " · Refine your search to see more" : "");
             return (choices.ToArray(), status, false);
         }, token);
     }

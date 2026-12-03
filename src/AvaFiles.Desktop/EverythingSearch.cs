@@ -18,6 +18,8 @@ internal static class EverythingSearch
 {
     internal static readonly TimeSpan IndexTimeout = TimeSpan.FromSeconds(2);
     internal const int PickerLimit = 100;
+    // Folders are listed before files, so cap them to leave room for file hits.
+    internal const int PickerFolderLimit = 30;
     private const int CandidateLimit = 4096;
     private const int DocumentLimit = 500;
     private const int DocumentBatchSize = 32;
@@ -41,12 +43,13 @@ internal static class EverythingSearch
         text.Length > 0 && !text.Any(char.IsControl) && text.IndexOfAny(['"', '*', '?', '[', ']']) < 0 &&
         !(text.Contains('&') && text.LastIndexOf(':') > text.IndexOf('&')) ? $"\"{text}\"" : null;
 
-    internal static string? PickerQuery(string text, bool includeHidden)
+    /// <summary>Builds the Go to query for files, or for folders when <paramref name="folders"/> is set.</summary>
+    internal static string? PickerQuery(string text, bool includeHidden, bool folders = false)
     {
         if (text.Length > 512) return null;
         string?[] words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Quote).ToArray();
         if (words.Length == 0 || words.Any(word => word == null)) return null;
-        return $"file: {(includeHidden ? "" : "!attrib:H ")}{string.Join(" ", words)}";
+        return $"{(folders ? "folder:" : "file:")} {(includeHidden ? "" : "!attrib:H ")}{string.Join(" ", words)}";
     }
 
     internal static string? FolderQuery(string root, string glob)
@@ -60,7 +63,7 @@ internal static class EverythingSearch
             ? $"file: {scope} ext:{extension}" : $"file: {scope}";
     }
 
-    internal static bool IsPickerFile(string path, bool includeHidden)
+    internal static bool IsPickerEntry(string path, bool includeHidden, bool folder = false)
     {
         if (!Path.IsPathFullyQualified(path)) return false;
         if (OperatingSystem.IsWindows() && (path.Length < 3 || !char.IsAsciiLetter(path[0]) || path[1] != ':'))
@@ -74,7 +77,7 @@ internal static class EverythingSearch
                     (!includeHidden && (entry.Name.StartsWith('.') || (entry.Attributes & FileAttributes.Hidden) != 0)))
                     return false;
             }
-            return File.Exists(path);
+            return folder ? Directory.Exists(path) : File.Exists(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

@@ -96,8 +96,11 @@ static class EverythingChecks
             provider.Available = true;
             Find<CheckBox>("Hidden").IsChecked = true; // Windows temp directories can be below hidden AppData.
             pickerQuery.Text = "remote draft";
-            Wait(() => pickerList.SelectedItem?.ToString() == fixture.Outside);
+            string outsideFolder = fixture.OutsideFolder + Path.DirectorySeparatorChar;
+            Wait(() => pickerList.ItemCount == 2 && pickerList.SelectedItem?.ToString() == outsideFolder);
+            Check(pickerList.Items.Cast<object>().Last().ToString() == fixture.Outside, "indexed picker lists folders before files");
             Check(pickerStatus.Text!.Contains("Refine"), "indexed picker cap is visible");
+            Key(PhysicalKey.ArrowDown);
             Key(PhysicalKey.Enter);
             Wait(() => results.SelectedItem is Entry entry && entry.FullPath == fixture.Outside);
             Find<CheckBox>("Hidden").IsChecked = false;
@@ -265,6 +268,7 @@ static class EverythingChecks
         Check(EverythingIpc.DecodeReply(reply, 0).Error != null, "reject replies above the requested cap");
         Check(EverythingSearch.PickerQuery("foo\"|bar", false) == null, "reject quotes in literal picker terms");
         Check(EverythingSearch.PickerQuery("foo|bar", true) == "file: \"foo|bar\"", "quote operators in picker terms");
+        Check(EverythingSearch.PickerQuery("site", false, folders: true) == "folder: !attrib:H \"site\"", "picker folder query");
     }
 
     private static void Check(bool success, string label)
@@ -295,6 +299,7 @@ static class EverythingChecks
         internal string Document { get; }
         internal string HiddenDocument { get; }
         internal string Outside { get; }
+        internal string OutsideFolder { get; }
 
         internal Fixture()
         {
@@ -305,6 +310,7 @@ static class EverythingChecks
             Document = Path.Combine(Root, "Budget.pdf");
             HiddenDocument = Path.Combine(Root, ".hidden.docx");
             Outside = Path.Combine(temp.FullName, "Remote draft.docx");
+            OutsideFolder = Directory.CreateDirectory(Path.Combine(temp.FullName, "Remote draft notes")).FullName;
             File.WriteAllText(UnindexedText, Phrase);
             File.WriteAllText(IndexedText, $"heading\n{Phrase}");
             File.WriteAllBytes(Document, [0, 1, 2]);
@@ -351,7 +357,8 @@ static class EverythingChecks
                 return Empty ? new([]) : new([fixture.IndexedText, fixture.Document, fixture.HiddenDocument, fixture.Outside], Capped);
             }
 
-            return new([fixture.Outside], Capped: true);
+            return search.StartsWith("folder:") ? new([fixture.OutsideFolder, fixture.Outside])
+                : new([fixture.Outside, fixture.OutsideFolder], Capped: true);
         }
     }
 }
