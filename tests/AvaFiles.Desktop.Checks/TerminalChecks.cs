@@ -47,7 +47,19 @@ static class TerminalChecks
                 wait(() => drawer.IsVisible && toggle.IsChecked == true && window.Terminal is { HasActiveSession: true } &&
                     window.Terminal.IsKeyboardFocusWithin, "Ctrl+J opens a focused shell in the drawer");
                 var terminal = window.Terminal!;
-                check(Find<Grid>("WorkArea").RowDefinitions[2].ActualHeight >= 90, "the drawer has room below the panes");
+                var row = Find<Grid>("WorkArea").RowDefinitions[2];
+                check(row.ActualHeight >= 90, "the drawer has room below the panes");
+                var splitter = Find<GridSplitter>("TerminalSplitter");
+                double before = row.ActualHeight;
+                var grip = splitter.TranslatePoint(new Point(splitter.Bounds.Width / 2, splitter.Bounds.Height / 2), window)!.Value;
+                window.MouseMove(grip, RawInputModifiers.None);
+                window.MouseDown(grip, MouseButton.Left, RawInputModifiers.None);
+                window.MouseMove(grip + new Vector(0, -40), RawInputModifiers.LeftMouseButton);
+                window.MouseMove(grip + new Vector(0, -80), RawInputModifiers.LeftMouseButton);
+                window.MouseUp(grip + new Vector(0, -80), MouseButton.Left, RawInputModifiers.None);
+                wait(() => row.ActualHeight >= before + 60, "dragging the splitter up makes the terminal taller");
+                double dragged = row.ActualHeight;
+                terminal.Focus();
 
                 window.KeyPressQwerty(PhysicalKey.T, RawInputModifiers.Control);
                 window.KeyReleaseQwerty(PhysicalKey.T, RawInputModifiers.Control);
@@ -84,6 +96,7 @@ static class TerminalChecks
                 wait(() => window.FindControl<TextBox>("Address")!.Text == child, "the pane opens the child folder");
                 toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 wait(() => drawer.IsVisible && window.Terminal == terminal && terminal.IsKeyboardFocusWithin, "the toolbar button shows the same shell");
+                wait(() => Math.Abs(row.ActualHeight - dragged) < 1, "the drawer reopens at the dragged height");
                 Find<Button>("TerminalCdButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 string childFile = Path.Combine(child, "child.txt");
                 terminal.SendInput($"{here} > child.txt{enter}");
