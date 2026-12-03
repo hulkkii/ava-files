@@ -30,7 +30,8 @@ static class TerminalChecks
         {
             string root = fixture.CreateSubdirectory("Work").FullName;
             string child = Directory.CreateDirectory(Path.Combine(root, "Child folder")).FullName;
-            var window = new MainWindow(root, fixture.CreateSubdirectory("Settings").FullName);
+            string settingsFolder = fixture.CreateSubdirectory("Settings").FullName;
+            var window = new MainWindow(root, settingsFolder);
             window.Show();
             try
             {
@@ -55,6 +56,19 @@ static class TerminalChecks
                 window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
                 window.KeyReleaseQwerty(PhysicalKey.Escape, RawInputModifiers.None);
                 check(drawer.IsVisible && terminal.IsKeyboardFocusWithin, "Escape stays in the terminal");
+
+                check(terminal.TerminalFontSize == 12, "the terminal starts at 12 points");
+                window.KeyPressQwerty(PhysicalKey.Minus, RawInputModifiers.Control);
+                window.KeyReleaseQwerty(PhysicalKey.Minus, RawInputModifiers.Control);
+                window.KeyPressQwerty(PhysicalKey.Minus, RawInputModifiers.Control);
+                window.KeyReleaseQwerty(PhysicalKey.Minus, RawInputModifiers.Control);
+                check(terminal.TerminalFontSize == 10 && File.ReadAllText(Path.Combine(settingsFolder, "terminal-font-size.txt")) == "10",
+                    "Ctrl+Minus shrinks the terminal font and remembers it");
+                window.KeyPressQwerty(PhysicalKey.Digit0, RawInputModifiers.Control);
+                window.KeyReleaseQwerty(PhysicalKey.Digit0, RawInputModifiers.Control);
+                check(terminal.TerminalFontSize == 12, "Ctrl+0 resets the terminal font");
+                window.KeyPressQwerty(PhysicalKey.Minus, RawInputModifiers.Control);
+                window.KeyReleaseQwerty(PhysicalKey.Minus, RawInputModifiers.Control);
 
                 string startFile = Path.Combine(root, "start.txt");
                 terminal.SendInput($"{here} > start.txt{enter}");

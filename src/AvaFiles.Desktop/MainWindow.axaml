@@ -297,7 +297,7 @@
      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
       <Button Name="TerminalCdButton" Classes="quiet icon" AutomationProperties.Name="Change to the pane's folder" ToolTip.Tip="Change to the pane's folder (cd)" Click="TerminalCdClick"><Path Classes="icon" Data="{StaticResource IconTerminalCd}"/></Button>
       <Button Classes="quiet icon" AutomationProperties.Name="Restart terminal" ToolTip.Tip="Restart terminal in the pane's folder" Click="TerminalRestartClick"><Path Classes="icon" Data="{StaticResource IconRefresh}"/></Button>
-      <Button Classes="quiet icon" AutomationProperties.Name="Hide terminal" ToolTip.Tip="Hide terminal (Ctrl+J)" Click="TerminalHideClick"><Path Classes="icon" Data="M4,6 L8,10 L12,6"/></Button>
+      <Button Classes="quiet icon" AutomationProperties.Name="Hide terminal" ToolTip.Tip="Hide terminal (Ctrl+J) · Ctrl+Plus/Minus changes the font size, Ctrl+0 resets it" Click="TerminalHideClick"><Path Classes="icon" Data="M4,6 L8,10 L12,6"/></Button>
      </StackPanel>
     </Grid>
     <ContentControl Name="TerminalHost" Margin="14,2,4,6"/>

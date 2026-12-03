@@ -61,7 +61,7 @@ Click **Split** to browse a second folder while keeping search results on the le
 
 ### Use the terminal
 
-Press **Ctrl+J**, or click the terminal button at the right end of the toolbar, to open a terminal below the panes. It runs your default shell (PowerShell 7, Windows PowerShell or Command Prompt on Windows) in the active pane's folder; inside a ZIP it starts beside the archive. While the terminal has focus, every key goes to the shell except **Ctrl+J**, which hides the terminal and returns to the files. A hidden terminal keeps running. Its header buttons change the shell to the pane's current folder, restart the shell in that folder, and hide the terminal. Drag the top edge to resize it. Typing `exit` closes it, and the next **Ctrl+J** starts a new shell. **Open terminal here** still opens a separate console window.
+Press **Ctrl+J**, or click the terminal button at the right end of the toolbar, to open a terminal below the panes. It runs your default shell (PowerShell 7, Windows PowerShell or Command Prompt on Windows) in the active pane's folder; inside a ZIP it starts beside the archive. While the terminal has focus, every key goes to the shell except **Ctrl+J**, which hides the terminal and returns to the files. A hidden terminal keeps running. Its header buttons change the shell to the pane's current folder, restart the shell in that folder, and hide the terminal. Drag the top edge to resize it. **Ctrl+Plus** and **Ctrl+Minus** in the terminal change its font size, and **Ctrl+0** resets it to 12. Typing `exit` closes it, and the next **Ctrl+J** starts a new shell. **Open terminal here** still opens a separate console window.
 
 ### Right-click files on Windows
 

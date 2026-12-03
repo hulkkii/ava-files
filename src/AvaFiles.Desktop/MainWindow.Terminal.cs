@@ -20,6 +20,9 @@ namespace AvaFiles.Desktop;
 public partial class MainWindow
 {
     const double DefaultTerminalHeight = 240, MinTerminalHeight = 90;
+    const double DefaultTerminalFontSize = 12, MinTerminalFontSize = 8, MaxTerminalFontSize = 28;
+    double terminalFontSize = DefaultTerminalFontSize;
+    string TerminalFontFile => Path.Combine(Path.GetDirectoryName(settings)!, "terminal-font-size.txt");
     TerminalControl? terminal;
     TerminalCommandSpec? terminalCommand;
     double terminalHeight = DefaultTerminalHeight;
@@ -33,6 +36,13 @@ public partial class MainWindow
     void InitializeTerminal()
     {
         ActualThemeVariantChanged += (_, _) => ApplyTerminalTheme();
+        try
+        {
+            if (File.Exists(TerminalFontFile) && double.TryParse(File.ReadAllText(TerminalFontFile).Trim(),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double size))
+                terminalFontSize = Math.Clamp(size, MinTerminalFontSize, MaxTerminalFontSize);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         Listing.GotFocus += (_, _) => lastPaneOther = false;
         OtherPane.GotFocus += (_, _) => lastPaneOther = true;
         Closed += (_, _) => StopTerminal();
@@ -41,7 +51,13 @@ public partial class MainWindow
     /// <summary>Ctrl+J toggles the drawer. While the terminal has focus every other key belongs to the shell.</summary>
     bool TerminalShortcut(KeyEventArgs e)
     {
-        if (AppTerminal.IsReserved(e.Key, e.KeyModifiers))
+        if (terminal?.IsKeyboardFocusWithin == true && AppTerminal.ZoomStep(e.Key, e.KeyModifiers) is { } step)
+        {
+            e.Handled = true;
+            ZoomTerminal(step);
+            return true;
+        }
+        if (AppTerminal.IsToggle(e.Key, e.KeyModifiers))
         {
             e.Handled = true;
             ToggleTerminal();
@@ -123,7 +139,7 @@ public partial class MainWindow
         {
             VtProcessorPreference = VtProcessorPreference.Auto,
             ScrollbackLimit = 10_000,
-            TerminalFontSize = 13,
+            TerminalFontSize = terminalFontSize,
             FontFamilyName = OperatingSystem.IsWindows() ? "Cascadia Mono" : "DejaVu Sans Mono",
             Background = Brushes.Transparent,
         };
@@ -207,6 +223,22 @@ public partial class MainWindow
             : TerminalTheme.Dark.WithDefaultBackground(0xFF11151B).WithDefaultForeground(0xFFF4F3ED)
                 .WithCursorColor(0xFFFFCC00).WithSelectionColors(null, 0xFF4A4220);
         terminal.ApplyTheme(theme);
+    }
+
+    /// <summary>Changes the terminal font by one point, or resets it (step 0), and remembers the size.</summary>
+    void ZoomTerminal(int step)
+    {
+        double size = step == 0 ? DefaultTerminalFontSize : Math.Clamp(terminalFontSize + step, MinTerminalFontSize, MaxTerminalFontSize);
+        Status.Text = $"Terminal font size {size}";
+        if (size == terminalFontSize) return;
+        terminalFontSize = size;
+        if (terminal != null) terminal.TerminalFontSize = size;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+            File.WriteAllText(TerminalFontFile, size.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = ex.Message; }
     }
 
     /// <summary>The command that changes the shell's folder, quoted for that shell.</summary>
