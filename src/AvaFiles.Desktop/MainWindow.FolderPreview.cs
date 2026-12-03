@@ -13,18 +13,20 @@ public partial class MainWindow
         string? ReadmeName = null, string? ReadmeText = null, bool ReadmeTruncated = false);
 
     /// <summary>
-    /// Previews a folder as a summary and its first entries. Reading runs off the UI thread and stops
-    /// when the selection changes, so large or network folders do not hold up arrow-key browsing.
+    /// Previews a folder, or the top level of a ZIP file, as a summary and its first entries. Reading runs off the
+    /// UI thread and stops when the selection changes, so large or network folders do not hold up arrow-key browsing.
     /// </summary>
     async Task LoadFolderPreview(Entry folder, int version)
     {
-        PreviewText.Text = "Reading folder…";
+        bool zip = !folder.Folder;
+        string path = zip ? new ArchiveLocation(folder.FullPath, "").ToString() : folder.FullPath;
+        PreviewText.Text = zip ? "Reading ZIP…" : "Reading folder…";
         bool hidden = Hidden.IsChecked == true;
         using var request = new CancellationTokenSource();
         previewRequest = request;
         try
         {
-            var summary = await Task.Run(() => ReadFolderListing(folder.FullPath, hidden, request.Token), request.Token);
+            var summary = await Task.Run(() => ReadFolderListing(path, hidden, request.Token), request.Token);
             if (version != previewVersion) return;
             ShowFolderListing(folder, summary);
         }
@@ -71,18 +73,18 @@ public partial class MainWindow
     {
         static string Count(int count, string noun) => $"{count:N0} {noun}{(count == 1 ? "" : "s")}";
         int total = summary.Folders + summary.Files;
-        FolderSummary.Text = total == 0 ? "Empty folder" : string.Join(" · ",
+        FolderSummary.Text = total == 0 ? (folder.Folder ? "Empty folder" : "Empty ZIP") : string.Join(" · ",
             new[] { summary.Folders > 0 ? Count(summary.Folders, "folder") : "", summary.Files > 0 ? Count(summary.Files, "file") : "" }
             .Where(part => part.Length > 0));
         var details = new List<string>();
-        if (summary.Files > 0) details.Add($"{Entry.FormatBytes(summary.Bytes)} in files");
+        if (summary.Files > 0) details.Add($"{Entry.FormatBytes(summary.Bytes)} {(folder.Folder ? "in files" : "uncompressed")}");
         if (folder.Modified.Length > 0) details.Add($"Modified {folder.Modified}");
         FolderDetail.Text = string.Join(" · ", details);
         FolderDetail.IsVisible = details.Count > 0;
         FolderContents.ItemsSource = summary.Shown;
         FolderContents.IsVisible = summary.Shown.Count > 0;
         FolderMore.IsVisible = total > summary.Shown.Count;
-        FolderMore.Text = $"Showing {summary.Shown.Count:N0} of {total:N0} items. Open the folder to see all of them.";
+        FolderMore.Text = $"Showing {summary.Shown.Count:N0} of {total:N0} items. Open it to see all of them.";
         ReadmeSection.IsVisible = summary.ReadmeText != null;
         ReadmeName.Text = summary.ReadmeName + (summary.ReadmeTruncated ? " · first 32 KiB" : "");
         ReadmeText.Text = summary.ReadmeText;

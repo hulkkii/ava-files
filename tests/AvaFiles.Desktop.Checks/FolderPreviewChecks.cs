@@ -19,6 +19,14 @@ static class FolderPreviewChecks
             var large = Directory.CreateDirectory(Path.Combine(root, "Large"));
             for (int i = 0; i < 205; i++) File.WriteAllText(Path.Combine(large.FullName, $"file {i:000}.txt"), "");
             Directory.CreateDirectory(Path.Combine(root, "Empty"));
+            using (var zip = System.IO.Compression.ZipFile.Open(Path.Combine(root, "bundle.zip"), System.IO.Compression.ZipArchiveMode.Create))
+            {
+                foreach (var (name, text) in new[] { ("docs/guide.md", "guide"), ("notes.txt", "zip notes"), ("README.md", "# Archive") })
+                {
+                    using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                    writer.Write(text);
+                }
+            }
 
             var window = new MainWindow(root, fixture.CreateSubdirectory("Settings").FullName) { Width = 1280, Height = 720 };
             window.Show();
@@ -29,7 +37,7 @@ static class FolderPreviewChecks
                 var preview = Find<ScrollViewer>("FolderPreview");
                 var summary = Find<TextBlock>("FolderSummary");
                 var contents = Find<ItemsControl>("FolderContents");
-                wait(() => files.ItemCount == 3, "folder preview fixture loaded");
+                wait(() => files.ItemCount == 4, "folder preview fixture loaded");
                 void Select(string name)
                 {
                     files.SelectedItems?.Clear();
@@ -57,6 +65,13 @@ static class FolderPreviewChecks
                 Select("Empty");
                 wait(() => summary.Text == "Empty folder" && contents.ItemCount == 0 && !Find<TextBlock>("FolderDetail").Text!.Contains("in files"),
                     "an empty folder says so");
+
+                Select("bundle.zip");
+                wait(() => summary.Text == "1 folder · 2 files", "a ZIP file previews its top level");
+                check(contents.Items.OfType<Entry>().Select(entry => entry.Name).SequenceEqual(["docs", "notes.txt", "README.md"]) &&
+                    Find<TextBlock>("FolderDetail").Text!.StartsWith("18 B uncompressed") &&
+                    Find<SelectableTextBlock>("ReadmeText").Text == "# Archive" && Equals(Find<Button>("ExternalOpen").Content, "Browse ZIP"),
+                    "a ZIP preview lists members, reads its README, and offers Browse ZIP");
 
                 Select("Project");
                 wait(() => summary.Text == "1 folder · 3 files", "selection returns to the project folder");

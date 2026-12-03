@@ -324,7 +324,7 @@ public partial class MainWindow
         }
         if (entry == null) return;
         if (entry.Folder) { await LoadFolderPreview(entry, version); return; }
-        if (zipFile) { PreviewText.Text = "Open ZIP to browse its contents."; return; }
+        if (zipFile) { await LoadFolderPreview(entry, version); return; }
         if (entry.IsDocumentMatch)
         {
             PreviewStatus.Text = "Document match · Everything";
