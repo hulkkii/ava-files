@@ -18,13 +18,18 @@ public partial class MainWindow
             ? paths : [];
     }
 
-    void AttachFileMenu(ListBox list, ContextMenu fallback, Action updateCommands)
+    /// <summary>
+    /// Attaches the item menu, and the folder menu for a right-click on empty space.
+    /// <paramref name="backgroundFolder"/> returns the folder the pane shows, or null while it loads or shows search results.
+    /// </summary>
+    void AttachFileMenu(ListBox list, ContextMenu fallback, Action updateCommands,
+        ContextMenu background, Func<string?> backgroundFolder, Action<string> updateBackground)
     {
         Entry[] Selection() => list == OtherFiles ? OtherSelection : Selected;
 
         list.AddHandler(KeyUpEvent, (_, e) =>
         {
-            if (e.Key != Key.F10 || e.KeyModifiers != KeyModifiers.Shift || list.SelectedIndex < 0) return;
+            if (e.Key != Key.F10 || e.KeyModifiers != KeyModifiers.Shift) return;
             e.Handled = true;
             (list.ContainerFromIndex(list.SelectedIndex) ?? list).RaiseEvent(new ContextRequestedEventArgs
                 { RoutedEvent = ContextRequestedEvent });
@@ -32,6 +37,12 @@ public partial class MainWindow
         // Subscribe before setting ContextMenu so Avalonia can open the fallback on an unhandled request.
         list.ContextRequested += (_, e) =>
         {
+            if (Selection().Length == 0)
+            {
+                e.Handled = true;
+                if (backgroundFolder() is { } folder) ShowFolderMenu(list, e, background, folder, updateBackground);
+                return;
+            }
             if (!OperatingSystem.IsWindows() || TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } handle)
                 return;
             var selection = Selection();
@@ -85,5 +96,41 @@ public partial class MainWindow
             else updateCommands();
         };
         list.ContextMenu = fallback;
+    }
+
+    void ShowFolderMenu(ListBox list, ContextRequestedEventArgs e, ContextMenu background, string folder, Action<string> update)
+    {
+        update(folder);
+        var commands = background.Items.OfType<MenuItem>().Where(item => item.IsVisible).ToArray();
+        if (OperatingSystem.IsWindows() && !ArchiveLocation.IsArchiveLocation(folder) &&
+            TryGetPlatformHandle() is { HandleDescriptor: "HWND" } handle)
+        {
+            if (!e.TryGetPosition(list, out var position)) position = new Point(18, 12);
+            var point = list.PointToScreen(position);
+            try
+            {
+                using var shell = WindowsFileMenu.CreateBackground(folder, handle.Handle, WindowsFileMenu.ShiftPressed());
+                shell.InsertAppCommands(commands);
+                int id = shell.Choose(this, handle.Handle, point);
+                if (id == 0) return;
+                int index = WindowsFileMenu.AppCommandIndex(id);
+                if (index < 0)
+                {
+                    shell.Invoke(id, handle.Handle, point);
+                    if (list == OtherFiles && OtherReady) _ = RefreshOther();
+                    return;
+                }
+                // TrackPopupMenuEx pumps messages. The pane can change folders while the menu is open.
+                if (index < commands.Length && commands[index].IsEnabled &&
+                    (list == OtherFiles ? otherFolder : tab.Folder) == folder)
+                    commands[index].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                return;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Status.Text = $"Windows folder menu: {ex.Message}";
+            }
+        }
+        background.Open(list);
     }
 }

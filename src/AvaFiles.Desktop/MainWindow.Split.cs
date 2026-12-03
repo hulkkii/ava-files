@@ -159,6 +159,8 @@ public partial class MainWindow
             Key.C when ctrl => () => PutFiles(OtherSelection, false),
             Key.X when ctrl => () => PutFiles(OtherSelection, true),
             Key.V when ctrl && OtherReady && otherFolder != null => () => PasteInto(otherFolder),
+            Key.N when e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && OtherReady && otherFolder != null =>
+                () => NewFolderIn(otherFolder, other: true),
             Key.F5 => () => _ = RefreshOther(),
             Key.Back when e.KeyModifiers == KeyModifiers.None => OtherBack,
             Key.Left when e.KeyModifiers == KeyModifiers.Alt => OtherBack,

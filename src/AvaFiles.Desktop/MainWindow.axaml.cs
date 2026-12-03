@@ -112,7 +112,9 @@ public partial class MainWindow : Window
             bool physical = !Selected.Any(entry => entry.IsArchiveMember);
             foreach (var action in physicalActions) action.IsVisible = physical;
             previewDiff.IsVisible = GitDiffEntry(Files) != null;
-        });
+        }, PrimaryFolderMenu = FolderMenu(false, out var updateFolderMenu),
+            () => !results && displayedTab == tab && loading == null && Address.Text == tab.Folder ? tab.Folder : null,
+            updateFolderMenu);
         SizeChanged += (_, e) =>
         {
             Sidebar.Classes.Set("short", e.NewSize.Height < 630);
@@ -140,7 +142,7 @@ public partial class MainWindow : Window
             otherPreviewDiff.IsVisible = GitDiffEntry(OtherFiles) != null;
             bool physical = !OtherSelection.Any(entry => entry.IsArchiveMember);
             foreach (var action in otherPhysical) action.IsVisible = physical;
-        });
+        }, OtherFolderMenu = FolderMenu(true, out var updateOtherFolderMenu), () => OtherReady ? otherFolder : null, updateOtherFolderMenu);
         Query.PropertyChanged += (_, change) =>
         {
             if (change.Property != TextBox.TextProperty) return;
@@ -185,6 +187,27 @@ public partial class MainWindow : Window
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     void MinimizeWindow(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     void CloseWindow(object? sender, RoutedEventArgs e) => Close();
+
+    internal ContextMenu PrimaryFolderMenu { get; private set; } = null!;
+    internal ContextMenu OtherFolderMenu { get; private set; } = null!;
+
+    /// <summary>The app's commands for a right-click on a pane's empty space. ZIP folders are read-only.</summary>
+    ContextMenu FolderMenu(bool other, out Action<string> update)
+    {
+        string Folder() => other ? otherFolder! : tab.Folder;
+        var paste = Menu("Paste   Ctrl+V", () => { if (other) PasteInto(Folder()); else Paste(this, new()); });
+        var newFolder = Menu("New folder   Ctrl+Shift+N", () => NewFolderIn(Folder(), other));
+        var terminal = Menu("Open terminal here", () => OpenTerminal(Folder()));
+        var refresh = Menu("Refresh   F5", () => { if (other) _ = RefreshOther(); else Refresh(this, new()); });
+        update = folder =>
+        {
+            bool writable = !ArchiveLocation.IsArchiveLocation(folder);
+            paste.IsVisible = newFolder.IsVisible = terminal.IsVisible = writable;
+            paste.IsEnabled = PasteButton.IsEnabled;
+            UpdatePasteState();
+        };
+        return new ContextMenu { ItemsSource = new[] { paste, newFolder, terminal, refresh } };
+    }
 
     static MenuItem Menu(string label, Action action)
     {

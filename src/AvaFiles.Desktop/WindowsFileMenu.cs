@@ -58,6 +58,58 @@ internal sealed class WindowsFileMenu : IDisposable
         }
     }
 
+    /// <summary>The folder background menu Explorer shows for a right-click on empty space: New, Paste, Properties and folder extensions.</summary>
+    internal static WindowsFileMenu CreateBackground(string folder, nint hwnd, bool extended)
+    {
+        nint pidl = 0, menu = 0;
+        IShellFolder? shellFolder = null;
+        IContextMenu? shell = null;
+        try
+        {
+            Marshal.ThrowExceptionForHR(SHParseDisplayName(folder, 0, out pidl, 0, out _));
+            var folderIid = typeof(IShellFolder).GUID;
+            Marshal.ThrowExceptionForHR(SHBindToObject(0, pidl, 0, ref folderIid, out var bound));
+            shellFolder = (IShellFolder)bound;
+            var menuIid = typeof(IContextMenu).GUID;
+            Marshal.ThrowExceptionForHR(shellFolder.CreateViewObject(hwnd, ref menuIid, out var view));
+            shell = (IContextMenu)view;
+            menu = CreatePopupMenu();
+            if (menu == 0) throw new Win32Exception();
+            Marshal.ThrowExceptionForHR(shell.QueryContextMenu(menu, 0, FirstShellId, LastShellId, extended ? 0x100u : 0));
+            var result = new WindowsFileMenu(shell, menu, folder);
+            // The installer's "Open in Ava Files" verb would reopen the folder already shown.
+            for (int i = GetMenuItemCount(menu) - 1; i >= 0; i--)
+                if (GetMenuItemID(menu, i) is var id and >= FirstShellId and <= LastShellId &&
+                    string.Equals(result.Verb(id), "AvaFiles", StringComparison.OrdinalIgnoreCase))
+                    DeleteMenu(menu, (uint)i, 0x400); // MF_BYPOSITION
+            return result;
+        }
+        catch
+        {
+            if (menu != 0) DestroyMenu(menu);
+            if (shell != null) Marshal.ReleaseComObject(shell);
+            throw;
+        }
+        finally
+        {
+            if (shellFolder != null) Marshal.ReleaseComObject(shellFolder);
+            if (pidl != 0) Marshal.FreeCoTaskMem(pidl);
+        }
+    }
+
+    /// <summary>Puts the app's commands at the top of the menu, followed by a separator.</summary>
+    internal void InsertAppCommands(MenuItem[] commands)
+    {
+        for (var i = 0; i < commands.Length; i++)
+        {
+            string label = commands[i].Header!.ToString()!.Replace("&", "&&").Replace("   ", "\t");
+            if (!InsertMenu(Handle, (uint)i, 0x400 | (commands[i].IsEnabled ? 0u : 1u), (nuint)(FirstAppId + i), label))
+                throw new Win32Exception();
+        }
+        if (commands.Length > 0 && !InsertMenu(Handle, (uint)commands.Length, 0x400 | 0x800, 0, null))
+            throw new Win32Exception();
+    }
+
     internal void AddAppCommands(MenuItem[] commands)
     {
         nint submenu = CreatePopupMenu();
@@ -144,6 +196,17 @@ internal sealed class WindowsFileMenu : IDisposable
         void BindToHandler(nint bindContext, ref Guid handler, ref Guid iid, out IContextMenu menu);
     }
 
+    [ComImport, Guid("000214E6-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellFolder
+    {
+        void ParseDisplayNameSlot();
+        void EnumObjectsSlot();
+        void BindToObjectSlot();
+        void BindToStorageSlot();
+        void CompareIDsSlot();
+        [PreserveSig] int CreateViewObject(nint owner, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object view);
+    }
+
     [ComImport, Guid("000214E4-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IContextMenu
     {
@@ -176,6 +239,9 @@ internal sealed class WindowsFileMenu : IDisposable
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     static extern int SHParseDisplayName(string name, nint bindContext, out nint pidl, uint attributes, out uint result);
     [DllImport("shell32.dll")]
+    static extern int SHBindToObject(nint parent, nint pidl, nint bindContext, ref Guid iid,
+        [MarshalAs(UnmanagedType.IUnknown)] out object result);
+    [DllImport("shell32.dll")]
     static extern int SHCreateShellItemArrayFromIDLists(uint count, [In] nint[] pidls, out IShellItemArray items);
     [DllImport("user32.dll")]
     static extern short GetKeyState(int key);
@@ -187,6 +253,12 @@ internal sealed class WindowsFileMenu : IDisposable
     static extern bool AppendMenu(nint menu, uint flags, nuint id, string? text);
     [DllImport("user32.dll")]
     static extern bool DestroyMenu(nint menu);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool InsertMenu(nint menu, uint position, uint flags, nuint id, string? text);
+    [DllImport("user32.dll")]
+    static extern bool DeleteMenu(nint menu, uint position, uint flags);
+    [DllImport("user32.dll")]
+    static extern int GetMenuItemID(nint menu, int position);
     [DllImport("user32.dll")]
     static extern int TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint owner, nint parameters);
 }

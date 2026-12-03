@@ -239,12 +239,14 @@ public partial class MainWindow
         return dialog.ShowDialog<(PasteChoice, bool)>(this);
     }
 
-    async void NewFolder(object? sender, RoutedEventArgs e)
+    void NewFolder(object? sender, RoutedEventArgs e) => NewFolderIn(tab.Folder, other: false);
+
+    async void NewFolderIn(string folder, bool other)
     {
-        string folder = tab.Folder;
         if (ArchiveDestinationBlocked(folder)) return;
-        if (await Prompt("New folder", "Folder name", "New folder", "Create") is { } name)
-            await ChangeFiles("Creating folder…", () => FileActions.CreateFolder(folder, name));
+        if (await Prompt("New folder", "Folder name", "New folder", "Create") is not { } name) return;
+        await ChangeFiles("Creating folder…", () => FileActions.CreateFolder(folder, name));
+        if (other && otherFolder == folder) await RefreshOther();
     }
 
     async void Rename(object? sender, RoutedEventArgs e)
