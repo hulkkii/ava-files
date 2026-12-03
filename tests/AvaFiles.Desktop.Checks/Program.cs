@@ -114,6 +114,13 @@ try
     Wait(() => list.SelectedItem is Entry refreshed && refreshed.FullPath == selectedFile.FullPath && refreshed.Bytes > selectedFile.Bytes);
     Find<Button>("BackButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     Wait(() => Find<TextBox>("Address").Text == root && status.Text!.StartsWith("2 items"));
+    var mousePoint = list.TranslatePoint(new Point(list.Bounds.Width / 2, list.Bounds.Height - 4), window)!.Value;
+    window.MouseDown(mousePoint, MouseButton.XButton2);
+    window.MouseUp(mousePoint, MouseButton.XButton2);
+    Wait(() => Find<TextBox>("Address").Text != root, "mouse forward button");
+    window.MouseDown(mousePoint, MouseButton.XButton1);
+    window.MouseUp(mousePoint, MouseButton.XButton1);
+    Wait(() => Find<TextBox>("Address").Text == root && status.Text!.StartsWith("2 items"), "mouse back button");
     File.WriteAllText(Path.Combine(root, "external.txt"), "external change");
     Wait(() => list.ItemCount == 3);
     File.WriteAllText(Path.Combine(root, "SearchExample.cs"), "class Example\n{\n    string a = \"alpha\";\n    string b = \"alpha\";\n}");

@@ -97,6 +97,7 @@ public partial class MainWindow : Window
         pins.RemoveAll(string.IsNullOrWhiteSpace);
         Files.ItemsSource = rows;
         Files.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, MouseNavigate, RoutingStrategies.Tunnel, handledEventsToo: true);
         var physicalActions = new[] {
             Menu("Open in editor at line   Ctrl+E", OpenAtLine),
             Menu("Copy to other pane", () => TransferAcross(false, false)), Menu("Move to other pane", () => TransferAcross(false, true)),

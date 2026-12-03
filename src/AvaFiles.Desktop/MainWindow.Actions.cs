@@ -115,6 +115,19 @@ public partial class MainWindow
         Files.Focus();
     }
 
+    // Mouse back and forward buttons navigate the pane under the pointer.
+    void MouseNavigate(object? sender, PointerPressedEventArgs e)
+    {
+        var kind = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
+        if (kind is not (PointerUpdateKind.XButton1Pressed or PointerUpdateKind.XButton2Pressed) || Picker.IsVisible) return;
+        e.Handled = true;
+        bool back = kind == PointerUpdateKind.XButton1Pressed;
+        if (OtherPane.IsVisible && e.Source is Visual source && (source == OtherPane || OtherPane.IsVisualAncestorOf(source)))
+        { if (back) OtherBack(); else OtherForward(); }
+        else if (back) Back(this, new());
+        else Forward(this, new());
+    }
+
     void SelectContextItem(object? sender, PointerPressedEventArgs e)
     {
         if (sender is not ListBox list || !e.GetCurrentPoint(list).Properties.IsRightButtonPressed) return;

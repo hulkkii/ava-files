@@ -128,6 +128,7 @@ Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the syste
 | Ctrl+N | Open the active pane's folder in a new window |
 | Alt+Left / Alt+Right / Alt+Up | Back / forward / parent folder |
 | Backspace | Back when the file list has focus |
+| Mouse back / forward buttons | Back / forward in the pane under the pointer |
 | Ctrl+Shift+N / F2 | Create a folder / rename the selection |
 | Ctrl+C / Ctrl+V | Copy / paste files |
 | Ctrl+J | Show, focus or hide the terminal |
