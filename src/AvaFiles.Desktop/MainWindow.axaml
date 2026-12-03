@@ -20,7 +20,7 @@
   </Border>
   <Grid Name="NavigationBar" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,7*,3*" Margin="14,5">
     <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
-     <Button Name="BackButton" Content="←" Classes="quiet" AutomationProperties.Name="Back" ToolTip.Tip="Back (Alt+Left)" Click="Back"/>
+     <Button Name="BackButton" Content="←" Classes="quiet" AutomationProperties.Name="Back" ToolTip.Tip="Back (Alt+Left or Backspace in the file list)" Click="Back"/>
      <Button Name="ForwardButton" Content="→" Classes="quiet" AutomationProperties.Name="Forward" ToolTip.Tip="Forward (Alt+Right)" Click="Forward"/>
      <Button Content="↑" Classes="quiet" AutomationProperties.Name="Parent folder" ToolTip.Tip="Parent folder (Alt+Up)" Click="Up"/>
      <Button Name="RefreshButton" Classes="quiet icon" AutomationProperties.Name="Refresh" ToolTip.Tip="Refresh (F5)" Click="Refresh"><Path Classes="icon" Data="{StaticResource IconRefresh}"/></Button>
@@ -181,7 +181,7 @@
       </StackPanel>
      </Grid>
     </Grid>
-    <Border Name="OtherPane" Grid.Column="2" IsVisible="False" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource RiverBorder}" Padding="8,4">
+    <Border Name="OtherPane" Grid.Column="2" IsVisible="False" Focusable="True" IsTabStop="False" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource RiverBorder}" Padding="8,4">
      <Grid RowDefinitions="Auto,Auto,*">
       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><Button Classes="quiet" Content="↑" Click="OtherUp" ToolTip.Tip="Parent folder"/><Grid Grid.Column="1" Name="OtherAddressHost"><TextBox Name="OtherAddress" AutomationProperties.Name="Other pane folder" KeyDown="OtherAddressKey"/>
      <local:BreadcrumbBar Name="OtherBreadcrumbs" Classes="breadcrumbs"/></Grid></Grid>

@@ -10,6 +10,7 @@ namespace AvaFiles.Desktop;
 public partial class MainWindow
 {
     string? otherFolder;
+    readonly Stack<string> otherBack = new(), otherForward = new();
     long otherVersion;
     bool otherLoading;
     bool OtherReady => OtherPane.IsVisible && !otherLoading && otherFolder != null && OtherAddress.Text == otherFolder;
@@ -35,10 +36,12 @@ public partial class MainWindow
         if (open && Inspector.IsVisible) { InspectorToggle.IsChecked = false; UpdateInspector(); }
     }
 
-    async Task BrowseOther(string path)
+    async Task BrowseOther(string path, int history = 0, string? select = null)
     {
         long version = ++otherVersion;
         otherLoading = true;
+        // The list is disabled during the load. Keep keyboard focus in this pane.
+        if (OtherFiles.IsKeyboardFocusWithin) OtherPane.Focus();
         OtherFiles.IsEnabled = false;
         UpdateAcrossButtons();
         otherArchiveLoading?.Cancel();
@@ -54,14 +57,24 @@ public partial class MainWindow
                     .Where(e => hidden || (!e.Name.StartsWith('.') && !e.Attributes.HasFlag(FileAttributes.Hidden))).Select(Entry.Read)),
                 request.Token);
             if (version != otherVersion) return;
+            var selected = OtherSelection.Select(e => e.FullPath).ToHashSet();
             bool navigated = otherFolder != target;
-            if (navigated) ClearGitPane(true);
+            if (navigated)
+            {
+                if (otherFolder != null) UpdateFolderHistory(otherFolder, history, otherBack, otherForward);
+                ClearGitPane(true);
+                OtherFiles.ItemsSource = null;
+            }
             OtherAddress.Text = otherFolder = target;
             OtherBreadcrumbs.SetLocation(target);
-            var selected = OtherSelection.Select(e => e.FullPath).ToHashSet();
             OtherFiles.ItemsSource = entries;
             RefreshGitPane(target, true);
             foreach (var item in entries.Where(item => selected.Contains(item.FullPath))) OtherFiles.SelectedItems?.Add(item);
+            if (select != null)
+            {
+                OtherFiles.SelectedItem = entries.FirstOrDefault(entry => entry.FullPath == select);
+                if (OtherFiles.SelectedItem != null) OtherFiles.ScrollIntoView(OtherFiles.SelectedItem);
+            }
             if (navigated) RecordFolderVisit(target);
         }
         catch (OperationCanceledException) { }
@@ -75,11 +88,20 @@ public partial class MainWindow
                 otherLoading = false;
                 OtherFiles.IsEnabled = true;
                 UpdateAcrossButtons();
+                if (OtherPane.IsFocused) OtherFiles.Focus();
             }
         }
     }
 
     Task RefreshOther() => OtherReady ? BrowseOther(otherFolder!) : Task.CompletedTask;
+    async void OtherBack()
+    {
+        if (OtherReady && otherBack.TryPeek(out var path)) await BrowseOther(path, -1, select: FolderEntryPath(otherFolder!));
+    }
+    async void OtherForward()
+    {
+        if (OtherReady && otherForward.TryPeek(out var path)) await BrowseOther(path, 1);
+    }
     async void OtherUp(object? sender, RoutedEventArgs e)
     { if (otherFolder != null && ArchiveAwareParent(otherFolder) is { Length: > 0 } parent) await BrowseOther(parent); }
     async void OtherAddressKey(object? sender, KeyEventArgs e)
@@ -135,6 +157,9 @@ public partial class MainWindow
             Key.X when ctrl => () => PutFiles(OtherSelection, true),
             Key.V when ctrl && OtherReady && otherFolder != null => () => PasteInto(otherFolder),
             Key.F5 => () => _ = RefreshOther(),
+            Key.Back when e.KeyModifiers == KeyModifiers.None => OtherBack,
+            Key.Left when e.KeyModifiers == KeyModifiers.Alt => OtherBack,
+            Key.Right when e.KeyModifiers == KeyModifiers.Alt => OtherForward,
             Key.Up when e.KeyModifiers == KeyModifiers.Alt => () => OtherUp(this, new()),
             _ => null
         };

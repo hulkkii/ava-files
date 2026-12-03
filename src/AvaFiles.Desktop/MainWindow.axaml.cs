@@ -423,6 +423,8 @@ public partial class MainWindow : Window
         {
             DismissDetachedGitPreview();
             ClearGitPane(false);
+            // The focused row will be removed. Keep focus on the list while it changes.
+            if (Files.IsKeyboardFocusWithin) Files.Focus();
             Files.ItemsSource = null;
             EmptyMessage.Text = "";
             Address.Text = path;
@@ -459,12 +461,12 @@ public partial class MainWindow : Window
             bool navigated = displayedTab != tab || path != tab.Folder;
             if (path != tab.Folder)
             {
-                if (history == -1) { tab.Back.Pop(); tab.Forward.Push(tab.Folder); }
-                else { tab.Back.Push(tab.Folder); if (history == 1) tab.Forward.Pop(); else tab.Forward.Clear(); }
+                UpdateFolderHistory(tab.Folder, history, tab.Back, tab.Forward);
                 tab.Folder = path;
             }
             if (!keepListing)
             {
+                if (Files.IsKeyboardFocusWithin) Files.Focus();
                 Files.ItemsSource = entries;
                 if (selection.Count > 0)
                     foreach (var item in entries.Where(item => selection.Contains(item.FullPath))) Files.SelectedItems?.Add(item);
@@ -496,6 +498,7 @@ public partial class MainWindow : Window
         {
             if (!request.IsCancellationRequested)
             {
+                if (Files.IsKeyboardFocusWithin) Files.Focus();
                 Files.ItemsSource = null; displayedTab = null;
                 Status.Text = ex.Message; Address.Text = tab.Folder;
                 FolderActions.IsVisible = !ArchiveLocation.IsArchiveLocation(tab.Folder);
@@ -503,6 +506,21 @@ public partial class MainWindow : Window
             }
         }
         finally { if (loading == request) loading = null; }
+    }
+
+    static void UpdateFolderHistory(string previous, int direction, Stack<string> back, Stack<string> forward)
+    {
+        if (direction == -1)
+        {
+            back.Pop();
+            forward.Push(previous);
+        }
+        else
+        {
+            back.Push(previous);
+            if (direction == 1) forward.Pop();
+            else forward.Clear();
+        }
     }
 
     List<Entry> SortEntries(IEnumerable<Entry> items)
@@ -539,7 +557,10 @@ public partial class MainWindow : Window
     void SortType(object? s, RoutedEventArgs e) => Sort(1);
     void SortSize(object? s, RoutedEventArgs e) => Sort(2);
     void SortDate(object? s, RoutedEventArgs e) => Sort(3);
-    async void Back(object? s, RoutedEventArgs e) { if (tab.Back.TryPeek(out var path)) await Browse(path, -1); }
+    async void Back(object? s, RoutedEventArgs e)
+    {
+        if (tab.Back.TryPeek(out var path)) await Browse(path, -1, select: FolderEntryPath(tab.Folder));
+    }
     async void Forward(object? s, RoutedEventArgs e) { if (tab.Forward.TryPeek(out var path)) await Browse(path, 1); }
     async void Up(object? s, RoutedEventArgs e)
     {

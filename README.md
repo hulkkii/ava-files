@@ -105,6 +105,7 @@ Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the syste
 | Ctrl+G | Go to a line in the open code preview |
 | Ctrl+T / Ctrl+W | Open / close a folder tab |
 | Alt+Left / Alt+Right / Alt+Up | Back / forward / parent folder |
+| Backspace | Back when the file list has focus |
 | Ctrl+Shift+N / F2 | Create a folder / rename the selection |
 | Ctrl+C / Ctrl+V | Copy / paste files |
 | F5 / Esc | Refresh folder / stop search or leave results |

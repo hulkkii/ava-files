@@ -11,6 +11,10 @@ public partial class MainWindow
     static string ArchiveAwareParent(string path) => (ArchiveLocation.IsArchiveLocation(path)
         ? ArchiveLocation.Parse(path).ParentAddress : Path.GetDirectoryName(path)) ?? "";
 
+    static string FolderEntryPath(string path) =>
+        ArchiveLocation.IsArchiveLocation(path) && ArchiveLocation.Parse(path) is { MemberPath.Length: 0 } archive
+            ? archive.ArchivePath : path;
+
     static string ArchiveAwareAddress(string path, string current, string home)
     {
         if (ArchiveLocation.IsArchiveLocation(path)) return ArchiveLocation.Parse(path).ToString();

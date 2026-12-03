@@ -85,6 +85,7 @@ public partial class MainWindow
             ,
             (Key.T, true, _) => () => NewTab(this, new()),
             (Key.W, true, _) => () => CloseTab(tab),
+            (Key.Back, _, KeyModifiers.None) when Files.IsKeyboardFocusWithin => () => Back(this, new()),
             (Key.Left, _, KeyModifiers.Alt) => () => Back(this, new()),
             (Key.Right, _, KeyModifiers.Alt) => () => Forward(this, new()),
             (Key.Up, _, KeyModifiers.Alt) => () => Up(this, new()),
