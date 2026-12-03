@@ -143,7 +143,11 @@ static class GitSearchChecks
                 wait(() => includeIgnored.IsChecked == true && !notice.IsVisible &&
                     files.Items.OfType<Entry>().Any(hit => hit.Name == "ignored needle.ignored"), "the .gitignore chip includes ignored files");
                 includeIgnored.IsChecked = false;
+                wait(() => notice.IsVisible && !files.Items.OfType<Entry>().Any(hit => hit.Name == "ignored needle.ignored"),
+                    "clearing a filter checkbox searches again");
                 Find<CheckBox>("RepoScope").IsChecked = false;
+                wait(() => status.Text!.StartsWith("1 matching item") && files.Items.OfType<Entry>().Single().Name == "untracked needle.md",
+                    "turning Repo root off searches the folder again");
                 Find<TextBox>("Glob").Text = "*.txt";
 
                 files.Focus();

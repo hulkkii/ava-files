@@ -60,11 +60,25 @@ public partial class MainWindow
             UpdateFilterLabels();
         };
         Glob.TextChanged += (_, _) => UpdateFilterLabels();
-        // Switching between contents and file names stops a running search and searches again in the new mode.
-        Mode.SelectionChanged += async (_, _) =>
+        // Changing the mode or a filter while results show stops a running search and searches again. Several changes
+        // at once (Clear all, or Repo root turning Changed files off) run one search.
+        Mode.SelectionChanged += (_, _) => QueueFilterSearch();
+        foreach (var filter in new[] { MatchCase, UseRegex, LargeFiles, IncludeIgnored, RepoScope, ChangedScope })
+            filter.IsCheckedChanged += (_, _) => QueueFilterSearch();
+    }
+
+    bool filterSearchQueued;
+
+    void QueueFilterSearch()
+    {
+        if (!results || string.IsNullOrEmpty(Query.Text) || filterSearchQueued) return;
+        filterSearchQueued = true;
+        // A command that changes a filter and then searches, such as a chip, clears the flag so this one doesn't repeat it.
+        Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
         {
-            if (results && !string.IsNullOrEmpty(Query.Text)) await Search();
-        };
+            if (!filterSearchQueued) return;
+            await Search();
+        }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
     void UpdateFilterLabels()

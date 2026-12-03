@@ -858,6 +858,7 @@ public partial class MainWindow : Window
 
     async Task Search(bool automatic = false)
     {
+        filterSearchQueued = false;
         searchDelay?.Cancel();
         if (string.IsNullOrEmpty(Query.Text)) { await Browse(tab.Folder); Query.Focus(); return; }
         DismissDetachedGitPreview();
