@@ -875,6 +875,7 @@ public partial class MainWindow : Window
         ResultsHeading.IsVisible = true;
         ResultsHeading.Text = changedOnly ? "Reading changed files…" : $"Searching in {ArchiveAwareName(options.Root)}…";
         searching = results = true;
+        UpdateFilterLabels();
         ExitSearch.IsVisible = true; ShowScanning(true);
         Files.SelectedItems?.Clear();
         rows.Clear(); visibleHits.Clear(); Files.ItemsSource = visibleHits; EmptyMessage.Text = ""; Status.Text = $"Searching {tab.Folder}…";
@@ -976,6 +977,7 @@ public partial class MainWindow : Window
             if (capped && indexCoverage.Summary.Length > 0)
                 EverythingCoverageText.Text += " · The search stopped at the result limit.";
             ShowSkippedRepositories(coverage.SkippedRepositories);
+            ShowIgnored(options, coverage);
             if (rows.Count == 0) ShowNoMatches(options, coverage, changedOnly);
             ResultsHeading.IsVisible = false;
             Status.Text = capped ? "Showing the first 10,000 matches. Narrow your search to see more." : summary;
@@ -988,6 +990,7 @@ public partial class MainWindow : Window
             {
                 ResultsHeading.IsVisible = false;
                 ShowSkippedRepositories(coverage.SkippedRepositories);
+                ShowIgnored(options, coverage);
                 Status.Text = $"Search stopped · partial results   ·   {rows.Count:N0} matches";
             }
         }

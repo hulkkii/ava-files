@@ -39,7 +39,7 @@ Search scans on demand and streams results. Select **Over 16 MiB** to include la
 
 ### Search a repository
 
-Inside a Git worktree, Ava Files uses Git’s ignore rules, including nested `.gitignore` files. **Filters → Repo root** searches the whole worktree from a subfolder. **Include ignored files** lets you search generated output. A search started inside an ignored folder, such as `bin` or `release`, searches all of that folder. Hidden files have their own switch. Ignore filtering requires `git` on PATH. Turn on **Include ignored files** to search without it.
+Inside a Git worktree, Ava Files uses Git’s ignore rules, including nested `.gitignore` files. **Filters → Repo root** searches the whole worktree from a subfolder. **Include ignored files** lets you search generated output. A search started inside an ignored folder, such as `bin` or `release`, searches all of that folder. While results show in a worktree, the **Respects .gitignore** chip says the rules apply, and a click includes ignored files. When the rules leave files out, a notice above the results names them with an **Include ignored files** button, and an empty result offers the same retry. Hidden files have their own switch. Ignore filtering requires `git` on PATH. Turn on **Include ignored files** to search without it.
 
 Select a match and press **Ctrl+E** to open its line in VS Code. Set `AVAFILES_EDITOR` to an executable path to choose another editor. Rider, IntelliJ IDEA, Sublime Text and editors accepting VS Code’s `--goto path:line` syntax are supported. **Ctrl+Shift+C** copies the repo-relative path and line, or a path relative to the current folder outside Git.
 

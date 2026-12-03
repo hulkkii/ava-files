@@ -22,7 +22,14 @@ public sealed class RepositoryFilesTests
                 File.WriteAllText(Path.Combine(src.FullName, name), "needle");
             Assert.Equal(repo.FullName, RepositoryFiles.FindRoot(src.FullName));
             var options = new SearchOptions(src.FullName, "needle", true);
-            Assert.Equal(new[] { "good.cs", "keep.tmp" }, SearchService.Run(options, default).Select(h => Path.GetFileName(h.Path)).Order());
+            var coverage = new SearchCoverage();
+            Assert.Equal(new[] { "good.cs", "keep.tmp" }, SearchService.Run(options, default, coverage).Select(h => Path.GetFileName(h.Path)).Order());
+            // The ignored bin folder counts once, and test.tmp once. keep.tmp is un-ignored by the nested rule.
+            Assert.Equal(2, coverage.IgnoredEntries);
+            Assert.Equal(new[] { "bin", "test.tmp" }, coverage.IgnoredExamples.Select(Path.GetFileName).Order());
+            var noRules = new SearchCoverage();
+            _ = SearchService.Run(options with { IncludeIgnored = true }, default, noRules).ToList();
+            Assert.Equal(0, noRules.IgnoredEntries);
             Assert.Equal(4, SearchService.Run(options with { IncludeIgnored = true }, default).Count());
             var nested = src.CreateSubdirectory("nested");
             using var innerGit = Process.Start(new ProcessStartInfo("git", "init -q") { WorkingDirectory = nested.FullName })!;
@@ -32,8 +39,11 @@ public sealed class RepositoryFilesTests
             Assert.Equal(2, SearchService.Run(options, default).Count());
             string[] indexed = ["bin/test.cs", "test.tmp", "keep.tmp", "good.cs", "nested/private.txt"];
             var candidates = indexed.Select(name => Path.Combine(src.FullName, name));
+            var indexCoverage = new SearchCoverage();
             Assert.Equal(new[] { "good.cs", "keep.tmp" },
-                IndexedFiles.InScope(candidates, options, default).Select(file => file.Name).Order());
+                IndexedFiles.InScope(candidates, options, default, indexCoverage).Select(file => file.Name).Order());
+            // bin, test.tmp and the nested repository's private.txt.
+            Assert.Equal(3, indexCoverage.IgnoredEntries);
             Assert.Equal(indexed.Length, IndexedFiles.InScope(candidates, options with { IncludeIgnored = true }, default).Count());
             // Searching inside an ignored folder, such as build output the user opened, searches all of it.
             string bin = Path.Combine(src.FullName, "bin");

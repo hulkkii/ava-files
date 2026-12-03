@@ -48,6 +48,18 @@ public sealed class SearchCoverage
     {
         if (!skippedRepositories.Any(repo => repo.Path == path)) skippedRepositories.Add(new(path, reason));
     }
+
+    readonly List<string> ignoredExamples = [];
+    int ignoredEntries;
+    /// <summary>Files and folders left out by Git ignore rules. An ignored folder counts once, not per file inside it.</summary>
+    public int IgnoredEntries => Volatile.Read(ref ignoredEntries);
+    /// <summary>The first few ignored paths, in traversal order.</summary>
+    public IReadOnlyList<string> IgnoredExamples { get { lock (ignoredExamples) return ignoredExamples.ToArray(); } }
+    internal void SkipIgnored(string path)
+    {
+        Interlocked.Increment(ref ignoredEntries);
+        lock (ignoredExamples) if (ignoredExamples.Count < 3) ignoredExamples.Add(path);
+    }
 }
 
 public static partial class SearchService
@@ -184,10 +196,14 @@ public static partial class SearchService
                 }
 
                 var entry = entries.Current;
-                if (directory.Ignored != null && (directory.Ignored.Contains(entry.FullName) || entry.Name == ".git")) continue;
-                if (!includeHidden && (entry.Name.StartsWith('.') ||
-                    (entry.Attributes & FileAttributes.Hidden) != 0))
+                bool hidden = entry.Name.StartsWith('.') || (entry.Attributes & FileAttributes.Hidden) != 0;
+                if (directory.Ignored != null && (entry.Name == ".git" || directory.Ignored.Contains(entry.FullName)))
+                {
+                    // Hidden entries the search leaves out anyway don't count as ignored.
+                    if (entry.Name != ".git" && (includeHidden || !hidden)) coverage.SkipIgnored(entry.FullName);
                     continue;
+                }
+                if (!includeHidden && hidden) continue;
 
                 yield return entry;
 

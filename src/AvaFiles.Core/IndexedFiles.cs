@@ -28,8 +28,10 @@ public static class IndexedFiles
             if (!FileSystemName.MatchesSimpleExpression(string.IsNullOrEmpty(options.Glob) ? "*" : options.Glob, file.Name, !options.MatchCase)
                 || !seen.Add(file.FullName) || file.Directory == null) continue;
             var parent = ResolveDirectory(file.Directory);
-            if (parent.Allowed && parent.Rules?.Contains(file.FullName) != true &&
-                !(parent.Rules != null && file.Name == ".git") && Eligible(file, !options.IncludeHidden)) yield return file;
+            if (!parent.Allowed || parent.Rules != null && file.Name == ".git") continue;
+            bool eligible = Eligible(file, !options.IncludeHidden);
+            if (parent.Rules?.Contains(file.FullName) == true) { if (eligible) coverage?.SkipIgnored(file.FullName); }
+            else if (eligible) yield return file;
         }
 
         (bool Allowed, HashSet<string>? Rules) ResolveDirectory(DirectoryInfo directory)
@@ -46,8 +48,10 @@ public static class IndexedFiles
             while (pending.TryPop(out var child))
             {
                 token.ThrowIfCancellationRequested();
-                state.Allowed = state.Allowed && state.Rules?.Contains(child.FullName) != true &&
-                    !(state.Rules != null && child.Name == ".git") && Eligible(child, !options.IncludeHidden);
+                bool eligible = state.Allowed && !(state.Rules != null && child.Name == ".git") && Eligible(child, !options.IncludeHidden);
+                bool ignored = eligible && state.Rules?.Contains(child.FullName) == true;
+                if (ignored) coverage?.SkipIgnored(child.FullName); // Once per ignored folder: its state is cached.
+                state.Allowed = eligible && !ignored;
                 if (state.Allowed && !options.IncludeIgnored && RepositoryFiles.IsRoot(child.FullName))
                 {
                     // A nested repository Git refuses to read is skipped, as in the folder scan.

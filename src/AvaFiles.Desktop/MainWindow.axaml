@@ -162,6 +162,14 @@
       <StackPanel>
        <TextBlock Name="ResultsHeading" IsVisible="False" Classes="caption" Margin="18,4,14,5"/>
        <TextBlock Name="EverythingCoverageText" IsVisible="False" Classes="muted" TextWrapping="Wrap" Margin="18,0,18,5"/>
+       <Border Name="IgnoredNotice" IsVisible="False" Classes="notice">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+         <Path Data="{StaticResource IconInfo}" Classes="icon notice-icon" VerticalAlignment="Center"/>
+         <TextBlock Grid.Column="1" Name="IgnoredNoticeText" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+         <Button Grid.Column="2" Name="IncludeIgnoredButton" Classes="quiet" Content="Include ignored files" Padding="8,2" MinHeight="24" VerticalAlignment="Center" VerticalContentAlignment="Center"
+                 ToolTip.Tip="Search again without Git ignore rules" Click="IncludeIgnoredClick"/>
+        </Grid>
+       </Border>
        <Border Name="SkippedRepositories" IsVisible="False" Classes="notice">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
          <Path Data="{StaticResource IconWarning}" Classes="icon notice-icon" VerticalAlignment="Center"/>

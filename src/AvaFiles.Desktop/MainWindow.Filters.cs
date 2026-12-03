@@ -84,14 +84,34 @@ public partial class MainWindow
                 RepoScope.IsChecked = ChangedScope.IsChecked = IncludeIgnored.IsChecked = false;
             Glob.Text = "";
         });
+        // While results show, a search inside a Git worktree says that it follows .gitignore. A click turns that off.
+        if (results && IncludeIgnored.IsChecked != true && ChangedScope.IsChecked != true && InRepository(tab.Folder))
+        {
+            Chip("Respects .gitignore", () => IncludeIgnored.IsChecked = true,
+                "The search skips files that .gitignore excludes. Click to include them.");
+            var info = ActiveFilters.Children[^1];
+            ActiveFilters.Children.Remove(info);
+            ActiveFilters.Children.Insert(0, info);
+        }
     }
 
-    void Chip(string label, Action clear)
+    (string Folder, bool Repository) repositoryCheck;
+
+    /// <summary>Whether the folder is in a Git worktree. The answer is kept for the last folder asked.</summary>
+    bool InRepository(string folder)
+    {
+        if (repositoryCheck.Folder != folder)
+            repositoryCheck = (folder, !ArchiveLocation.IsArchiveLocation(folder) && RepositoryFiles.FindRoot(folder) != null);
+        return repositoryCheck.Repository;
+    }
+
+    /// <summary>A filter chip. One with a description is an option to turn on rather than an active filter to remove.</summary>
+    void Chip(string label, Action clear, string? turnOn = null)
     {
         var chip = new Button
         {
-            Content = $"{label}   ×",
-            Classes = { "active" },
+            Content = turnOn == null ? $"{label}   ×" : label,
+            Classes = { turnOn == null ? "active" : "quiet" },
             MinHeight = 22,
             Padding = new Avalonia.Thickness(7, 1),
             Margin = new Avalonia.Thickness(0, 0, 4, 4),
@@ -99,7 +119,7 @@ public partial class MainWindow
             FontSize = 12
         };
         chip.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Delete) { e.Handled = true; chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); } };
-        string description = label == "Clear all" ? "Clear all filters" : $"Remove {label}";
+        string description = turnOn ?? (label == "Clear all" ? "Clear all filters" : $"Remove {label}");
         AutomationProperties.SetName(chip, description);
         ToolTip.SetTip(chip, description);
         chip.Click += async (_, _) =>
@@ -118,8 +138,34 @@ public partial class MainWindow
         ErrorBox.IsVisible = RecoverButton.IsVisible = RecoveryHint.IsVisible = false;
         EmptyMessage.Text = "";
         EverythingCoverageText.IsVisible = false;
-        SkippedRepositories.IsVisible = false;
+        SkippedRepositories.IsVisible = IgnoredNotice.IsVisible = false;
         Query.ClearValue(BorderBrushProperty);
+        UpdateFilterLabels();
+    }
+
+    /// <summary>Says how many Git-ignored files and folders a search with results left out, and offers to include them.</summary>
+    void ShowIgnored(SearchOptions options, SearchCoverage coverage)
+    {
+        int count = coverage.IgnoredEntries;
+        IgnoredNotice.IsVisible = count > 0 && rows.Count > 0 && !options.IncludeIgnored;
+        if (!IgnoredNotice.IsVisible) return;
+        IgnoredNoticeText.Text = $"Skipped {IgnoredSummary(coverage)} that .gitignore excludes";
+        ToolTip.SetTip(IgnoredNoticeText, string.Join("\n", coverage.IgnoredExamples) + (count > coverage.IgnoredExamples.Count ? "\n…" : ""));
+    }
+
+    /// <summary>"3 ignored items: bin, obj, release" with up to three names.</summary>
+    static string IgnoredSummary(SearchCoverage coverage)
+    {
+        int count = coverage.IgnoredEntries;
+        string names = string.Join(", ", coverage.IgnoredExamples.Select(Path.GetFileName));
+        return $"{count:N0} {(count == 1 ? "item" : "items")} ({names}{(count > coverage.IgnoredExamples.Count ? ", …" : "")})";
+    }
+
+    async void IncludeIgnoredClick(object? sender, RoutedEventArgs e)
+    {
+        IncludeIgnored.IsChecked = true;
+        Query.Focus();
+        await Search();
     }
 
     void ShowNoMatches(SearchOptions options, SearchCoverage coverage, bool changedOnly)
@@ -137,8 +183,10 @@ public partial class MainWindow
         if (coverage.IncompleteFiles > 0) details.Add($"{coverage.IncompleteFiles:N0} binary or unreadable files");
         if (coverage.LongLines > 0) details.Add($"{coverage.LongLines:N0} oversized lines");
         if (coverage.RegexTimeouts > 0) details.Add($"{coverage.RegexTimeouts:N0} regex timeouts");
+        bool ignored = coverage.IgnoredEntries > 0 && !options.IncludeIgnored;
+        if (ignored) RecoveryHint.Text += $"\nSkipped {IgnoredSummary(coverage)} that .gitignore excludes.";
         if (details.Count > 0) RecoveryHint.Text += "\n" + string.Join("  ·  ", details);
-        RecoverButton.Content = pattern ? "Search all file types" : coverage.LargeFilesSkipped > 0 ? "Include large files" : options.MatchCase || options.Regex ? "Try a plain text search" : "Edit search";
+        RecoverButton.Content = ignored ? "Include ignored files" : pattern ? "Search all file types" : coverage.LargeFilesSkipped > 0 ? "Include large files" : options.MatchCase || options.Regex ? "Try a plain text search" : "Edit search";
         RecoveryHint.IsVisible = RecoverButton.IsVisible = true;
     }
 

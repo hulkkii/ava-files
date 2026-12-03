@@ -108,6 +108,42 @@ static class GitSearchChecks
                 ClickAt(ChangedChip());
                 wait(() => changed.IsChecked == false && status.Text == "0 matching items", "remove changed scope with a pointer");
 
+                // Ignored files: a notice with results, a recovery button without, and a chip that turns the rules off.
+                var includeIgnored = Find<CheckBox>("IncludeIgnored");
+                var notice = Find<Border>("IgnoredNotice");
+                var recover = Find<Button>("RecoverButton");
+                Find<TextBox>("Glob").Text = "";
+                Find<CheckBox>("RepoScope").IsChecked = true;
+                query.Text = "needle";
+                query.Focus();
+                Key(PhysicalKey.Enter);
+                wait(() => status.Text!.Contains("matching items") && notice.IsVisible, "a search with results reports ignored items");
+                check(Find<TextBlock>("IgnoredNoticeText").Text == "Skipped 1 item (ignored needle.ignored) that .gitignore excludes" &&
+                    filters.Children.OfType<Button>().First() is { } first && Equals(first.Content, "Respects .gitignore"),
+                    "the notice names the ignored file and the first chip says the search respects .gitignore");
+                if (capture != null) ViewChecks.Save(window, capture, "search-ignored-notice");
+                query.Text = "ignored needle";
+                Key(PhysicalKey.Enter);
+                wait(() => status.Text!.StartsWith("0 matching items") && recover.IsVisible, "no matches when only an ignored file matches");
+                check(Equals(recover.Content, "Include ignored files") && !notice.IsVisible &&
+                    Find<TextBlock>("RecoveryHint").Text!.Contains("Skipped 1 item (ignored needle.ignored)"),
+                    "an empty result offers to include ignored files");
+                recover.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                wait(() => status.Text!.StartsWith("1 matching item"), "the recovery searches ignored files");
+                check(includeIgnored.IsChecked == true && !notice.IsVisible &&
+                    !filters.Children.OfType<Button>().Any(chip => Equals(chip.Content, "Respects .gitignore")),
+                    "including ignored files hides the notice and the .gitignore chip");
+                includeIgnored.IsChecked = false;
+                query.Text = "needle";
+                Key(PhysicalKey.Enter);
+                wait(() => notice.IsVisible, "ignored notice again");
+                filters.Children.OfType<Button>().Single(chip => Equals(chip.Content, "Respects .gitignore")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                wait(() => includeIgnored.IsChecked == true && !notice.IsVisible &&
+                    files.Items.OfType<Entry>().Any(hit => hit.Name == "ignored needle.ignored"), "the .gitignore chip includes ignored files");
+                includeIgnored.IsChecked = false;
+                Find<CheckBox>("RepoScope").IsChecked = false;
+                Find<TextBox>("Glob").Text = "*.txt";
+
                 files.Focus();
                 Key(PhysicalKey.P, RawInputModifiers.Control);
                 Key(PhysicalKey.Tab);
