@@ -16,6 +16,7 @@ public sealed class BreadcrumbBar : Border
     string? location;
     TextBox? editor;
     Func<string, Task>? navigate;
+    Action<Button, string>? acceptDrop;
 
     public BreadcrumbBar()
     {
@@ -38,10 +39,12 @@ public sealed class BreadcrumbBar : Border
         Tapped += (_, e) => { if (e.Source == this || e.Source == trail) Edit(); };
     }
 
-    internal void Connect(TextBox address, Func<string, Task> open)
+    /// <param name="drop">Lets each folder segment take dropped files.</param>
+    internal void Connect(TextBox address, Func<string, Task> open, Action<Button, string>? drop = null)
     {
         editor = address;
         navigate = open;
+        acceptDrop = drop;
         address.PropertyChanged += (_, e) =>
         {
             if (e.Property == IsKeyboardFocusWithinProperty || e.Property == TextBox.TextProperty)
@@ -119,6 +122,7 @@ public sealed class BreadcrumbBar : Border
             ToolTip.SetTip(part, current ? $"{path} · Edit path (Ctrl+L)" : path);
             AutomationProperties.SetName(part, current ? $"Edit path, {label}" : $"Go to {label}");
             part.Click += async (_, _) => { if (current) Edit(); else await navigate!(path); };
+            acceptDrop?.Invoke(part, path);
             double partWidth = MeasureButton(part);
             double reserve = i > 0 ? overflowWidth + separatorWidth : 0;
             double remaining = width - used - reserve;

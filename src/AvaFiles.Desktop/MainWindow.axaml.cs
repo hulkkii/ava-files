@@ -71,14 +71,14 @@ public partial class MainWindow : Window
         InitializePaneSizing();
         InitializeFileColumns();
         InitializeGitStatus();
-        Breadcrumbs.Connect(Address, async path => { Files.Focus(); await Browse(path); });
+        Breadcrumbs.Connect(Address, async path => { Files.Focus(); await Browse(path); }, AcceptCrumbDrops);
         OtherBreadcrumbs.Connect(OtherAddress, async path =>
         {
             var initialFocus = FocusManager?.GetFocusedElement();
             await BrowseOther(path);
             var focus = FocusManager?.GetFocusedElement();
             if (OtherPane.IsVisible && (focus == null || focus == initialFocus)) OtherFiles.Focus();
-        });
+        }, AcceptCrumbDrops);
         EnableNameNavigation(Files);
         EnableNameNavigation(OtherFiles);
         primarySelectionRectangle = new(Files, FilesSelectionOverlay);

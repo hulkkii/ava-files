@@ -1,10 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaFiles.Desktop;
 
@@ -21,6 +23,8 @@ static class FileDragChecks
             string archive = Directory.CreateDirectory(Path.Combine(root, "Archive")).FullName;
             foreach (string name in new[] { "a.txt", "b.txt", "c.txt", "d.txt" })
                 File.WriteAllText(Path.Combine(root, name), name);
+            string many = fixture.CreateSubdirectory("Many").FullName;
+            for (int i = 0; i < 80; i++) File.WriteAllText(Path.Combine(many, $"File {i:00}.txt"), "");
 
             var window = new MainWindow(root, fixture.CreateSubdirectory("Settings").FullName) { Width = 1280, Height = 720 };
             window.Show();
@@ -165,6 +169,64 @@ static class FileDragChecks
                 }, "the pin is arranged");
                 Drop(At(pin, pin.Bounds.Width / 2, pin.Bounds.Height / 2), Paths("d.txt"));
                 wait(() => File.Exists(Path.Combine(inbox, "d.txt")) && files.ItemCount == 3, "a drop on a pinned folder moves the file there");
+
+                void Open(string folder, int count)
+                {
+                    Find<TextBox>("Address").Text = folder;
+                    Find<TextBox>("Address").Focus();
+                    window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                    wait(() => files.ItemCount == count, $"{Path.GetFileName(folder)} opens");
+                    files.Focus();
+                }
+                Open(inbox, 2);
+                var crumbs = Find<BreadcrumbBar>("Breadcrumbs");
+                Button? parent = null;
+                wait(() =>
+                {
+                    window.UpdateLayout();
+                    using var frame = window.CaptureRenderedFrame();
+                    parent = crumbs.IsEffectivelyVisible ? crumbs.GetVisualDescendants().OfType<Button>()
+                        .FirstOrDefault(button => Equals(ToolTip.GetTip(button), root)) : null;
+                    return parent?.Bounds.Width > 0;
+                }, "the parent folder breadcrumb is arranged");
+                var data = new DataTransfer();
+                var dragged = new DataTransferItem();
+                dragged.Set(FileDrag.PathFormat, Path.Combine(inbox, "d.txt"));
+                data.Add(dragged);
+                Drop(At(parent!, parent!.Bounds.Width / 2, parent.Bounds.Height / 2), data,
+                    hovering: () => check(parent.Classes.Contains("drop-target"), "the breadcrumb under the pointer is highlighted"));
+                wait(() => File.Exists(Path.Combine(root, "d.txt")) && files.ItemCount == 1, "a drop on a parent breadcrumb moves the file up");
+                check(!parent.Classes.Contains("drop-target"), "the breadcrumb highlight clears after the drop");
+
+                Open(many, 80);
+                var viewport = ((ScrollViewer)files.Scroll!).GetVisualDescendants().OfType<ScrollContentPresenter>().Single();
+                var viewer = (ScrollViewer)files.Scroll!;
+                wait(() => viewport.Bounds.Height > 0 && viewer.Offset.Y == 0, "the long folder is arranged at the top");
+                var bottom = At(viewport, 120, viewport.Bounds.Height - 6);
+                var hover = Paths("c.txt");
+                window.DragDrop(bottom, RawDragEventType.DragEnter, hover, DragDropEffects.Copy | DragDropEffects.Move, RawInputModifiers.None);
+                window.DragDrop(bottom, RawDragEventType.DragOver, hover, DragDropEffects.Copy | DragDropEffects.Move, RawInputModifiers.None);
+                wait(() =>
+                {
+                    // Executing a dispatcher job also promotes due timers in the headless loop.
+                    Dispatcher.UIThread.Post(static () => { });
+                    return viewer.Offset.Y > 60;
+                }, "a drag held near the bottom edge scrolls the pane");
+                window.DragDrop(bottom, RawDragEventType.DragLeave, hover, DragDropEffects.Copy | DragDropEffects.Move, RawInputModifiers.None);
+                double stopped = viewer.Offset.Y;
+                Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(150);
+                Dispatcher.UIThread.RunJobs();
+                check(viewer.Offset.Y == stopped, "the pane stops scrolling when the drag leaves");
+                var top = At(viewport, 120, 4);
+                window.DragDrop(top, RawDragEventType.DragEnter, hover, DragDropEffects.Copy | DragDropEffects.Move, RawInputModifiers.None);
+                window.DragDrop(top, RawDragEventType.DragOver, hover, DragDropEffects.Copy | DragDropEffects.Move, RawInputModifiers.None);
+                wait(() =>
+                {
+                    Dispatcher.UIThread.Post(static () => { });
+                    return viewer.Offset.Y < stopped;
+                }, "a drag held near the top edge scrolls back up");
+                window.DragDrop(top, RawDragEventType.DragLeave, hover, DragDropEffects.Copy | DragDropEffects.Move, RawInputModifiers.None);
             }
             finally { window.Close(); }
         }
