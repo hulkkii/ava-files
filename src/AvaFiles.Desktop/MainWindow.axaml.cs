@@ -60,9 +60,14 @@ public partial class MainWindow : Window
         InitializeComponent();
         if (OperatingSystem.IsWindows()) UseWindowsTitleBar();
         OpenRiverCode = uri => RiverCodeDraft.Open(uri, Launcher.LaunchUriAsync);
-        tab = new(Directory.Exists(start) ? Path.GetFullPath(start!) : home);
+        // Explorer passes a drive root as "C:\" in quotes, which arrives as C:" after argument parsing.
+        start = start?.Trim().TrimEnd('"');
+        if (start is { Length: 2 } && start[1] == ':') start += Path.DirectorySeparatorChar;
         string? startArchive = start != null && ArchiveLocation.IsZipFile(start) && File.Exists(start)
             ? Path.GetFullPath(start) : null;
+        // A file path opens its folder with the file selected, the way Explorer reveals a file.
+        string? startFile = startArchive == null && File.Exists(start) ? Path.GetFullPath(start!) : null;
+        tab = new(Directory.Exists(start) ? Path.GetFullPath(start!) : startFile != null ? Path.GetDirectoryName(startFile)! : home);
         tabs.Add(tab);
         LoadPins();
         try { SetTheme(File.Exists(ThemeFile) && File.ReadAllText(ThemeFile).Trim() == "light"); }
@@ -149,7 +154,7 @@ public partial class MainWindow : Window
         CodeView.TextArea.Bind(AvaloniaEdit.Editing.TextArea.SelectionBrushProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("RiverTextSelection"));
         CodeView.TextArea.SelectionForeground = null;
         CodeView.TextArea.LeftMargins.Add(new Border { Width = 7, IsHitTestVisible = false });
-        Opened += async (_, _) => await Browse(startArchive ?? tab.Folder);
+        Opened += async (_, _) => await Browse(startArchive ?? tab.Folder, select: startFile);
         Activated += (_, _) => { UpdatePasteState(); RefreshDriveSpace(); };
         UpdatePasteState();
         Closed += (_, _) => { searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };

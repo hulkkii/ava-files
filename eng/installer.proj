@@ -1,0 +1,34 @@
+<!-- Builds the per-user Windows installer: dotnet msbuild eng/installer.proj [-p:Version=1.4.0] [-p:Makensis=path\to\makensis.exe] -->
+<Project DefaultTargets="Installer">
+  <PropertyGroup>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</RepoRoot>
+    <InstallerDir>$(RepoRoot)/artifacts/installer</InstallerDir>
+    <PublishDir>$(InstallerDir)/publish</PublishDir>
+    <Makensis Condition="'$(Makensis)' == '' and Exists('$(MSBuildProgramFiles32)\NSIS\makensis.exe')">$(MSBuildProgramFiles32)\NSIS\makensis.exe</Makensis>
+    <Makensis Condition="'$(Makensis)' == ''">makensis</Makensis>
+  </PropertyGroup>
+
+  <Target Name="ResolveVersion" Condition="'$(Version)' == ''">
+    <!-- Without -p:Version, use the latest release tag, for example v1.3.0. -->
+    <Exec WorkingDirectory="$(RepoRoot)" Command="git describe --tags --abbrev=0" ConsoleToMSBuild="true" StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="LatestTag" />
+    </Exec>
+    <PropertyGroup>
+      <Version>$(LatestTag.TrimStart('v'))</Version>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="Installer" DependsOnTargets="ResolveVersion">
+    <PropertyGroup>
+      <NumericVersion>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+\.\d+').Value)</NumericVersion>
+      <InstallerFile>$(InstallerDir)/AvaFiles-Setup-$(Version)-x64.exe</InstallerFile>
+    </PropertyGroup>
+    <Error Condition="'$(NumericVersion)' == ''" Text="Version '$(Version)' must start with major.minor.patch, for example 1.4.0." />
+    <RemoveDir Directories="$(PublishDir)" />
+    <Exec WorkingDirectory="$(RepoRoot)"
+          Command="dotnet publish src/AvaFiles.Desktop -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:Version=$(Version) -o &quot;$(PublishDir)&quot;" />
+    <Exec WorkingDirectory="$(MSBuildThisFileDirectory)installer"
+          Command="&quot;$(Makensis)&quot; /V2 /INPUTCHARSET UTF8 /DVERSION=$(Version) /DVERSION_QUAD=$(NumericVersion).0 /DPUBLISH_DIR=&quot;$(PublishDir)&quot; /DOUT_FILE=&quot;$(InstallerFile)&quot; AvaFiles.nsi" />
+    <Message Importance="high" Text="Installer: $(InstallerFile)" />
+  </Target>
+</Project>

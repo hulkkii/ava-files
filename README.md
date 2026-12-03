@@ -4,7 +4,24 @@ Ava Files is an Avalonia desktop file explorer with recursive text search. Open 
 
 ## Run Ava Files
 
-Extract the Windows x64 release ZIP and run `AvaFiles.Desktop.exe`. The packaged app requires the x64 .NET 10 runtime, version 10.0.4 or later in the 10.0 series.
+On Windows, run `AvaFiles-Setup-<version>-x64.exe`. It installs Ava Files for your account only, without administrator rights, into `%LOCALAPPDATA%\Programs\Ava Files`, and includes the .NET runtime. The installer adds Ava Files to the Start menu and an `ava-files` command to your PATH. It can also add **Open in Ava Files** to Explorer's folder menu. Uninstall it from **Settings → Apps**; your settings and pins in `%LOCALAPPDATA%\AvaFiles` stay.
+
+Alternatively, extract the Windows x64 release ZIP and run `AvaFiles.Desktop.exe`. The ZIP build requires the x64 .NET 10 runtime, version 10.0.4 or later in the 10.0 series.
+
+### Open Ava Files from another app
+
+Pass a folder to open it, or a file to open its folder with the file selected:
+
+```sh
+ava-files "C:\Projects\site"
+ava-files "C:\Projects\site\README.md"
+```
+
+An app can check whether Ava Files is installed in any of these ways:
+
+- Look for the `ava-files` command on PATH, the way editors are found by their `code` or `zed` commands. The command is `bin\ava-files.cmd` in the install folder.
+- Read the default value of `HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\ava-files.exe`, which is the full path to `AvaFiles.Desktop.exe`.
+- Read `InstallLocation` and `DisplayVersion` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\AvaFiles`.
 
 To build and run from source, install the .NET 10 SDK and run this command from the project root. Append a folder path after `--` to choose the starting location.
 
@@ -119,6 +136,12 @@ dotnet msbuild eng/verify.proj
 ```
 
 Add `-p:CaptureScreenshots=true` to save the rendered frames under `artifacts/ui-review/`. See the [UI review skill](.agents/skills/review-avalonia-ui/SKILL.md) for the available states.
+
+To build the Windows installer, install [NSIS](https://nsis.sourceforge.io) 3 and run the command below. It publishes a self-contained Windows x64 build and writes `artifacts/installer/AvaFiles-Setup-<version>-x64.exe`. The version defaults to the latest Git tag. Pass `-p:Version=1.4.0` to set it, and `-p:Makensis=<path>` if `makensis` is not in `Program Files (x86)\NSIS` or on PATH.
+
+```sh
+dotnet msbuild eng/installer.proj -p:Version=1.4.0
+```
 
 To package a framework-dependent Windows x64 build, run
 
