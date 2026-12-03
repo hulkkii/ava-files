@@ -26,7 +26,6 @@ public partial class MainWindow
     TerminalControl? terminal;
     TerminalCommandSpec? terminalCommand;
     double terminalHeight = DefaultTerminalHeight;
-    bool lastPaneOther; // The pane that last had focus, so the toolbar button and cd use its folder.
 
     /// <summary>The shell the drawer starts. Checks replace it with a quick shell; null uses the system default.</summary>
     internal static Func<TerminalCommandSpec>? TerminalShell { get; set; }
@@ -43,8 +42,6 @@ public partial class MainWindow
                 terminalFontSize = Math.Clamp(size, MinTerminalFontSize, MaxTerminalFontSize);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        Listing.GotFocus += (_, _) => lastPaneOther = false;
-        OtherPane.GotFocus += (_, _) => lastPaneOther = true;
         Closed += (_, _) => StopTerminal();
     }
 
@@ -89,7 +86,8 @@ public partial class MainWindow
     void TerminalCdClick(object? sender, RoutedEventArgs e)
     {
         if (terminal is not { HasActiveSession: true }) { ShowTerminal(); return; }
-        terminal.SendInput(ChangeDirectoryCommand(terminalCommand, TerminalFolder()) + "\r");
+        // Clear what the user had typed so far, so it doesn't run together with the cd command.
+        terminal.SendInput(ClearLineKeys(terminalCommand) + ChangeDirectoryCommand(terminalCommand, TerminalFolder()) + "\r");
         terminal.Focus();
     }
 
@@ -117,13 +115,16 @@ public partial class MainWindow
         TerminalDrawer.IsVisible = TerminalSplitter.IsVisible = false;
         TerminalToggle.IsChecked = false;
         if (!hadFocus) return;
-        if (lastPaneOther && OtherPane.IsVisible) OtherFiles.Focus(); else FocusSelectedRow();
+        if (otherPaneActive && OtherPane.IsVisible) OtherFiles.Focus(); else FocusSelectedRow();
     }
+
+    /// <summary>The folder of the pane that last had focus.</summary>
+    string ActiveFolder() => OtherPane.IsVisible && OtherReady && otherPaneActive ? otherFolder! : tab.Folder;
 
     /// <summary>The active pane's folder. Inside a ZIP the shell starts beside the archive.</summary>
     string TerminalFolder()
     {
-        string folder = OtherPane.IsVisible && OtherReady && (OtherPane.IsKeyboardFocusWithin || lastPaneOther) ? otherFolder! : tab.Folder;
+        string folder = ActiveFolder();
         if (ArchiveLocation.IsArchiveLocation(folder))
         {
             try { folder = Path.GetDirectoryName(ArchiveLocation.Parse(folder).ArchivePath)!; }
@@ -176,29 +177,25 @@ public partial class MainWindow
     /// RoyalTerminal 0.6.3 doesn't raise ProcessExited when a Windows shell exits, so the drawer watches the shell
     /// process itself.
     /// </summary>
-    void WatchShell(TerminalControl control, int pid)
+    async void WatchShell(TerminalControl control, int pid)
     {
-        System.Diagnostics.Process process;
-        try { process = System.Diagnostics.Process.GetProcessById(pid); }
-        catch (ArgumentException) { TerminalExited(control, 0); return; } // It already exited.
-        process.EnableRaisingEvents = true;
-        process.Exited += (_, _) =>
+        int code = 0;
+        try
         {
-            int code;
-            try { code = process.ExitCode; }
-            catch (InvalidOperationException) { code = 0; }
-            process.Dispose();
-            Dispatcher.UIThread.Post(() => TerminalExited(control, code));
-        };
-        if (process.HasExited) TerminalExited(control, 0);
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            await process.WaitForExitAsync();
+            code = process.ExitCode;
+        }
+        // The shell already exited, or Windows doesn't let this process read its exit code.
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        TerminalExited(control, code);
     }
 
     /// <summary>When the shell exits (for example after `exit`), the drawer closes and the next Ctrl+J starts a new shell.</summary>
     void TerminalExited(TerminalControl control, int code)
     {
         if (terminal != control) return;
-        terminal = null;
-        TerminalHost.Content = null;
+        StopTerminal();
         Status.Text = code == 0 ? "The terminal closed." : $"The terminal closed with exit code {code}.";
         HideTerminal();
     }
@@ -241,11 +238,18 @@ public partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = ex.Message; }
     }
 
+    /// <summary>Keys that clear the shell's input line: Escape for PowerShell and cmd, Ctrl+E Ctrl+U for POSIX shells.</summary>
+    internal static string ClearLineKeys(TerminalCommandSpec? shell) =>
+        ShellName(shell) is "pwsh" or "powershell" or "cmd" ? "\u001b" : "\u0005\u0015";
+
+    /// <summary>The shell's file name without extension. A Windows path is split on backslashes on every OS.</summary>
+    static string ShellName(TerminalCommandSpec? shell) =>
+        Path.GetFileNameWithoutExtension((shell?.FileName ?? "").Replace('\\', '/').Split('/')[^1]).ToLowerInvariant();
+
     /// <summary>The command that changes the shell's folder, quoted for that shell.</summary>
     internal static string ChangeDirectoryCommand(TerminalCommandSpec? shell, string folder)
     {
-        string name = Path.GetFileNameWithoutExtension(shell?.FileName ?? "").ToLowerInvariant();
-        return name switch
+        return ShellName(shell) switch
         {
             "pwsh" or "powershell" => $"Set-Location -LiteralPath '{folder.Replace("'", "''")}'",
             "cmd" => $"cd /d \"{folder}\"",

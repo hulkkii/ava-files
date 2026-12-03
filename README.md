@@ -125,6 +125,7 @@ Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the syste
 | Ctrl+Enter | Open selected item in its associated application |
 | Ctrl+G | Go to a line in the open code preview |
 | Ctrl+T / Ctrl+W | Open / close a folder tab |
+| Ctrl+N | Open the active pane's folder in a new window |
 | Alt+Left / Alt+Right / Alt+Up | Back / forward / parent folder |
 | Backspace | Back when the file list has focus |
 | Ctrl+Shift+N / F2 | Create a folder / rename the selection |

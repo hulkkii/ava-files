@@ -203,9 +203,8 @@ public partial class MainWindow : Window
         update = folder =>
         {
             bool writable = !ArchiveLocation.IsArchiveLocation(folder);
+            // Paste stays enabled: the clipboard may have changed since the last probe, and Paste reports an empty one.
             paste.IsVisible = newFolder.IsVisible = terminal.IsVisible = writable;
-            paste.IsEnabled = PasteButton.IsEnabled;
-            UpdatePasteState();
         };
         return new ContextMenu { ItemsSource = new[] { paste, newFolder, terminal, refresh } };
     }
@@ -388,19 +387,22 @@ public partial class MainWindow : Window
             int occurrence = occurrences.GetValueOrDefault(folderName) + 1;
             occurrences[folderName] = occurrence;
             string name = occurrence == 1 ? folderName : $"{folderName} · {occurrence}";
+            // A long folder name is trimmed, but the parent and number that tell tabs apart stay visible.
+            string baseName = ArchiveAwareName(item.Folder), suffix = name[baseName.Length..];
             var chip = new StackPanel { Orientation = Orientation.Horizontal };
             var shell = new Border { Child = new Panel { Children = { chip, new Border { Classes = { "tab-accent" } } } }, Classes = { "tab" } };
             var button = new Button
             {
                 Tag = name, Classes = { "quiet", "tab-label" }, MaxWidth = 200,
                 VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                Content = new StackPanel
+                Content = new DockPanel
                 {
-                    Orientation = Orientation.Horizontal,
                     Children =
                     {
-                        new Avalonia.Controls.Shapes.Path { Classes = { "icon", "tab-folder" } },
-                        new TextBlock { Text = name, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+                        new Avalonia.Controls.Shapes.Path { Classes = { "icon", "tab-folder" }, [DockPanel.DockProperty] = Dock.Left },
+                        new TextBlock { Text = suffix, IsVisible = suffix.Length > 0, [DockPanel.DockProperty] = Dock.Right,
+                            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center },
+                        new TextBlock { Text = baseName, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
                             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }
                     }
                 }
@@ -449,6 +451,30 @@ public partial class MainWindow : Window
             choice.Click += async (_, _) => await ActivateTab(item);
             menu.Items.Add(choice);
         }
+    }
+
+    /// <summary>Shows a window opened with Ctrl+N. Checks replace it to inspect the window.</summary>
+    internal static Action<MainWindow> ShowNewWindow { get; set; } = window => window.Show();
+
+    /// <summary>Opens the active pane's folder in a new window, as Ctrl+N does in Explorer. Inside a ZIP it opens the archive.</summary>
+    void NewWindow() => NewWindow(ActiveFolder());
+
+    void NewWindow(string folder)
+    {
+        if (ArchiveLocation.IsArchiveLocation(folder))
+        {
+            try { folder = ArchiveLocation.Parse(folder).ArchivePath; }
+            catch (ArgumentException) { folder = home; }
+        }
+        var window = jumpList != null ? new MainWindow(folder) : new MainWindow(folder, Path.GetDirectoryName(settings)!, everythingIndex);
+        if (WindowState == WindowState.Normal)
+        {
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Width = Bounds.Width;
+            window.Height = Bounds.Height;
+            window.Position = Position + new PixelPoint(32, 32);
+        }
+        ShowNewWindow(window);
     }
 
     async void NewTab(object? sender, RoutedEventArgs e)

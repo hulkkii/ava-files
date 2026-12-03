@@ -16,6 +16,8 @@ static class TerminalChecks
         void wait(Func<bool> ready, string label) => settle(() => { AvaloniaHeadlessPlatform.ForceRenderTimerTick(); return ready(); }, label);
         check(MainWindow.ChangeDirectoryCommand(new TerminalCommandSpec("pwsh.exe", []), @"C:\it's") == @"Set-Location -LiteralPath 'C:\it''s'" &&
               MainWindow.ChangeDirectoryCommand(new TerminalCommandSpec(@"C:\Windows\system32\cmd.exe", []), @"C:\a b") == "cd /d \"C:\\a b\"" &&
+              MainWindow.ClearLineKeys(new TerminalCommandSpec(@"C:\Windows\system32\cmd.exe", [])) == "\u001b" &&
+              MainWindow.ClearLineKeys(new TerminalCommandSpec("/bin/bash", [])) == "\u0005\u0015" &&
               MainWindow.ChangeDirectoryCommand(new TerminalCommandSpec("/bin/bash", []), "/tmp/it's") == "cd '/tmp/it'\\''s'",
             "cd commands quote folders for each shell");
 
@@ -106,10 +108,15 @@ static class TerminalChecks
                 terminal.SendInput($"exit{enter}");
                 wait(() => !drawer.IsVisible && window.Terminal == null, "exiting the shell closes the drawer");
                 window.KeyPressQwerty(PhysicalKey.J, RawInputModifiers.Control);
-                wait(() => drawer.IsVisible && window.Terminal is { HasActiveSession: true } next && next != terminal, "Ctrl+J then starts a new shell");
+                wait(() => drawer.IsVisible && window.Terminal is { HasActiveSession: true, Pty.ChildPid: > 0 } next && next != terminal, "Ctrl+J then starts a new shell");
+                check(!terminal.HasActiveSession,"an exited shell's pseudoconsole is stopped");
             }
-            finally { window.Close(); }
-            check(true, "closing the window stops the shell");
+            finally
+            {
+                using var last = window.Terminal?.Pty is { ChildPid: > 0 } pty ? System.Diagnostics.Process.GetProcessById(pty.ChildPid) : null;
+                window.Close();
+                if (last != null) wait(() => last.HasExited, "closing the window stops the shell");
+            }
         }
         finally
         {

@@ -368,6 +368,18 @@ static void CheckDeveloperWorkflow(MainWindow window, string root)
     Wait(() => list.Items.OfType<Entry>().Any(e => e.FullPath == Path.Combine(dest, "MainWindow.Preview.cs")));
     list.Focus(); Key(PhysicalKey.V, RawInputModifiers.Control);
     Wait(() => list.ItemCount == 2 && !File.Exists(move) && File.Exists(Path.Combine(dest, "cut me.txt")));
+    MainWindow? spawned = null;
+    var showWindow = MainWindow.ShowNewWindow;
+    MainWindow.ShowNewWindow = opened => { spawned = opened; opened.Show(); };
+    try
+    {
+        int tabCount = Find<StackPanel>("Tabs").Children.Count;
+        list.Focus(); Key(PhysicalKey.N, RawInputModifiers.Control);
+        Wait(() => spawned?.FindControl<TextBox>("Address")?.Text == dest);
+        Check(spawned != window && Find<StackPanel>("Tabs").Children.Count == tabCount && !Directory.Exists(Path.Combine(dest, "New folder")),
+            "Ctrl+N opens the active pane's folder in a new window");
+    }
+    finally { spawned?.Close(); MainWindow.ShowNewWindow = showWindow; }
     list.Focus(); Key(PhysicalKey.V, RawInputModifiers.Control);
     Wait(() => status.Text!.Contains("already been moved") || status.Text.Contains("no files"));
 }

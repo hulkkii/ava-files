@@ -95,6 +95,7 @@ public partial class MainWindow
                     new("Open in editor at line", () => EditEntry(other ? OtherFiles.SelectedItem as Entry : Files.SelectedItem as Entry)),
                     new("Copy relative path and line", () => CopyEntryLocation(other ? OtherFiles.SelectedItem as Entry : Files.SelectedItem as Entry, other ? otherFolder! : tab.Folder)),
                     new("Toggle terminal", ToggleTerminal),
+                    new("New window", () => NewWindow(other ? otherFolder! : tab.Folder)),
                     new("Open terminal here", () => OpenTerminal(other ? otherFolder! : tab.Folder)),
                     new("Open worktree in other pane", ChooseWorktree, KeepPickerOpen: true),
                     new(OtherPane.IsVisible ? "Close split pane" : "Split pane", () => ToggleSplit(this, new())),

@@ -95,6 +95,7 @@ public partial class MainWindow
             (Key.Escape, _, _) when searching || searchDelay is { IsCancellationRequested: false } => StopSearch,
             (Key.Escape, _, _) when results => () => Refresh(this, new()),
             (Key.N, _, KeyModifiers.Control | KeyModifiers.Shift) => () => NewFolder(this, new()),
+            (Key.N, _, KeyModifiers.Control or KeyModifiers.Meta) => NewWindow,
             (Key.C, true, _) when !editing => () => Copy(this, new()),
             (Key.V, true, _) when !editing => () => Paste(this, new()),
             (Key.F2, _, _) when !editing => () => Rename(this, new()),
