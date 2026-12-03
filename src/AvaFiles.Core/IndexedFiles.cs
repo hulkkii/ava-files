@@ -12,10 +12,8 @@ public static class IndexedFiles
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         // A null rule set means this directory is outside Git, or ignored files are explicitly included.
         var directories = new Dictionary<string, (bool Allowed, HashSet<string>? Rules)>(comparer);
-        var rootRules = options.IncludeIgnored ||
-            RepositoryFiles.FindRoot(root) is { } repo && options.UnfilteredRepositories?.Contains(repo) == true
-            ? null : RepositoryFiles.Ignored(root, token);
-        directories[root] = (rootRules?.Contains(root) != true && Eligible(new DirectoryInfo(root), false), rootRules);
+        var rootRules = RepositoryFiles.RootRules(root, options.IncludeIgnored, options.UnfilteredRepositories, token);
+        directories[root] = (Eligible(new DirectoryInfo(root), false), rootRules);
         var seen = new HashSet<string>(comparer);
         foreach (var path in paths)
         {

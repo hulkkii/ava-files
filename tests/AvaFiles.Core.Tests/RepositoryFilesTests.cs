@@ -35,8 +35,13 @@ public sealed class RepositoryFilesTests
             Assert.Equal(new[] { "good.cs", "keep.tmp" },
                 IndexedFiles.InScope(candidates, options, default).Select(file => file.Name).Order());
             Assert.Equal(indexed.Length, IndexedFiles.InScope(candidates, options with { IncludeIgnored = true }, default).Count());
-            var insideIgnored = options with { Root = Path.Combine(src.FullName, "bin") };
-            Assert.Empty(SearchService.Run(insideIgnored, default));
+            // Searching inside an ignored folder, such as build output the user opened, searches all of it.
+            string bin = Path.Combine(src.FullName, "bin");
+            File.WriteAllText(Path.Combine(bin, "skip.tmp"), "needle");
+            var insideIgnored = options with { Root = bin };
+            Assert.Equal(new[] { "skip.tmp", "test.cs" }, SearchService.Run(insideIgnored, default).Select(h => Path.GetFileName(h.Path)).Order());
+            Assert.Equal(new[] { "skip.tmp", "test.cs" },
+                IndexedFiles.InScope(new[] { "test.cs", "skip.tmp" }.Select(name => Path.Combine(bin, name)), insideIgnored, default).Select(file => file.Name).Order());
         }
         finally { repo.Delete(true); }
     }

@@ -164,9 +164,7 @@ public static partial class SearchService
         string root, bool includeHidden, bool includeIgnored, CancellationToken token, SearchCoverage coverage,
         IReadOnlySet<string>? unfiltered = null)
     {
-        var ignored = includeIgnored || RepositoryFiles.FindRoot(root) is { } repo && unfiltered?.Contains(repo) == true
-            ? null : RepositoryFiles.Ignored(root, token);
-        if (ignored?.Contains(root) == true) yield break;
+        var ignored = RepositoryFiles.RootRules(root, includeIgnored, unfiltered, token);
         var rootEntries = OpenDirectory(root, coverage);
         if (rootEntries is null)
             yield break;

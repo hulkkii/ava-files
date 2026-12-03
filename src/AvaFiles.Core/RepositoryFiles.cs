@@ -23,6 +23,17 @@ public static class RepositoryFiles
         return null;
     }
 
+    /// <summary>
+    /// The ignore rules for a search root, or null when it is outside Git or ignored files are included. A root that is
+    /// itself ignored, such as build output the user opened, gets no rules: searching it means searching all of it.
+    /// </summary>
+    internal static HashSet<string>? RootRules(string root, bool includeIgnored, IReadOnlySet<string>? unfiltered, CancellationToken token)
+    {
+        if (includeIgnored || FindRoot(root) is { } repo && unfiltered?.Contains(repo) == true) return null;
+        var rules = Ignored(root, token);
+        return rules?.Contains(root) == true ? null : rules;
+    }
+
     // Ask Git for the excluded paths, including nested ignore files and negations.
     // --directory lets the scanner prune a whole ignored subtree in one lookup.
     internal static HashSet<string>? Ignored(string folder, CancellationToken token)
