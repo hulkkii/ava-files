@@ -6,7 +6,11 @@ public partial class MainWindow
 {
     const int FolderPreviewItems = 200;
 
-    sealed record FolderListing(int Folders, int Files, long Bytes, IReadOnlyList<Entry> Shown);
+    const int ReadmeLimit = 32 * 1024;
+    static readonly string[] ReadmeNames = ["README.md", "README.markdown", "README.txt", "README.rst", "README"];
+
+    sealed record FolderListing(int Folders, int Files, long Bytes, IReadOnlyList<Entry> Shown,
+        string? ReadmeName = null, string? ReadmeText = null, bool ReadmeTruncated = false);
 
     /// <summary>
     /// Previews a folder as a summary and its first entries. Reading runs off the UI thread and stops
@@ -39,7 +43,28 @@ public partial class MainWindow
         long bytes = children.Where(entry => !entry.Folder).Sum(entry => Math.Max(entry.Bytes, 0));
         var shown = children.OrderByDescending(entry => entry.Folder).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
             .Take(FolderPreviewItems).ToList();
-        return new(folders, children.Count - folders, bytes, shown);
+        var listing = new FolderListing(folders, children.Count - folders, bytes, shown);
+        var readme = ReadmeNames.Select(name => children.FirstOrDefault(entry => !entry.Folder &&
+            entry.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(entry => entry != null);
+        if (readme == null) return listing;
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            var (text, truncated, _) = readme.IsArchiveMember ? ReadArchiveTextPreview(readme.FullPath, token) : ReadReadme(readme.FullPath);
+            if (text == null) return listing;
+            if (text.Length > ReadmeLimit) { text = text[..ReadmeLimit]; truncated = true; }
+            return listing with { ReadmeName = readme.Name, ReadmeText = text.TrimEnd(), ReadmeTruncated = truncated };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { return listing; }
+    }
+
+    static (string? Text, bool Truncated, string Format) ReadReadme(string path)
+    {
+        using var stream = OpenPreview(path);
+        int size = (int)Math.Min(ReadmeLimit, stream.Length);
+        byte[] bytes = new byte[size];
+        int count = stream.ReadAtLeast(bytes, size, false);
+        return DecodePreviewText(bytes, count, stream.Length > count);
     }
 
     void ShowFolderListing(Entry folder, FolderListing summary)
@@ -58,6 +83,9 @@ public partial class MainWindow
         FolderContents.IsVisible = summary.Shown.Count > 0;
         FolderMore.IsVisible = total > summary.Shown.Count;
         FolderMore.Text = $"Showing {summary.Shown.Count:N0} of {total:N0} items. Open the folder to see all of them.";
+        ReadmeSection.IsVisible = summary.ReadmeText != null;
+        ReadmeName.Text = summary.ReadmeName + (summary.ReadmeTruncated ? " · first 32 KiB" : "");
+        ReadmeText.Text = summary.ReadmeText;
         FolderPreview.Offset = default;
         FolderPreview.IsVisible = true;
         PreviewText.IsVisible = false;

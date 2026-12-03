@@ -254,6 +254,12 @@
           </DataTemplate></ItemsControl.ItemTemplate>
          </ItemsControl>
          <TextBlock Name="FolderMore" Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="False"/>
+         <StackPanel Name="ReadmeSection" Spacing="6" IsVisible="False" Margin="0,6,0,0">
+          <Border Height="1" Background="{DynamicResource RiverBorder}"/>
+          <TextBlock Name="ReadmeName" Classes="caption" Margin="0,4,0,0"/>
+          <SelectableTextBlock Name="ReadmeText" AutomationProperties.Name="README text" TextWrapping="Wrap" FontSize="12"
+                               FontFamily="Cascadia Mono,Consolas,DejaVu Sans Mono,monospace" SelectionBrush="{DynamicResource RiverTextSelection}"/>
+         </StackPanel>
         </StackPanel>
        </ScrollViewer>
       </Panel>

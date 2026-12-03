@@ -15,6 +15,7 @@ static class FolderPreviewChecks
             File.WriteAllText(Path.Combine(project.FullName, "b.cs"), "class B {}");
             File.WriteAllText(Path.Combine(project.FullName, "a.txt"), "alpha");
             File.WriteAllText(Path.Combine(project.FullName, ".hidden"), "hidden");
+            File.WriteAllText(Path.Combine(project.FullName, "README.md"), "# Project\n\nBuild with dotnet.\n");
             var large = Directory.CreateDirectory(Path.Combine(root, "Large"));
             for (int i = 0; i < 205; i++) File.WriteAllText(Path.Combine(large.FullName, $"file {i:000}.txt"), "");
             Directory.CreateDirectory(Path.Combine(root, "Empty"));
@@ -36,17 +37,20 @@ static class FolderPreviewChecks
                 }
 
                 Select("Project");
-                wait(() => preview.IsEffectivelyVisible && summary.Text == "1 folder · 2 files", "folder summary counts visible children");
-                check(contents.Items.OfType<Entry>().Select(entry => entry.Name).SequenceEqual(["src", "a.txt", "b.cs"]),
+                wait(() => preview.IsEffectivelyVisible && summary.Text == "1 folder · 3 files", "folder summary counts visible children");
+                check(contents.Items.OfType<Entry>().Select(entry => entry.Name).SequenceEqual(["src", "a.txt", "b.cs", "README.md"]),
                     "folder contents list folders first, then names");
-                check(Find<TextBlock>("FolderDetail").Text!.StartsWith("15 B in files"), "folder detail sums file sizes");
+                check(Find<TextBlock>("FolderDetail").Text!.StartsWith("45 B in files"), "folder detail sums file sizes");
                 check(!Find<TextBlock>("FolderMore").IsVisible && Equals(Find<Button>("ExternalOpen").Content, "Open folder"),
                     "a short folder has no overflow note and offers Open folder");
                 check(!Find<TextBlock>("PreviewText").IsVisible, "the folder preview replaces the placeholder text");
+                check(Find<StackPanel>("ReadmeSection").IsVisible && Find<TextBlock>("ReadmeName").Text == "README.md" &&
+                    Find<SelectableTextBlock>("ReadmeText").Text == "# Project\n\nBuild with dotnet.", "the folder README appears below its contents");
                 if (capture != null) ViewChecks.Save(window, capture, "folder-preview");
 
                 Select("Large");
                 wait(() => summary.Text == "205 files" && contents.ItemCount == 200, "a large folder shows the first 200 entries");
+                check(!Find<StackPanel>("ReadmeSection").IsVisible, "a folder without a README hides the README section");
                 check(Find<TextBlock>("FolderMore").IsVisible && Find<TextBlock>("FolderMore").Text!.StartsWith("Showing 200 of 205"),
                     "a large folder explains the cap");
 
@@ -55,9 +59,9 @@ static class FolderPreviewChecks
                     "an empty folder says so");
 
                 Select("Project");
-                wait(() => summary.Text == "1 folder · 2 files", "selection returns to the project folder");
+                wait(() => summary.Text == "1 folder · 3 files", "selection returns to the project folder");
                 Find<Button>("ExternalOpen").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                wait(() => Find<TextBox>("Address").Text == project.FullName && files.ItemCount == 3, "Open folder browses into the folder");
+                wait(() => Find<TextBox>("Address").Text == project.FullName && files.ItemCount == 4, "Open folder browses into the folder");
             }
             finally { window.Close(); }
         }
