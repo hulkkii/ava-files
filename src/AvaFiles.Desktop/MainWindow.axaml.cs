@@ -543,7 +543,6 @@ public partial class MainWindow : Window
         FolderActions.IsVisible = true;
         ResultsHeading.IsVisible = false;
         ResetSearchFeedback();
-        var selection = refreshCurrent ? Selected.Select(e => e.FullPath).ToHashSet() : [];
         if (!refreshCurrent)
         {
             DismissDetachedGitPreview();
@@ -580,6 +579,10 @@ public partial class MainWindow : Window
             }
             if (!keepListing)
             {
+                // Read the selection now, not when the refresh started, so a click during the read is kept.
+                var selection = refreshCurrent ? Selected.Select(e => e.FullPath).ToHashSet() : [];
+                // Carry the known Git status over so the preview does not briefly lose a file's changes.
+                if (refreshCurrent) foreach (var entry in entries) entry.ApplyGit(primaryGit.Snapshot);
                 if (Files.IsKeyboardFocusWithin) Files.Focus();
                 Files.ItemsSource = entries;
                 if (selection.Count > 0)
