@@ -642,6 +642,7 @@ public partial class MainWindow : Window
         using var request = BeginLoad();
         bool hidden = Hidden.IsChecked == true;
         var previous = Files.ItemsSource is IList<Entry> shown && shown != visibleHits && shown != rows ? shown : null;
+        var previousSnapshot = previous == null ? null : Snapshot(previous);
         bool refreshCurrent = !results && tab == displayedTab && path == tab.Folder && previous != null;
         searching = false; results = false;
         ShowScanning(false); ExitSearch.IsVisible = false;
@@ -673,7 +674,7 @@ public partial class MainWindow : Window
             {
                 var sorted = SortEntries(archiveFolder ? ReadArchiveFolder(path, hidden, request.Token) : ReadPhysicalFolder(path, hidden, request.Token), folderView);
                 var shown = GroupEntries(sorted, folderView, collapsed);
-                return (sorted, shown, !archiveFolder && refreshCurrent && SameListing(previous!, shown));
+                return (sorted, shown, !archiveFolder && refreshCurrent && SameListing(previousSnapshot!, Snapshot(shown)));
             }, request.Token);
             if (request.IsCancellationRequested) return;
             if (view != folderView) { view = folderView; UpdateFileSortIndicator(); }
@@ -699,8 +700,7 @@ public partial class MainWindow : Window
             rows.Clear(); visibleHits.Clear();
             if (select != null)
             {
-                var displayedEntries = keepListing ? previous! : entries;
-                Files.SelectedItem = displayedEntries.FirstOrDefault(e => e.FullPath == select);
+                Files.SelectedItem = RevealEntry(Files, select);
                 if (Files.SelectedItem != null) Files.ScrollIntoView(Files.SelectedItem);
             }
             if (!backgroundRefresh) Address.Text = path;

@@ -131,9 +131,13 @@ public partial class MainWindow
     void NextPreview(object? sender, RoutedEventArgs e) => StepPreview(1);
     void StepPreview(int direction)
     {
-        if (Files.ItemCount == 0) return;
-        Files.SelectedIndex = Math.Clamp(Files.SelectedIndex + direction, 0, Files.ItemCount - 1);
-        Files.ScrollIntoView(Files.SelectedIndex);
+        int index = Files.SelectedIndex;
+        // Group headings are not files; step over them.
+        for (int next = index + direction; next >= 0 && next < Files.ItemCount; next += direction)
+            if (Files.Items[next] is not Entry { IsHeading: true }) { index = next; break; }
+        if (index < 0) return;
+        Files.SelectedIndex = index;
+        Files.ScrollIntoView(index);
         FocusSelectedRow();
     }
 
@@ -148,9 +152,10 @@ public partial class MainWindow
         ToolTip.SetTip(InspectorToggle, "F6: focus code or list · Space in list: preview · ↑/↓: next item · Esc: return to row · Pin: keep open on resize · F4: expand");
         bool overlay = (compactLayout || OtherPane.IsVisible) && !expanded;
         DrawerNav.IsVisible = compactLayout && Inspector.IsVisible && detachedGitPreview == null;
-        DrawerPosition.Text = $"{Files.SelectedIndex + 1:N0} of {Files.ItemCount:N0}";
-        PrevItem.IsEnabled = Files.SelectedIndex > 0;
-        NextItem.IsEnabled = Files.SelectedIndex < Files.ItemCount - 1;
+        var (position, total) = FilePosition();
+        DrawerPosition.Text = $"{position + 1:N0} of {total:N0}";
+        PrevItem.IsEnabled = position > 0;
+        NextItem.IsEnabled = position < total - 1;
         Inspector.HorizontalAlignment = overlay ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
         Grid.SetColumn(Inspector, (expanded || overlay) ? 0 : 1);
         Grid.SetColumnSpan(Inspector, (expanded || overlay) ? 2 : 1);

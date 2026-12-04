@@ -10,8 +10,9 @@ namespace AvaFiles.Desktop;
 [SupportedOSPlatform("windows")]
 internal static class WindowsFileOperation
 {
-    // FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR | FOFX_SHOWELEVATIONPROMPT | FOFX_ADDUNDORECORD
-    const uint Flags = 0x40 | 0x200 | 0x40000 | 0x20000000;
+    // FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR | FOF_NO_CONNECTED_ELEMENTS | FOFX_SHOWELEVATIONPROMPT | FOFX_ADDUNDORECORD.
+    // FOF_NO_CONNECTED_ELEMENTS keeps a page's "_files" folder out of a transfer that did not select it.
+    const uint Flags = 0x40 | 0x200 | 0x2000 | 0x40000 | 0x20000000;
     const int UserCanceled = unchecked((int)0x80270000); // COPYENGINE_E_USER_CANCELLED
     const int Canceled = unchecked((int)0x800704C7); // HRESULT_FROM_WIN32(ERROR_CANCELLED)
     static readonly Guid FileOperationClass = new("3AD05575-8857-4850-9277-11B85BDB8E09");

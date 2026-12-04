@@ -24,26 +24,60 @@ public partial class MainWindow
     static readonly (string Label, FileGrouping Value)[] GroupNames =
         [("Date modified", FileGrouping.Modified), ("Type", FileGrouping.Type), ("(None)", FileGrouping.None)];
     FolderView view = DefaultView, otherView = DefaultView;
-    readonly Dictionary<string, FolderView> folderViews = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    readonly Dictionary<string, FolderView> folderViews = new(FolderKeyComparer.Instance);
     // Collapsed group names per pane. They reset when the pane shows another folder.
     (string Folder, HashSet<string> Names) collapsedPrimary = ("", []), collapsedOther = ("", []);
     string FolderViewsFile => Path.Combine(Path.GetDirectoryName(settings)!, "folder-views.json");
 
+    /// <summary>
+    /// Compares folder keys with the filesystem's rules: case-insensitive paths on Windows, and ordinal ZIP member paths,
+    /// because a ZIP can hold both Docs and docs.
+    /// </summary>
+    sealed class FolderKeyComparer : IEqualityComparer<string>
+    {
+        internal static readonly FolderKeyComparer Instance = new();
+        static readonly StringComparer Paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+        static (string Archive, string Member, bool Zip) Split(string key)
+        {
+            if (!ArchiveLocation.IsArchiveLocation(key)) return (key, "", false);
+            var location = ArchiveLocation.Parse(key);
+            return (location.ArchivePath, location.MemberPath, true);
+        }
+
+        public bool Equals(string? x, string? y)
+        {
+            if (x == null || y == null) return x == y;
+            var (a, b) = (Split(x), Split(y));
+            return a.Zip == b.Zip && Paths.Equals(a.Archive, b.Archive) && string.Equals(a.Member, b.Member, StringComparison.Ordinal);
+        }
+
+        public int GetHashCode(string key)
+        {
+            var (archive, member, zip) = Split(key);
+            return HashCode.Combine(Paths.GetHashCode(archive), member.GetHashCode(StringComparison.Ordinal), zip);
+        }
+    }
+
     void LoadFolderViews()
     {
-        try
-        {
-            if (File.Exists(FolderViewsFile) && JsonSerializer.Deserialize<Dictionary<string, FolderView>>(File.ReadAllText(FolderViewsFile)) is { } saved)
-                foreach (var (folder, stored) in saved)
-                    folderViews[folder] = stored with
-                    {
-                        Order = Math.Clamp(stored.Order, 0, SortNames.Length - 1),
-                        Grouping = Enum.IsDefined(stored.Grouping) ? stored.Grouping : FileGrouping.None
-                    };
-        }
+        try { ReadFolderViews(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
         Files.ContainerPrepared += (_, e) => PrepareRow(Files, e);
         OtherFiles.ContainerPrepared += (_, e) => PrepareRow(OtherFiles, e);
+    }
+
+    void ReadFolderViews()
+    {
+        if (!File.Exists(FolderViewsFile)) return;
+        if (JsonSerializer.Deserialize<Dictionary<string, FolderView>>(File.ReadAllText(FolderViewsFile)) is not { } saved) return;
+        folderViews.Clear();
+        foreach (var (folder, stored) in saved)
+            folderViews[folder] = stored with
+            {
+                Order = Math.Clamp(stored.Order, 0, SortNames.Length - 1),
+                Grouping = Enum.IsDefined(stored.Grouping) ? stored.Grouping : FileGrouping.None
+            };
     }
 
     // Keyboard navigation skips heading rows.
@@ -55,14 +89,40 @@ public partial class MainWindow
 
     FolderView ViewFor(string folder) => folderViews.TryGetValue(ViewKey(folder), out var saved) ? saved : DefaultView;
 
-    void SaveFolderViews()
+    static bool SameFolder(string a, string b) => FolderKeyComparer.Instance.Equals(ViewKey(a), ViewKey(b));
+
+    /// <summary>
+    /// Saves one folder's view. Other windows write the same file, so the change is merged into what is on disk now,
+    /// under a lock file, and the file is replaced in one step.
+    /// </summary>
+    void SaveFolderView(string key, FolderView next)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
-            File.WriteAllText(FolderViewsFile, JsonSerializer.Serialize(folderViews));
+            Directory.CreateDirectory(Path.GetDirectoryName(FolderViewsFile)!);
+            using var gate = LockFile(FolderViewsFile + ".lock");
+            try { ReadFolderViews(); }
+            catch (JsonException) { }
+            Apply();
+            string temp = FolderViewsFile + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(folderViews));
+            File.Move(temp, FolderViewsFile, true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Apply();
+            Status.Text = ex.Message;
+        }
+        void Apply() { if (next == DefaultView) folderViews.Remove(key); else folderViews[key] = next; }
+    }
+
+    static FileStream LockFile(string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+            catch (IOException) when (attempt < 40) { Thread.Sleep(25); }
+        }
     }
 
     /// <summary>Saves the view for the folder a pane shows and applies it to every pane showing that folder.</summary>
@@ -70,10 +130,10 @@ public partial class MainWindow
     {
         if ((other ? otherFolder : tab.Folder) is not { } folder) return;
         string key = ViewKey(folder);
-        if (next == DefaultView) folderViews.Remove(key); else folderViews[key] = next;
-        SaveFolderViews();
-        if (OtherReady && ViewKey(otherFolder!) == key) { otherView = next; _ = RefreshOther(); }
-        if (ViewKey(tab.Folder) != key) return;
+        SaveFolderView(key, next);
+        // A secondary pane that is still loading picks up the newest view when its read completes.
+        if (OtherReady && SameFolder(otherFolder!, key)) { otherView = next; _ = RefreshOther(); }
+        if (!SameFolder(tab.Folder, key)) return;
         view = next;
         UpdateFileSortIndicator();
         if (!results) await Browse(tab.Folder);
@@ -119,16 +179,47 @@ public partial class MainWindow
     static IEnumerable<Entry> ListingEntries(ListBox list) => list.Items.OfType<Entry>()
         .SelectMany(e => e.Section is { } section ? section.Expanded ? [] : section.Members : [e]);
 
-    static bool SameListing(IList<Entry> previous, IList<Entry> next) => previous.Count == next.Count && previous.Zip(next).All(pair =>
+    /// <summary>A grouped listing with every group's members, collapsed or not, copied so a worker can compare it.</summary>
+    static Entry[] Snapshot(IList<Entry> listing) => listing.Count > 0 && listing[0].IsHeading
+        ? [.. listing.Where(e => e.IsHeading).SelectMany(heading => heading.Section!.Members.Prepend(heading))]
+        : [.. listing];
+
+    static bool SameListing(Entry[] previous, Entry[] next) => previous.Length == next.Length && previous.Zip(next).All(pair =>
         pair.First.Section?.Name == pair.Second.Section?.Name &&
         pair.First.FullPath == pair.Second.FullPath && pair.First.Folder == pair.Second.Folder &&
         pair.First.Bytes == pair.Second.Bytes && pair.First.WriteTime == pair.Second.WriteTime);
 
     void ToggleSection(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: Entry { Section: { } section } heading } button) return;
+        if (sender is not Button { DataContext: Entry { IsHeading: true } heading } button) return;
         e.Handled = true;
-        if (button.FindAncestorOfType<ListBox>() is not { ItemsSource: AvaloniaList<Entry> items } list) return;
+        if (button.FindAncestorOfType<ListBox>() is { } list) ToggleSection(list, heading);
+    }
+
+    /// <summary>Finds a file's row, expanding its group first when the group is collapsed.</summary>
+    Entry? RevealEntry(ListBox list, string path)
+    {
+        var items = list.Items.OfType<Entry>().ToArray();
+        if (items.FirstOrDefault(e => !e.IsHeading && e.FullPath == path) is { } shown) return shown;
+        if (items.FirstOrDefault(e => e.Section is { Expanded: false } section && section.Members.Any(m => m.FullPath == path)) is not { } heading)
+            return null;
+        ToggleSection(list, heading);
+        return heading.Section!.Members.First(m => m.FullPath == path);
+    }
+
+    /// <summary>The selected file's position and the file count, leaving group headings out.</summary>
+    (int Position, int Total) FilePosition()
+    {
+        if (Files.Items.Count == 0 || Files.Items[0] is not Entry { IsHeading: true }) return (Files.SelectedIndex, Files.ItemCount);
+        int headings = 0, before = 0;
+        for (var i = 0; i < Files.Items.Count; i++)
+            if (Files.Items[i] is Entry { IsHeading: true }) { headings++; if (i < Files.SelectedIndex) before++; }
+        return (Files.SelectedIndex < 0 ? -1 : Files.SelectedIndex - before, Files.ItemCount - headings);
+    }
+
+    void ToggleSection(ListBox list, Entry heading)
+    {
+        if (list.ItemsSource is not AvaloniaList<Entry> items || heading.Section is not { } section) return;
         int at = items.IndexOf(heading) + 1;
         if (at == 0) return;
         section.Toggle();

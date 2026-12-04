@@ -23,6 +23,8 @@ public partial class MainWindow
     async Task TransferInto(string folder, IReadOnlyList<(string? Source, IStorageFile? File, string Target)> transfers,
         HashSet<string> sources, bool move, bool refocusOther, string action, string? done, Action<string>? moved)
     {
+        // Claim the single transfer slot before touching shared state, so a rejected second transfer cannot clear the first one's.
+        if (busy) { Status.Text = "A file operation is already running."; return; }
         if (UseWindowsFileOperations && OperatingSystem.IsWindows() && transfers.All(t => t.Source != null) &&
             TryGetPlatformHandle() is { HandleDescriptor: "HWND" } handle)
         {
@@ -38,9 +40,12 @@ public partial class MainWindow
         count = pending.Length;
         var task = ChangeFiles(move ? "Moving…" : "Copying…", async () =>
         {
-            progress.TotalBytes = await MeasureTransfer(pending, folder, move);
+            try { progress.TotalBytes = await MeasureTransfer(pending, folder, move, cancel.Token); }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { canceled = true; return; }
             foreach (var (source, file, target) in transfers)
             {
+                // A rename within one volume never reaches a copy, so check before each item.
+                if (cancel.IsCancellationRequested) { canceled = true; break; }
                 if (source != null && !sources.Remove(source)) continue;
                 try
                 {
@@ -56,6 +61,7 @@ public partial class MainWindow
                         }
                         if (choice == PasteChoice.Cancel) { canceled = true; break; }
                         if (choice == PasteChoice.Skip) { skipped++; continue; }
+                        if (cancel.IsCancellationRequested) { canceled = true; break; }
                         await Task.Run(() => PasteItem(source, file, target, move, replace: true, progress));
                     }
                 }
@@ -116,12 +122,14 @@ public partial class MainWindow
         else if (completed && done != null) Status.Text = done;
     }
 
-    static async Task<long> MeasureTransfer(IEnumerable<(string? Source, IStorageFile? File, string Target)> transfers, string folder, bool move)
+    static async Task<long> MeasureTransfer(IEnumerable<(string? Source, IStorageFile? File, string Target)> transfers, string folder,
+        bool move, CancellationToken token)
     {
         long total = 0;
         foreach (var (source, file, _) in transfers)
         {
-            if (source != null) total += await Task.Run(() => FileActions.CopySize(source, folder, move));
+            token.ThrowIfCancellationRequested();
+            if (source != null) total += await Task.Run(() => FileActions.CopySize(source, folder, move, token), token);
             else
             {
                 try { total += (long)((await file!.GetBasicPropertiesAsync()).Size ?? 0); }

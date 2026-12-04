@@ -30,6 +30,9 @@ static class GroupingChecks
             Write(projects, "a.txt", now);
             string settings = fixture.CreateSubdirectory("settings").FullName;
 
+            // A second window opened first must not write back its older copy of the folder views.
+            var peer = new MainWindow(projects, settings) { Width = 1280, Height = 800 };
+            peer.Show();
             var window = new MainWindow(downloads, settings) { Width = 1280, Height = 800 };
             window.Show();
             try
@@ -81,6 +84,16 @@ static class GroupingChecks
                 toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 wait(() => Rows(list).Any(e => e.Name == "today.txt"), "expanding shows the group's files");
 
+                toggle = ((ListBoxItem)list.ContainerFromIndex(0)!).GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("section-heading"));
+                toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                wait(() => !Rows(list).Any(e => e.Name == "today.txt"), "collapse Today again");
+                window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.Control);
+                Find<TextBox>("PickerQuery").Text = "today.txt";
+                wait(() => Find<ListBox>("PickerList").SelectedItem?.ToString()?.Contains("today.txt") == true, "picker finds a file in a collapsed group");
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() => list.SelectedItem is Entry { Name: "today.txt" }, "picker reveals a file in a collapsed group");
+                check(Rows(list).Count(e => !e.IsHeading) == 4, "revealing a file expands its group");
+
                 Command("Sort by size");
                 wait(() => Rows(list).Where(e => !e.IsHeading).Select(e => e.Name).Take(2).SequenceEqual(["today.txt", "notes.md"]),
                     "sort by size within groups, largest first");
@@ -128,13 +141,25 @@ static class GroupingChecks
                 if (capture != null) ViewChecks.Save(window, capture, "grouped-split");
             }
             finally { window.Close(); }
+            try
+            {
+                var peerList = peer.FindControl<ListBox>("Files")!;
+                wait(() => peerList.ItemCount == 2, "peer window lists Projects");
+                peerList.Focus();
+                peer.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.Control);
+                peer.FindControl<TextBox>("PickerQuery")!.Text = ">Sort by size";
+                wait(() => peer.FindControl<ListBox>("PickerList")!.SelectedItem?.ToString()?.StartsWith("Sort by size") == true, "peer sort command");
+                peer.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() => peer.FindControl<Avalonia.Controls.Shapes.Path>("SizeSort")!.IsVisible, "peer window sorts Projects by size");
+            }
+            finally { peer.Close(); }
 
             var reopened = new MainWindow(downloads, settings) { Width = 1280, Height = 800 };
             reopened.Show();
             try
             {
                 var list = reopened.FindControl<ListBox>("Files")!;
-                wait(() => list.Items.OfType<Entry>().Count(e => e.IsHeading) == 3, "folder view persists across windows");
+                wait(() => list.Items.OfType<Entry>().Count(e => e.IsHeading) == 3, "a second window's save keeps this window's folder view");
             }
             finally { reopened.Close(); }
         }

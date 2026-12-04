@@ -251,7 +251,7 @@ public partial class MainWindow
         {
             var initialFocus = FocusManager?.GetFocusedElement();
             await BrowseOther(parent);
-            if (OtherFiles.Items.OfType<Entry>().FirstOrDefault(e => e.FullPath == path) is { } selected)
+            if (RevealEntry(OtherFiles, path) is { } selected)
             {
                 OtherFiles.SelectedItem = selected;
                 OtherFiles.ScrollIntoView(selected);

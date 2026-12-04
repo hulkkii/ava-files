@@ -35,6 +35,45 @@ static class TransferChecks
                 check(!File.Exists(Path.Combine(destination, "large.bin")) && NoStage(), "canceled copy leaves nothing in the destination");
             }
 
+            // A file written during a move into an already copied folder stays in the source, and the move reports it.
+            string tree = Directory.CreateDirectory(Path.Combine(fixture.FullName, "Tree")).FullName;
+            Directory.CreateDirectory(Path.Combine(tree, "a"));
+            Directory.CreateDirectory(Path.Combine(tree, "b"));
+            File.WriteAllBytes(Path.Combine(tree, "a", "first.bin"), new byte[1 << 20]);
+            File.WriteAllBytes(Path.Combine(tree, "b", "second.bin"), new byte[1 << 20]);
+            string moved = Path.Combine(fixture.FullName, "Moved");
+            using (var cancel = new CancellationTokenSource())
+            {
+                var progress = new TransferProgress(cancel.Token);
+                TransferProgress.AfterChunk = () =>
+                {
+                    if (progress.Current == "second.bin" && !File.Exists(Path.Combine(tree, "a", "late.txt")))
+                        File.WriteAllText(Path.Combine(tree, "a", "late.txt"), "written during the move");
+                };
+                try { FileActions.MoveDirectoryByCopy(tree, moved, progress); throw new Exception("move hid a late file"); }
+                catch (IOException ex) when (ex.Message.Contains("changed during the move")) { }
+                finally { TransferProgress.AfterChunk = null; }
+                check(File.Exists(Path.Combine(moved, "b", "second.bin")) && File.Exists(Path.Combine(tree, "a", "late.txt"))
+                    && !File.Exists(Path.Combine(tree, "a", "first.bin")) && !Directory.Exists(Path.Combine(tree, "b")),
+                    "move removes only the copied files and keeps one written during the move");
+            }
+
+            // Canceling after a read-only file was staged still removes the stage.
+            string locked = Directory.CreateDirectory(Path.Combine(fixture.FullName, "Locked")).FullName;
+            File.WriteAllText(Path.Combine(locked, "a.txt"), "read-only");
+            File.SetAttributes(Path.Combine(locked, "a.txt"), FileAttributes.ReadOnly);
+            File.WriteAllBytes(Path.Combine(locked, "z.bin"), new byte[1 << 20]);
+            using (var cancel = new CancellationTokenSource())
+            {
+                var progress = new TransferProgress(cancel.Token);
+                TransferProgress.AfterChunk = () => { if (progress.Current == "z.bin") cancel.Cancel(); };
+                try { FileActions.Transfer(locked, destination, false, progress: progress); throw new Exception("canceled folder copy finished"); }
+                catch (OperationCanceledException) { }
+                finally { TransferProgress.AfterChunk = null; }
+                check(!Directory.Exists(Path.Combine(destination, "Locked")) && NoStage(), "canceled copy removes a staged read-only file");
+            }
+            File.SetAttributes(Path.Combine(locked, "a.txt"), FileAttributes.Normal);
+
             var window = new MainWindow(source, fixture.CreateSubdirectory("settings").FullName) { Width = 1280, Height = 800 };
             window.Show();
             TransferProgress.AfterChunk = () => Thread.Sleep(120);

@@ -77,7 +77,7 @@ public partial class MainWindow
             foreach (var item in entries.Where(item => selected.Contains(item.FullPath))) OtherFiles.SelectedItems?.Add(item);
             if (select != null)
             {
-                OtherFiles.SelectedItem = entries.FirstOrDefault(entry => entry.FullPath == select);
+                OtherFiles.SelectedItem = RevealEntry(OtherFiles, select);
                 if (OtherFiles.SelectedItem != null) OtherFiles.ScrollIntoView(OtherFiles.SelectedItem);
             }
             if (navigated) RecordFolderVisit(target);
@@ -96,6 +96,8 @@ public partial class MainWindow
                 if (OtherPane.IsFocused) OtherFiles.Focus();
             }
         }
+        // The view changed while this read ran, for example a second sort change. Read again with the newest one.
+        if (version == otherVersion && otherFolder != null && ViewFor(otherFolder) != otherView) await BrowseOther(otherFolder);
     }
 
     Task RefreshOther() => OtherReady ? BrowseOther(otherFolder!) : Task.CompletedTask;
