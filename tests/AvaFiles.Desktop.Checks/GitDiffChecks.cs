@@ -30,6 +30,8 @@ static class GitDiffChecks
             File.WriteAllText(Path.Combine(otherFolder, "different.txt"), "right pane diff\n");
 
             var window = new MainWindow(repo, settings) { Width = 1280, Height = 720 };
+            // A tooltip opened by hovering one preview button can cover the next one in the headless overlay.
+            ToolTip.SetServiceEnabled(window, false);
             window.Show();
             try
             {
@@ -42,6 +44,9 @@ static class GitDiffChecks
                 void Click(Button button)
                 {
                     Point center = default;
+                    string? hit = null;
+                    try
+                    {
                     wait(() =>
                     {
                         // Headless pointer input hit-tests the rendered scene, which can lag behind layout.
@@ -51,8 +56,13 @@ static class GitDiffChecks
                             return false;
                         center = point;
                         var target = window.InputHitTest(center) as Visual;
+                        hit = target == null ? "nothing" : string.Join(" < ", target.GetVisualAncestors().Prepend(target).Take(4)
+                            .Select(v => $"{v.GetType().Name}{(v is Control { Name: { } n } ? "#" + n : "")}"));
                         return target == button || target?.GetVisualAncestors().Contains(button) == true;
                     }, $"pointer can reach {button.Content}");
+                    }
+                    // Say what covered the button, so a failure on CI can be diagnosed.
+                    catch (TimeoutException ex) { throw new TimeoutException($"{ex.Message} (the pointer hit {hit} at {center})", ex); }
                     window.MouseMove(center);
                     window.MouseDown(center, MouseButton.Left);
                     window.MouseUp(center, MouseButton.Left);
@@ -83,6 +93,14 @@ static class GitDiffChecks
                 Click(wrap);
                 check(code.WordWrap == wrapped, "pointer restores Wrap");
                 Click(diff);
+                // A Git refresh that reloads the preview just as the button is pressed can drop the press; press it again once.
+                var pressed = System.Diagnostics.Stopwatch.StartNew();
+                while (diff.IsChecked != true && pressed.ElapsedMilliseconds < 1500)
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                if (diff.IsChecked != true) Click(diff);
                 try
                 {
                     wait(() => code.IsVisible && code.Text.Contains("+    public string Name = \"working\";"), "pointer opens unstaged diff");

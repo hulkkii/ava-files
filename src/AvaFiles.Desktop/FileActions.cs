@@ -263,8 +263,22 @@ internal static class FileActions
         progress.Token.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsWindows())
         {
-            file.CopyTo(target);
-            progress.Add(file.Length);
+            // Copied in chunks, like CopyFileEx on Windows, so a large file reports progress and stops when canceled.
+            var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16);
+            try
+            {
+                using (var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan))
+                using (output)
+                    progress.Copy(input, output);
+                File.SetUnixFileMode(target, File.GetUnixFileMode(file.FullName));
+                File.SetLastWriteTimeUtc(target, file.LastWriteTimeUtc);
+            }
+            catch
+            {
+                output.Dispose();
+                try { File.Delete(target); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                throw;
+            }
             return;
         }
         long reported = 0;

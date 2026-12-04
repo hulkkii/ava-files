@@ -45,16 +45,22 @@ static class TransferChecks
             using (var cancel = new CancellationTokenSource())
             {
                 var progress = new TransferProgress(cancel.Token);
+                // Folders are listed in file system order, which isn't alphabetical everywhere. The late file goes into
+                // the folder copied first, while the other folder is being copied.
+                string? firstFile = null;
+                string Folder(string file) => file == "first.bin" ? "a" : "b";
                 TransferProgress.AfterChunk = () =>
                 {
-                    if (progress.Current == "second.bin" && !File.Exists(Path.Combine(tree, "a", "late.txt")))
-                        File.WriteAllText(Path.Combine(tree, "a", "late.txt"), "written during the move");
+                    firstFile ??= progress.Current;
+                    string late = Path.Combine(tree, Folder(firstFile), "late.txt");
+                    if (progress.Current != firstFile && !File.Exists(late)) File.WriteAllText(late, "written during the move");
                 };
                 try { FileActions.MoveDirectoryByCopy(tree, moved, progress); throw new Exception("move hid a late file"); }
                 catch (IOException ex) when (ex.Message.Contains("changed during the move")) { }
                 finally { TransferProgress.AfterChunk = null; }
-                check(File.Exists(Path.Combine(moved, "b", "second.bin")) && File.Exists(Path.Combine(tree, "a", "late.txt"))
-                    && !File.Exists(Path.Combine(tree, "a", "first.bin")) && !Directory.Exists(Path.Combine(tree, "b")),
+                string early = Folder(firstFile!), later = early == "a" ? "b" : "a";
+                check(File.Exists(Path.Combine(moved, later, later == "a" ? "first.bin" : "second.bin")) && File.Exists(Path.Combine(tree, early, "late.txt"))
+                    && !File.Exists(Path.Combine(tree, early, firstFile!)) && !Directory.Exists(Path.Combine(tree, later)),
                     "move removes only the copied files and keeps one written during the move");
             }
 
@@ -152,7 +158,9 @@ static class TransferChecks
                 list.ContainerFromItem(list.SelectedItem!)!.Focus();
                 deleting.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
                 var prompt = Prompt();
-                check(prompt.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Content, "Move to Recycle Bin")), "Delete offers the Recycle Bin");
+                // Other systems have no Recycle Bin, so Delete deletes permanently there.
+                check(prompt.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Content, OperatingSystem.IsWindows() ? "Move to Recycle Bin" : "Delete permanently")),
+                    "Delete offers the Recycle Bin on Windows");
                 Choose(prompt, "Cancel");
                 wait(() => deleting.OwnedWindows.Count == 0, "cancel closes the prompt");
                 list.ContainerFromItem(list.SelectedItem!)!.Focus();

@@ -195,31 +195,44 @@ public partial class MainWindow
     void TerminalExited(TerminalControl control, int code)
     {
         if (terminal != control) return;
-        StopTerminal(exited: true);
+        StopTerminal();
         Status.Text = code == 0 ? "The terminal closed." : $"The terminal closed with exit code {code}.";
         HideTerminal();
     }
 
-    void StopTerminal(bool exited = false)
+    void StopTerminal()
     {
         if (terminal is not { } control) return;
         terminal = null;
         TerminalHost.Content = null;
-        // Only a shell that is still running is killed: after it exited, its PID may belong to another process.
-        int pid = exited ? 0 : control.Pty?.ChildPid ?? 0;
+        int pid = control.Pty?.ChildPid ?? 0;
         try { control.StopPty(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Status.Text = $"Terminal: {ex.Message}"; }
-        // An interactive sh or bash ignores SIGTERM, so a shell that outlived StopPty is killed.
-        if (pid > 0 && !OperatingSystem.IsWindows())
-        {
-            try
-            {
-                using var shell = System.Diagnostics.Process.GetProcessById(pid);
-                if (!shell.HasExited) shell.Kill();
-            }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
-        }
+        if (pid > 0 && !OperatingSystem.IsWindows()) ReapShell(pid);
     }
+
+    /// <summary>
+    /// RoyalTerminal 0.6.3 leaves a stopped Unix shell as a zombie, and an interactive sh ignores SIGTERM. This waits for
+    /// the shell and kills it if it is still running after a second. Until it is reaped, the shell is this process's child,
+    /// so its PID can't belong to another process.
+    /// </summary>
+    static void ReapShell(int pid) => _ = Task.Run(async () =>
+    {
+        const int noHang = 1, sigkill = 9;
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            // 0: still running. The PID: reaped now. -1: already reaped, or not this process's child.
+            if (WaitPid(pid, out _, noHang) != 0) return;
+            if (attempt == 10) Kill(pid, sigkill);
+            await Task.Delay(100);
+        }
+    });
+
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "waitpid", SetLastError = true)]
+    static extern int WaitPid(int pid, out int status, int options);
+
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "kill", SetLastError = true)]
+    static extern int Kill(int pid, int signal);
 
     /// <summary>Matches the terminal's colors to the River theme.</summary>
     void ApplyTerminalTheme()
