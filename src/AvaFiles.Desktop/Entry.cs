@@ -45,7 +45,7 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
             return name[(dot + 1)..].ToUpperInvariant() switch
             {
                 "CS" => "C#", "JS" or "MJS" or "CJS" => "JavaScript", "TS" => "TypeScript",
-                "PY" => "Python", "MD" => "Markdown", "TXT" => "Text",
+                "PY" => "Python", "MD" or "MARKDOWN" => "Markdown", "TXT" => "Text",
                 "JPG" or "JPEG" => "JPEG image", "PNG" => "PNG image",
                 "ZIP" => "ZIP archive", "7Z" => "7-Zip archive",
                 var extension => extension

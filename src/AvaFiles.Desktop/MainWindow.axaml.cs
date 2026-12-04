@@ -59,6 +59,7 @@ public partial class MainWindow : Window
     {
         settings = Path.Combine(settingsDirectory, "pins.json");
         InitializeComponent();
+        InitializeMarkdownPreview();
         if (OperatingSystem.IsWindows()) UseWindowsTitleBar();
         OpenRiverCode = uri => RiverCodeDraft.Open(uri, Launcher.LaunchUriAsync);
         // Explorer passes a drive root as "C:\" in quotes, which arrives as C:" after argument parsing.

@@ -70,6 +70,7 @@
   <Application.Styles>
     <FluentTheme><FluentTheme.Palettes><ColorPaletteResources x:Key="Light" Accent="#806600"/><ColorPaletteResources x:Key="Dark" Accent="#ffcc00"/></FluentTheme.Palettes></FluentTheme>
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml"/>
+    <StyleInclude Source="avares://MarkView.Avalonia/Themes/MarkdownTheme.axaml"/>
     <Style Selector=":is(Window)"><Setter Property="Icon" Value="avares://AvaFiles.Desktop/Assets/ava-files.png"/></Style>
     <Style Selector="Window"><Setter Property="FontFamily" Value="avares://Avalonia.Fonts.Inter/Assets#Inter"/><Setter Property="FontSize" Value="13"/><Setter Property="Background" Value="{DynamicResource RiverCanvas}"/><Setter Property="Foreground" Value="{DynamicResource RiverForeground}"/></Style>
     <Style Selector="Button"><Setter Property="CornerRadius" Value="5"/><Setter Property="Padding" Value="10,6"/><Setter Property="MinHeight" Value="32"/></Style>

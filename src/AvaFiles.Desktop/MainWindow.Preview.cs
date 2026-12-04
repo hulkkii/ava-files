@@ -96,20 +96,22 @@ public partial class MainWindow
             UpdateInspector();
         }
         LayoutPreview();
-        if (expanded && CodeView.IsVisible) CodeView.TextArea.Focus();
+        if (expanded && MarkdownView.IsVisible) MarkdownView.Focus();
+        else if (expanded && CodeView.IsVisible) CodeView.TextArea.Focus();
         else if (!expanded) FocusSelectedRow();
     }
 
-    void FocusCodeClick(object? sender, RoutedEventArgs e) => FocusPreview();
+    void FocusPreviewClick(object? sender, RoutedEventArgs e) => FocusPreview();
     void FocusPreview()
     {
-        if (CodeView.IsKeyboardFocusWithin) { FocusSelectedRow(); return; }
+        if (CodeView.IsKeyboardFocusWithin || MarkdownView.IsKeyboardFocusWithin) { FocusSelectedRow(); return; }
         if (!Inspector.IsVisible && HasPreviewSelection)
         {
             InspectorToggle.IsChecked = true;
             UpdateInspector();
         }
-        if (CodeView.IsVisible) CodeView.TextArea.Focus();
+        if (MarkdownView.IsVisible) MarkdownView.Focus();
+        else if (CodeView.IsVisible) CodeView.TextArea.Focus();
         else ExpandPreview.Focus();
     }
 
@@ -147,7 +149,7 @@ public partial class MainWindow
         Listing.IsVisible = !expanded;
         Grid.SetColumnSpan(AddressHost, expanded ? 2 : 1);
         Sidebar.IsVisible = !expanded && !(OtherPane.IsVisible && Bounds.Width < 1100);
-        ToolTip.SetTip(InspectorToggle, "F6: focus code or list · Space in list: preview · ↑/↓: next item · Esc: return to row · Pin: keep open on resize · F4: expand");
+        ToolTip.SetTip(InspectorToggle, "F6: focus preview or list · Space in list: preview · ↑/↓: next item · Esc: return to row · Pin: keep open on resize · F4: expand");
         bool overlay = (compactLayout || OtherPane.IsVisible) && !expanded;
         DrawerNav.IsVisible = compactLayout && Inspector.IsVisible && detachedGitPreview == null;
         var (position, total) = FilePosition();
@@ -287,6 +289,7 @@ public partial class MainWindow
         image?.Dispose();
         image = null;
         ImageScroll.IsVisible = CodeView.IsVisible = WrapToggle.IsVisible = FolderPreview.IsVisible = false;
+        MarkdownView.IsVisible = MarkdownToggle.IsVisible = false;
         FolderContents.ItemsSource = null;
         folderPreviewEntry = null;
         PreviewText.IsVisible = true;
@@ -402,6 +405,11 @@ public partial class MainWindow
             }, DispatcherPriority.Loaded);
             PreviewText.IsVisible = false;
             PreviewStatus.Text = $"{(entry.Line.HasValue ? $"Line {line}" : $"{CodeView.Document.LineCount:N0} {(CodeView.Document.LineCount == 1 ? "line" : "lines")}")}  ·  {sourceFormat}  ·  read-only{(truncated ? "  ·  first 256 KiB" : "")}";
+            if (extension.ToLowerInvariant() is ".md" or ".markdown")
+            {
+                MarkdownToggle.IsVisible = true;
+                ShowMarkdownPreview(preferRenderedMarkdown && !entry.Line.HasValue);
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
