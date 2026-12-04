@@ -8,8 +8,19 @@ namespace AvaFiles.Desktop;
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args) => AppBuilder.Configure<App>().UsePlatformDetect()
-        .WithInterFont().LogToTrace().StartWithClassicDesktopLifetime(args);
+    public static int Main(string[] args)
+    {
+        // Setup uses the same registration code as the View menu, without opening a window.
+        if (OperatingSystem.IsWindows() && args is ["--enable-win-e" or "--disable-win-e"] &&
+            Environment.ProcessPath is { } executable && Path.GetFileName(executable).Equals("AvaFiles.Desktop.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            try { return new WindowsWinEShortcut(executable).TrySetEnabled(args[0] == "--enable-win-e") ? 0 : 2; }
+            catch (Exception ex) when (WindowsWinEShortcut.IsRegistryError(ex)) { return 1; }
+        }
+
+        return AppBuilder.Configure<App>().UsePlatformDetect()
+            .WithInterFont().LogToTrace().StartWithClassicDesktopLifetime(args);
+    }
 }
 
 public partial class App : Application

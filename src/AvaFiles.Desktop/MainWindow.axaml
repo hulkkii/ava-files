@@ -105,6 +105,9 @@
                 ToolTip.Tip="Blur whatever is behind the window through the chrome and, more faintly, the panes"/>
       <MenuItem Name="EverythingOption" Header="Use Everything" ToggleType="CheckBox" IsVisible="False" Click="ChooseEverything"
                 ToolTip.Tip="Enable the indexed-drive picker and PDF and Office search through the Windows Everything client"/>
+      <Separator Name="WinESeparator" IsVisible="False"/>
+      <MenuItem Name="WinEOption" Header="Open Ava Files with Win+E" ToggleType="CheckBox" IsVisible="False"
+                ToolTip.Tip="Open a new Ava Files window in your home folder when you press Windows+E"/>
      </MenuFlyout></Button.Flyout>
     </Button>
     <Button DockPanel.Dock="Bottom" Classes="quiet place" Name="PinButton" AutomationProperties.Name="Pin this folder" Click="TogglePin">

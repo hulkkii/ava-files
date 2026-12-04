@@ -15,6 +15,7 @@ RequestExecutionLevel user
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "Sections.nsh"
 
 !define PRODUCT "Ava Files"
 !define EXE "AvaFiles.Desktop.exe"
@@ -22,6 +23,8 @@ RequestExecutionLevel user
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AvaFiles"
 !define APP_PATHS_KEY "Software\Microsoft\Windows\CurrentVersion\App Paths\ava-files.exe"
 !define VERB_KEY "shell\AvaFiles"
+; Keep this read-only lookup in sync with WindowsWinEShortcut. The app owns all writes.
+!define WIN_E_KEY "Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command"
 !define POWERSHELL "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
 
 Name "${PRODUCT}"
@@ -71,6 +74,14 @@ VIAddVersionKey "LegalCopyright" ""
   WriteRegStr HKCU "Software\Classes\${CLASS}\${VERB_KEY}" "" "Open in ${PRODUCT}"
   WriteRegStr HKCU "Software\Classes\${CLASS}\${VERB_KEY}" "Icon" "$INSTDIR\${EXE},0"
   WriteRegStr HKCU "Software\Classes\${CLASS}\${VERB_KEY}\command" "" '"$INSTDIR\${EXE}" "%V"'
+!macroend
+
+!macro SetWinE ACTION
+  ClearErrors
+  ExecWait '"$INSTDIR\${EXE}" --${ACTION}-win-e' $0
+  ${If} ${Errors}
+    StrCpy $0 1
+  ${EndIf}
 !macroend
 
 Section "${PRODUCT}" SecApp
@@ -128,6 +139,24 @@ Section /o "Desktop shortcut" SecDesktop
   CreateShortcut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\${EXE}"
 SectionEnd
 
+Section /o "Open ${PRODUCT} with Win+E" SecWinE
+  !insertmacro SetWinE enable
+  ${If} $0 == 2
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Another app has a Win+E override. Turn it off there, then enable Win+E from the Ava Files View menu." /SD IDOK
+  ${ElseIf} $0 != 0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Setup could not enable Win+E. You can try again from the Ava Files View menu." /SD IDOK
+  ${EndIf}
+SectionEnd
+
+Section -ApplyWinEChoice
+  ${IfNot} ${SectionIsSelected} ${SecWinE}
+    !insertmacro SetWinE disable
+    ${If} $0 != 0
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Setup could not turn off Win+E. You can try again from the Ava Files View menu." /SD IDOK
+    ${EndIf}
+  ${EndIf}
+SectionEnd
+
 Function .onInit
   ; Reinstall into the folder an earlier version used, unless /D chose another.
   ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "InstallLocation"
@@ -142,10 +171,30 @@ Function .onInit
       SectionSetFlags ${SecExplorer} 0
     ${EndIf}
   ${EndIf}
+  ; Keep an existing Ava Files registration selected on upgrades, including silent upgrades.
+  SetRegView 64
+  ReadRegStr $1 HKCU "${WIN_E_KEY}" ""
+  ${If} $1 == '"$INSTDIR\${EXE}"'
+    ClearErrors
+    ReadRegStr $1 HKCU "${WIN_E_KEY}" "DelegateExecute"
+    ${IfNot} ${Errors}
+    ${AndIf} $1 == ""
+      !insertmacro SelectSection ${SecWinE}
+    ${EndIf}
+  ${EndIf}
+  SetRegView 32
 FunctionEnd
 
 Section "Uninstall"
   !insertmacro WaitForAppToClose
+  ${If} ${FileExists} "$INSTDIR\${EXE}"
+    !insertmacro SetWinE disable
+    ${If} $0 != 0
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Uninstall could not turn off Win+E. Turn it off from the Ava Files View menu and try again." /SD IDOK
+      SetErrorLevel 1
+      Abort
+    ${EndIf}
+  ${EndIf}
   ${If} ${FileExists} "$INSTDIR\tools\user-path.ps1"
     nsExec::ExecToLog '"${POWERSHELL}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\tools\user-path.ps1" -Action Remove -Folder "$INSTDIR\bin"'
     Pop $0

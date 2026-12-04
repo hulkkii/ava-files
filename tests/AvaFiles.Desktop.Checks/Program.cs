@@ -120,6 +120,7 @@ try
     Check(!Find<WrapPanel>("FilterPanel").IsVisible, "filters collapsed by default");
     if (args.Length == 1) window.CaptureRenderedFrame()!.Save(args[0], Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
     ViewChecks.Run(window, (ready, label) => Wait(ready, label), Check, args.Length == 1 ? args[0] : null);
+    WinEShortcutChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     Find<Button>("RevealButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     Wait(() => list.SelectedItem is Entry { Name: "Planning.txt", Line: null });
     var listingBeforeRefresh = list.ItemsSource;

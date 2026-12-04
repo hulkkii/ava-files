@@ -51,6 +51,7 @@ public partial class MainWindow : Window
         {
             jumpList = new WindowsJumpList(executable);
             Opened += (_, _) => Dispatcher.UIThread.Post(UpdateJumpList, DispatcherPriority.Background);
+            InitializeWinEOption(new WindowsWinEShortcut(executable));
         }
     }
 
