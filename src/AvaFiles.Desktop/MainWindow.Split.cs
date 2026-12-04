@@ -17,7 +17,7 @@ public partial class MainWindow
     bool OtherReady => OtherPane.IsVisible && !otherLoading && otherFolder != null && OtherAddress.Text == otherFolder;
     void UpdateAcrossButtons() => AcrossButtons.IsEnabled = OtherReady && !ArchiveLocation.IsArchiveLocation(otherFolder!);
     CancellationTokenSource? otherArchiveLoading;
-    Entry[] OtherSelection => OtherFiles.SelectedItems?.OfType<Entry>().ToArray() ?? [];
+    Entry[] OtherSelection => OtherFiles.SelectedItems?.OfType<Entry>().Where(e => !e.IsHeading).ToArray() ?? [];
 
     async void ToggleSplit(object? sender, RoutedEventArgs e)
     {
@@ -54,12 +54,14 @@ public partial class MainWindow
         {
             string target = ArchiveAwareAddress(path, otherFolder ?? home, home);
             bool hidden = Hidden.IsChecked == true;
-            var entries = await Task.Run(() => SortEntries(ArchiveLocation.IsArchiveLocation(target)
+            var (folderView, collapsed) = (ViewFor(target), CollapsedSections(true, target));
+            var entries = await Task.Run(() => GroupEntries(SortEntries(ArchiveLocation.IsArchiveLocation(target)
                 ? ReadArchiveFolder(target, hidden, request.Token)
                 : new DirectoryInfo(target).EnumerateFileSystemInfos()
-                    .Where(e => hidden || (!e.Name.StartsWith('.') && !e.Attributes.HasFlag(FileAttributes.Hidden))).Select(Entry.Read)),
-                request.Token);
+                    .Where(e => hidden || (!e.Name.StartsWith('.') && !e.Attributes.HasFlag(FileAttributes.Hidden))).Select(Entry.Read), folderView),
+                folderView, collapsed), request.Token);
             if (version != otherVersion) return;
+            otherView = folderView;
             var selected = OtherSelection.Select(e => e.FullPath).ToHashSet();
             bool navigated = otherFolder != target;
             if (navigated)

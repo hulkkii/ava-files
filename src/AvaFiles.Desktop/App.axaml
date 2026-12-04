@@ -73,6 +73,7 @@
     <Style Selector="Window"><Setter Property="FontFamily" Value="avares://Avalonia.Fonts.Inter/Assets#Inter"/><Setter Property="FontSize" Value="13"/><Setter Property="Background" Value="{DynamicResource RiverCanvas}"/><Setter Property="Foreground" Value="{DynamicResource RiverForeground}"/></Style>
     <Style Selector="Button"><Setter Property="CornerRadius" Value="5"/><Setter Property="Padding" Value="10,6"/><Setter Property="MinHeight" Value="32"/></Style>
     <Style Selector="Button.quiet"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
+    <Style Selector="Button.section-heading"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Padding" Value="3,0"/><Setter Property="MinHeight" Value="0"/><Setter Property="CornerRadius" Value="3"/></Style>
     <Style Selector="Button.place"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="10,4"/></Style>
     <Style Selector="Button.active"><Setter Property="Background" Value="{DynamicResource RiverAccentSurface}"/><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/></Style>
     <Style Selector="Border.resize-grip">

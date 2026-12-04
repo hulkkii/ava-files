@@ -56,6 +56,10 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
     /// <summary>Size for the folder preview list, which leaves folders blank instead of showing a dash.</summary>
     public string PreviewSize => Folder || Bytes < 0 ? "" : FormatBytes(Bytes);
     public string Modified => WriteTime == default ? "" : WriteTime.ToString("yyyy-MM-dd HH:mm");
+    /// <summary>Set on a group heading row in a grouped folder listing. Heading rows are never selected.</summary>
+    public FolderSection? Section { get; init; }
+    public bool IsHeading => Section != null;
+    public bool ShowsFileRow => !HasDetail && !IsHeading;
     public MatchGroup? Group { get; set; }
     public bool GroupStart { get; init; } = true;
     public bool HasLine => Line.HasValue;

@@ -1,0 +1,143 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using AvaFiles.Desktop;
+
+static class GroupingChecks
+{
+    internal static void Run(Action<Func<bool>, string?> wait, Action<bool, string> check, string? capture)
+    {
+        var fixture = Directory.CreateTempSubdirectory("ava-grouping-");
+        try
+        {
+            string downloads = fixture.CreateSubdirectory("Downloads").FullName;
+            string projects = fixture.CreateSubdirectory("Projects").FullName;
+            var now = DateTime.Now;
+            void Write(string folder, string name, DateTime time, int bytes = 10)
+            {
+                string path = Path.Combine(folder, name);
+                File.WriteAllText(path, new string('x', bytes));
+                File.SetLastWriteTime(path, time);
+            }
+            Write(downloads, "today.txt", now.AddMinutes(-5), 30);
+            Write(downloads, "notes.md", now.AddMinutes(-10), 20);
+            Write(downloads, "yesterday.txt", now.Date.AddDays(-1).AddHours(12));
+            Write(downloads, "ancient.md", new DateTime(2019, 5, 1));
+            Write(projects, "b.txt", new DateTime(2019, 5, 1));
+            Write(projects, "a.txt", now);
+            string settings = fixture.CreateSubdirectory("settings").FullName;
+
+            var window = new MainWindow(downloads, settings) { Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+                var list = Find<ListBox>("Files");
+                var status = Find<TextBlock>("Status");
+                Entry[] Rows(ListBox pane) => pane.Items.OfType<Entry>().ToArray();
+                string[] Headings(ListBox pane) => Rows(pane).Where(e => e.IsHeading).Select(e => e.Section!.Name).ToArray();
+                void Command(string text)
+                {
+                    window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.Control);
+                    Find<TextBox>("PickerQuery").Text = ">" + text;
+                    wait(() => Find<ListBox>("PickerList").SelectedItem?.ToString()?.StartsWith(text, StringComparison.OrdinalIgnoreCase) == true, text);
+                    window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                }
+                wait(() => status.Text == "4 items", "grouping fixture loads");
+                list.Focus();
+
+                Command("Group by date modified");
+                wait(() => Headings(list).Length == 3, "listing grouped by date");
+                check(Headings(list).SequenceEqual(["Today", "Yesterday", "A long time ago"]) && Rows(list)[0].IsHeading,
+                    "date groups run newest first");
+                check(status.Text == "4 items", "headings are not counted as items");
+                check(list.ContainerFromIndex(0) is { Focusable: false }, "heading rows are not keyboard stops");
+                if (capture != null) ViewChecks.Save(window, capture, "grouped-by-date");
+
+                list.SelectAll();
+                wait(() => list.SelectedItems!.Count == 4, "Select All selects the files");
+                check(list.SelectedItems!.OfType<Entry>().All(e => !e.IsHeading), "Select All leaves headings out");
+                list.SelectedItems.Clear();
+
+                // Today holds notes.md and today.txt, sorted by name.
+                list.SelectedItem = Rows(list).Single(e => e.Name == "today.txt");
+                list.ContainerFromItem(list.SelectedItem!)!.Focus();
+                window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+                wait(() => list.SelectedItem is Entry { Name: "yesterday.txt" }, "Down skips the next heading");
+
+                var heading = (ListBoxItem)list.ContainerFromIndex(0)!;
+                var toggle = heading.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("section-heading"));
+                check(Avalonia.Automation.AutomationProperties.GetName(toggle) == "Collapse Today (2 items)", "heading names its action and count");
+                toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                wait(() => !Rows(list).Any(e => e.Name == "today.txt"), "collapsing hides the group's files");
+                check(Headings(list).Length == 3 && status.Text == "4 items", "collapsed group keeps its heading");
+                window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
+                wait(() => status.Text == "4 items" && Headings(list).Length == 3, "refresh after collapsing");
+                check(!Rows(list).Any(e => e.Name == "today.txt"), "refresh keeps the group collapsed");
+                toggle = ((ListBoxItem)list.ContainerFromIndex(0)!).GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("section-heading"));
+                toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                wait(() => Rows(list).Any(e => e.Name == "today.txt"), "expanding shows the group's files");
+
+                Command("Sort by size");
+                wait(() => Rows(list).Where(e => !e.IsHeading).Select(e => e.Name).Take(2).SequenceEqual(["today.txt", "notes.md"]),
+                    "sort by size within groups, largest first");
+                var menu = window.PrimaryFolderMenu;
+                var groupMenu = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Group by"));
+                var sortMenu = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Sort by"));
+                var blank = list.TranslatePoint(new Avalonia.Point(120, list.Bounds.Height - 20), window)!.Value;
+                window.MouseDown(blank, MouseButton.Right);
+                window.MouseUp(blank, MouseButton.Right);
+                wait(() => menu.IsOpen, "folder menu opens");
+                check(sortMenu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Size")).IsChecked &&
+                    sortMenu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Descending")).IsChecked,
+                    "folder menu marks the current sort");
+                menu.Close();
+
+                // Another folder keeps its own view.
+                Find<TextBox>("Address").Text = projects;
+                Find<TextBox>("Address").Focus();
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() => status.Text == "2 items", "projects folder loads");
+                check(Headings(list).Length == 0 && Rows(list).Select(e => e.Name).SequenceEqual(["a.txt", "b.txt"]),
+                    "a folder without a saved view lists by name without groups");
+                groupMenu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Type")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                wait(() => Headings(list).SequenceEqual(["Text"]), "folder menu groups by type");
+                groupMenu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "(None)")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                wait(() => Headings(list).Length == 0, "folder menu removes grouping");
+
+                list.Focus();
+                window.KeyPressQwerty(PhysicalKey.ArrowLeft, RawInputModifiers.Alt);
+                wait(() => status.Text == "4 items" && Headings(list).Length == 3, "Downloads keeps its date groups");
+                check(window.FindControl<Avalonia.Controls.Shapes.Path>("SizeSort")!.IsVisible, "column header shows the folder's sort");
+
+                // The split pane uses the view saved for the folder it shows.
+                window.FindControl<Button>("SplitButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var other = Find<ListBox>("OtherFiles");
+                var otherAddress = Find<TextBox>("OtherAddress");
+                otherAddress.Focus();
+                otherAddress.Text = downloads;
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() => Headings(other).Length == 3, "split pane groups a grouped folder");
+                otherAddress.Focus();
+                otherAddress.Text = projects;
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() => Rows(other).Length == 2 && Headings(other).Length == 0, "split pane lists an ungrouped folder");
+                if (capture != null) ViewChecks.Save(window, capture, "grouped-split");
+            }
+            finally { window.Close(); }
+
+            var reopened = new MainWindow(downloads, settings) { Width = 1280, Height = 800 };
+            reopened.Show();
+            try
+            {
+                var list = reopened.FindControl<ListBox>("Files")!;
+                wait(() => list.Items.OfType<Entry>().Count(e => e.IsHeading) == 3, "folder view persists across windows");
+            }
+            finally { reopened.Close(); }
+        }
+        finally { fixture.Delete(true); }
+    }
+}

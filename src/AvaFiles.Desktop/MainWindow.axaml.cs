@@ -40,8 +40,6 @@ public partial class MainWindow : Window
     bool refreshQueued;
     long viewVersion;
     bool searching, results, busy;
-    int order;
-    bool descending;
     public MainWindow() : this(null) { }
     public MainWindow(string? start) : this(start, Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AvaFiles"))
@@ -75,6 +73,7 @@ public partial class MainWindow : Window
         LoadDensity();
         LoadMaterial();
         InitializePaneSizing();
+        LoadFolderViews();
         InitializeFileColumns();
         InitializeGitStatus();
         Breadcrumbs.Connect(Address, async path => { Files.Focus(); await Browse(path); }, AcceptCrumbDrops);
@@ -202,13 +201,15 @@ public partial class MainWindow : Window
         var newFolder = Menu("New folder   Ctrl+Shift+N", () => NewFolderIn(Folder(), other));
         var terminal = Menu("Open terminal here", () => OpenTerminal(Folder()));
         var refresh = Menu("Refresh   F5", () => { if (other) _ = RefreshOther(); else Refresh(this, new()); });
+        var viewMenus = ListViewMenus(other);
         update = folder =>
         {
+            UpdateListViewMenus(viewMenus);
             bool writable = !ArchiveLocation.IsArchiveLocation(folder);
             // Paste stays enabled: the clipboard may have changed since the last probe, and Paste reports an empty one.
             paste.IsVisible = newFolder.IsVisible = terminal.IsVisible = writable;
         };
-        return new ContextMenu { ItemsSource = new[] { paste, newFolder, terminal, refresh } };
+        return new ContextMenu { ItemsSource = (MenuItem[])[paste, newFolder, terminal, refresh, .. viewMenus] };
     }
 
     static MenuItem Menu(string label, Action action)
@@ -639,7 +640,7 @@ public partial class MainWindow : Window
     {
         using var request = BeginLoad();
         bool hidden = Hidden.IsChecked == true;
-        var previous = Files.ItemsSource as List<Entry>;
+        var previous = Files.ItemsSource is IList<Entry> shown && shown != visibleHits && shown != rows ? shown : null;
         bool refreshCurrent = !results && tab == displayedTab && path == tab.Folder && previous != null;
         searching = false; results = false;
         ShowScanning(false); ExitSearch.IsVisible = false;
@@ -666,15 +667,15 @@ public partial class MainWindow : Window
             bool archiveFolder = ArchiveLocation.IsArchiveLocation(path);
             FolderActions.IsVisible = !archiveFolder;
             if (archiveFolder) loadedSource = null;
-            var (entries, keepListing) = await Task.Run(() =>
+            var (folderView, collapsed) = (ViewFor(path), CollapsedSections(false, path));
+            var (sorted, entries, keepListing) = await Task.Run(() =>
             {
-                if (archiveFolder) return (SortEntries(ReadArchiveFolder(path, hidden, request.Token)), false);
-                var sorted = SortEntries(ReadPhysicalFolder(path, hidden, request.Token));
-                return (sorted, refreshCurrent && previous!.Count == sorted.Count && previous.Zip(sorted).All(pair =>
-                    pair.First.FullPath == pair.Second.FullPath && pair.First.Folder == pair.Second.Folder &&
-                    pair.First.Bytes == pair.Second.Bytes && pair.First.WriteTime == pair.Second.WriteTime));
+                var sorted = SortEntries(archiveFolder ? ReadArchiveFolder(path, hidden, request.Token) : ReadPhysicalFolder(path, hidden, request.Token), folderView);
+                var shown = GroupEntries(sorted, folderView, collapsed);
+                return (sorted, shown, !archiveFolder && refreshCurrent && SameListing(previous!, shown));
             }, request.Token);
             if (request.IsCancellationRequested) return;
+            if (view != folderView) { view = folderView; UpdateFileSortIndicator(); }
             bool navigated = displayedTab != tab || path != tab.Folder;
             if (path != tab.Folder)
             {
@@ -686,7 +687,7 @@ public partial class MainWindow : Window
                 // Read the selection now, not when the refresh started, so a click during the read is kept.
                 var selection = refreshCurrent ? Selected.Select(e => e.FullPath).ToHashSet() : [];
                 // Carry the known Git status over so the preview does not briefly lose a file's changes.
-                if (refreshCurrent) foreach (var entry in entries) entry.ApplyGit(primaryGit.Snapshot);
+                if (refreshCurrent) foreach (var entry in sorted) entry.ApplyGit(primaryGit.Snapshot);
                 if (Files.IsKeyboardFocusWithin) Files.Focus();
                 Files.ItemsSource = entries;
                 if (selection.Count > 0)
@@ -703,8 +704,8 @@ public partial class MainWindow : Window
             }
             if (!backgroundRefresh) Address.Text = path;
             Breadcrumbs.SetLocation(path);
-            Status.Text = $"{entries.Count:N0} {(entries.Count == 1 ? "item" : "items")}";
-            EmptyMessage.Text = entries.Count == 0 ? "This folder is empty." : "";
+            Status.Text = $"{sorted.Count:N0} {(sorted.Count == 1 ? "item" : "items")}";
+            EmptyMessage.Text = sorted.Count == 0 ? "This folder is empty." : "";
             if (!backgroundRefresh)
             {
                 if (!refreshCurrent) TabStrip();
@@ -760,26 +761,21 @@ public partial class MainWindow : Window
         }
     }
 
-    List<Entry> SortEntries(IEnumerable<Entry> items)
+    static List<Entry> SortEntries(IEnumerable<Entry> items, FolderView view)
     {
+        bool descending = view.Descending;
         var grouped = items.OrderByDescending(e => e.Folder);
-        var sorted = order switch
+        var sorted = view.Order switch
         {
             1 => descending ? grouped.ThenByDescending(e => e.FileType, StringComparer.OrdinalIgnoreCase) : grouped.ThenBy(e => e.FileType, StringComparer.OrdinalIgnoreCase),
             2 => descending ? grouped.ThenByDescending(e => e.Bytes) : grouped.ThenBy(e => e.Bytes),
             3 => descending ? grouped.ThenByDescending(e => e.WriteTime) : grouped.ThenBy(e => e.WriteTime),
             _ => descending ? grouped.ThenByDescending(e => e.Name, StringComparer.OrdinalIgnoreCase) : grouped.ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
         };
-        return order == 0 ? sorted.ToList() : sorted.ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        return view.Order == 0 ? sorted.ToList() : sorted.ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    async void Sort(int field)
-    {
-        descending = field == order && !descending; order = field;
-        UpdateFileSortIndicator();
-        if (!results) await Browse(tab.Folder);
-        else if (!searching) Files.ItemsSource = SortEntries(rows);
-    }
+    void Sort(int field) => SetView(false, view with { Order = field, Descending = field == view.Order && !view.Descending });
     void ToggleGroup(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: Entry { Group: { } group } header }) return;

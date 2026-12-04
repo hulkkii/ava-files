@@ -97,18 +97,47 @@ internal sealed class WindowsFileMenu : IDisposable
         }
     }
 
-    /// <summary>Puts the app's commands at the top of the menu, followed by a separator.</summary>
-    internal void InsertAppCommands(MenuItem[] commands)
+    /// <summary>
+    /// Puts the app's commands at the top of the menu, followed by a separator. A command with child items becomes a submenu.
+    /// Returns the clickable commands in command-id order, for <see cref="AppCommandIndex"/>.
+    /// </summary>
+    internal MenuItem[] InsertAppCommands(MenuItem[] commands)
     {
+        List<MenuItem> leaves = [];
         for (var i = 0; i < commands.Length; i++)
         {
-            string label = commands[i].Header!.ToString()!.Replace("&", "&&").Replace("   ", "\t");
-            if (!InsertMenu(Handle, (uint)i, 0x400 | (commands[i].IsEnabled ? 0u : 1u), (nuint)(FirstAppId + i), label))
+            var command = commands[i];
+            if (command.Items.Count > 0)
+            {
+                nint submenu = CreatePopupMenu();
+                if (submenu == 0) throw new Win32Exception();
+                try
+                {
+                    foreach (var child in command.Items)
+                    {
+                        if (child is Separator) { if (!AppendMenu(submenu, 0x800, 0, null)) throw new Win32Exception(); continue; }
+                        if (child is not MenuItem { IsVisible: true } item) continue;
+                        leaves.Add(item);
+                        if (!AppendMenu(submenu, Flags(item), (nuint)(FirstAppId + leaves.Count - 1), Label(item))) throw new Win32Exception();
+                    }
+                    if (!InsertMenu(Handle, (uint)i, 0x400 | 0x10 | Flags(command), (nuint)submenu, Label(command))) throw new Win32Exception();
+                }
+                catch { DestroyMenu(submenu); throw; }
+                // The parent menu now owns the submenu.
+                continue;
+            }
+            leaves.Add(command);
+            if (!InsertMenu(Handle, (uint)i, 0x400 | Flags(command), (nuint)(FirstAppId + leaves.Count - 1), Label(command)))
                 throw new Win32Exception();
         }
         if (commands.Length > 0 && !InsertMenu(Handle, (uint)commands.Length, 0x400 | 0x800, 0, null))
             throw new Win32Exception();
+        return [.. leaves];
     }
+
+    // MF_GRAYED and MF_CHECKED.
+    static uint Flags(MenuItem item) => (item.IsEnabled ? 0u : 1u) | (item.IsChecked ? 8u : 0u);
+    static string Label(MenuItem item) => item.Header!.ToString()!.Replace("&", "&&").Replace("   ", "	");
 
     internal void AddAppCommands(MenuItem[] commands)
     {

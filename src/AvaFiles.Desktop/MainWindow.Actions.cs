@@ -15,7 +15,7 @@ namespace AvaFiles.Desktop;
 
 public partial class MainWindow
 {
-    Entry[] Selected => Files.SelectedItems?.OfType<Entry>().DistinctBy(e => e.FullPath).ToArray() ?? [];
+    Entry[] Selected => Files.SelectedItems?.OfType<Entry>().Where(e => !e.IsHeading).DistinctBy(e => e.FullPath).ToArray() ?? [];
 
     void Shortcut(object? sender, KeyEventArgs e)
     {
@@ -167,12 +167,14 @@ public partial class MainWindow
 
     void SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        if (DropHeadings(Files, e)) return;
         if (detachedGitPreview != null) DismissDetachedGitPreview();
         else UpdateInspector();
     }
 
     void OtherSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        if (DropHeadings(OtherFiles, e)) return;
         if (detachedGitPreview?.Source == OtherFiles) DismissDetachedGitPreview(close: true);
     }
 

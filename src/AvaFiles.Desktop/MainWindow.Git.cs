@@ -85,7 +85,7 @@ public partial class MainWindow
         if (otherPaneActive == other) UpdateGitSummary();
         var list = other ? OtherFiles : Files;
         bool selectionChanged = false;
-        foreach (var entry in !other && results ? (IEnumerable<Entry>)rows : list.Items.OfType<Entry>())
+        foreach (var entry in !other && results ? (IEnumerable<Entry>)rows : ListingEntries(list))
             if (entry.ApplyGit(snapshot) && ReferenceEquals(list.SelectedItem, entry)) selectionChanged = true;
         if (!other && selectionChanged) UpdateInspector();
         else if (!other && FolderPreview.IsVisible) UpdateFolderGit();

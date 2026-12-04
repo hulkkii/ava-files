@@ -43,7 +43,7 @@ internal sealed class FileDrag
             e.GetCurrentPoint(list).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed)
             return;
         var chain = source.GetVisualAncestors().Prepend(source).TakeWhile(visual => visual != list).ToList();
-        if (chain.OfType<ListBoxItem>().FirstOrDefault() is not { DataContext: Entry entry } row) return;
+        if (chain.OfType<ListBoxItem>().FirstOrDefault() is not { DataContext: Entry { IsHeading: false } entry } row) return;
         // Only the name and icon pick a row up. The rest of the row starts the selection rectangle.
         if (!chain.TakeWhile(visual => visual != row).Any(visual => visual is IconElement || visual is TextBlock { Text: var text } && text == entry.Name))
             return;

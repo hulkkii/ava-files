@@ -226,6 +226,7 @@ try
     GitSearchChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     EverythingChecks.Run(args.Length == 1 ? args[0] : null);
     KeyboardNavigationChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
+    GroupingChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     Console.WriteLine("Passed desktop checks for navigation, search, preview, ZIP browsing, editor handoff, picker, split transfers and cut/paste.");
 }
 finally

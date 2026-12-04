@@ -55,7 +55,7 @@ static class FileMenuChecks
             wait(() => folderMenu.IsOpen, "right-click on empty space opens the folder menu");
             string[] Visible(ContextMenu menu) => menu.Items.OfType<MenuItem>().Where(i => i.IsVisible).Select(i => i.Header!.ToString()!).ToArray();
             check(files.SelectedItems.Count == 0 && !files.ContextMenu.IsOpen &&
-                Visible(folderMenu).SequenceEqual(["Paste   Ctrl+V", "New folder   Ctrl+Shift+N", "Open terminal here", "Refresh   F5"]),
+                Visible(folderMenu).SequenceEqual(["Paste   Ctrl+V", "New folder   Ctrl+Shift+N", "Open terminal here", "Refresh   F5", "Sort by", "Group by"]),
                 "empty-space menu clears the selection and offers folder commands");
             if (capture != null)
             {
@@ -99,7 +99,7 @@ static class FileMenuChecks
             window.KeyPressQwerty(PhysicalKey.F10, RawInputModifiers.Shift);
             window.KeyReleaseQwerty(PhysicalKey.F10, RawInputModifiers.Shift);
             wait(() => window.OtherFolderMenu.IsOpen, "Shift+F10 without a selection opens the folder menu");
-            check(Visible(window.OtherFolderMenu).SequenceEqual(["Refresh   F5"]), "ZIP folder menu offers no write commands");
+            check(Visible(window.OtherFolderMenu).SequenceEqual(["Refresh   F5", "Sort by", "Group by"]), "ZIP folder menu offers no write commands");
             window.OtherFolderMenu.Close();
             check(Equals(files.SelectedItem, zipped), "secondary menu preserves primary selection");
 

@@ -100,7 +100,8 @@ public partial class MainWindow
                     new("Open worktree in other pane", ChooseWorktree, KeepPickerOpen: true),
                     new(OtherPane.IsVisible ? "Close split pane" : "Split pane", () => ToggleSplit(this, new())),
                     new("Copy to other pane", () => TransferAcross(other, false)),
-                    new("Move to other pane", () => TransferAcross(other, true))
+                    new("Move to other pane", () => TransferAcross(other, true)),
+                    .. ListViewChoices(other)
                 ];
                 choices = actions.Where(a => FuzzyScore(a.Label, filter) >= 0).ToArray();
                 PickerStatus.Text = "Commands";

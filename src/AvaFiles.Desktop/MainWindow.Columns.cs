@@ -127,16 +127,16 @@ public partial class MainWindow
 
     void UpdateFileSortIndicator()
     {
-        SetIndicator(NameColumn, NameSort, "Name", order == 0);
-        SetIndicator(TypeColumn, TypeSort, "Type", order == 1);
-        SetIndicator(SizeColumn, SizeSort, "Size", order == 2);
-        SetIndicator(ModifiedColumn, ModifiedSort, "Modified", order == 3);
+        SetIndicator(NameColumn, NameSort, "Name", view.Order == 0);
+        SetIndicator(TypeColumn, TypeSort, "Type", view.Order == 1);
+        SetIndicator(SizeColumn, SizeSort, "Size", view.Order == 2);
+        SetIndicator(ModifiedColumn, ModifiedSort, "Modified", view.Order == 3);
 
         void SetIndicator(Button button, ShapePath indicator, string label, bool active)
         {
             indicator.IsVisible = active;
-            if (active) indicator.Data = descending ? SortDescending : SortAscending;
-            AutomationProperties.SetName(button, active ? $"{label}, {(descending ? "descending" : "ascending")}" : label);
+            if (active) indicator.Data = view.Descending ? SortDescending : SortAscending;
+            AutomationProperties.SetName(button, active ? $"{label}, {(view.Descending ? "descending" : "ascending")}" : label);
         }
     }
 }

@@ -110,7 +110,7 @@ public partial class MainWindow
             try
             {
                 using var shell = WindowsFileMenu.CreateBackground(folder, handle.Handle, WindowsFileMenu.ShiftPressed());
-                shell.InsertAppCommands(commands);
+                commands = shell.InsertAppCommands(commands);
                 int id = shell.Choose(this, handle.Handle, point);
                 if (id == 0) return;
                 int index = WindowsFileMenu.AppCommandIndex(id);
