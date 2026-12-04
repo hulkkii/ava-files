@@ -309,5 +309,8 @@ static class ClipboardChecks
             destination.WriteByte(1);
             throw new IOException("Clipboard stream interrupted.");
         }
+        // The in-app copy reads in chunks to report progress.
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("Clipboard stream interrupted.");
+        public override int Read(Span<byte> buffer) => throw new IOException("Clipboard stream interrupted.");
     }
 }

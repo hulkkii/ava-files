@@ -161,6 +161,7 @@ public partial class MainWindow : Window
         Opened += async (_, _) => await Browse(startArchive ?? tab.Folder, select: startFile);
         Activated += (_, _) => { UpdatePasteState(); RefreshDriveSpace(); };
         UpdatePasteState();
+        Closing += ClosingDuringTransfer;
         Closed += (_, _) => { searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
         AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
         BuildSidebar();

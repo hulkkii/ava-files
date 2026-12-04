@@ -140,11 +140,7 @@ public partial class MainWindow
         if (!OtherReady || !Directory.Exists(destination)) { Status.Text = "Open a destination folder in the other pane."; return; }
         if (selected.Length == 0) { Status.Text = "Select files to transfer."; return; }
         if (selected.Any(item => !File.Exists(item.FullPath) && !Directory.Exists(item.FullPath))) { Status.Text = "Only local files can be transferred."; return; }
-        await ChangeFiles(move ? "Moving…" : "Copying…", () =>
-        {
-            foreach (var path in FileActions.TopLevel(selected.Select(e => e.FullPath))) FileActions.Transfer(path, destination, move);
-        });
-        await RefreshOther();
+        await TransferPaths(selected.Select(e => e.FullPath), destination, move, fromOther, move ? "Move" : "Copy");
     }
 
     bool HandleOtherShortcut(KeyEventArgs e)

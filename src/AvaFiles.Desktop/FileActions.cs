@@ -40,7 +40,7 @@ internal static class FileActions
         finally { if (Directory.Exists(stage.FullName)) stage.Delete(); }
     }
 
-    internal static void Transfer(string source, string destination, bool move, bool replace = false)
+    internal static void Transfer(string source, string destination, bool move, bool replace = false, TransferProgress? progress = null)
     {
         string target = Child(destination, Path.GetFileName(source));
         bool directory = File.GetAttributes(source).HasFlag(FileAttributes.Directory);
@@ -54,22 +54,41 @@ internal static class FileActions
         }
         if (move)
         {
-            if (directory) MoveDirectory(source, target);
+            if (directory) MoveDirectory(source, target, progress);
+            // File.Move copies across volumes on its own, without progress or a way to stop it.
+            else if (!SameVolume(source, target)) MoveFileByCopy(source, target, replace, progress);
             else if (!replace || !File.Exists(target)) File.Move(source, target);
-            else if (!TryRenameReplacing(source, target))
-            {
-                // Across volumes, finish the staged copy before replacing the target or deleting the source.
-                CheckTarget(source, target, replace: true);
-                CopyThroughStage(target, false, true, payload => CopyItem(new FileInfo(source), payload));
-                File.Delete(source);
-            }
+            else if (!TryRenameReplacing(source, target)) MoveFileByCopy(source, target, true, progress);
             return;
         }
         CopyThroughStage(target, directory, replace, payload =>
-            CopyItem(directory ? new DirectoryInfo(source) : new FileInfo(source), payload));
+            CopyItem(directory ? new DirectoryInfo(source) : new FileInfo(source), payload, progress));
     }
 
-    static void MoveDirectory(string source, string target)
+    /// <summary>Across volumes, finish the staged copy before replacing the target or deleting the source.</summary>
+    static void MoveFileByCopy(string source, string target, bool replace, TransferProgress? progress)
+    {
+        CheckTarget(source, target, replace);
+        CopyThroughStage(target, false, replace, payload => CopyItem(new FileInfo(source), payload, progress));
+        var file = new FileInfo(source);
+        if (file.Attributes.HasFlag(FileAttributes.ReadOnly)) file.Attributes &= ~FileAttributes.ReadOnly;
+        file.Delete();
+    }
+
+    /// <summary>Bytes a transfer has to copy. A move within one volume is a rename and copies nothing.</summary>
+    internal static long CopySize(string source, string destination, bool move)
+    {
+        if (move && SameVolume(source, destination)) return 0;
+        try
+        {
+            if (!Directory.Exists(source)) return new FileInfo(source).Length;
+            return new DirectoryInfo(source).EnumerateFiles("*", new EnumerationOptions
+                { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }).Sum(file => file.Length);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
+    }
+
+    static void MoveDirectory(string source, string target, TransferProgress? progress)
     {
         if (SameVolume(source, target))
         {
@@ -77,7 +96,7 @@ internal static class FileActions
             try { Directory.Move(source, target); return; }
             catch (IOException ex) when (ex.HResult is 18 or unchecked((int)0x80070011)) { }
         }
-        MoveDirectoryByCopy(source, target);
+        MoveDirectoryByCopy(source, target, progress);
     }
 
     // Directory.Move rejects different drive letters before asking Windows.
@@ -85,9 +104,9 @@ internal static class FileActions
         string.Equals(Path.GetPathRoot(Path.GetFullPath(source)), Path.GetPathRoot(Path.GetFullPath(target)), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Moves a folder to another volume. The source is deleted only after the whole copy is in place.</summary>
-    internal static void MoveDirectoryByCopy(string source, string target)
+    internal static void MoveDirectoryByCopy(string source, string target, TransferProgress? progress = null)
     {
-        CopyThroughStage(target, true, false, payload => CopyItem(new DirectoryInfo(source), payload));
+        CopyThroughStage(target, true, false, payload => CopyItem(new DirectoryInfo(source), payload, progress));
         var root = new DirectoryInfo(source);
         // Copied read-only files keep the attribute; clear it on the source so the delete can finish.
         foreach (var file in root.EnumerateFiles("*", SearchOption.AllDirectories))
@@ -95,14 +114,15 @@ internal static class FileActions
         root.Delete(true);
     }
 
-    internal static void CopyStream(string target, Func<Stream> openSource, bool replace)
+    internal static void CopyStream(string target, Func<Stream> openSource, bool replace, TransferProgress? progress = null)
     {
         CheckTarget(null, target, replace);
         CopyThroughStage(target, false, replace, payload =>
         {
             using var source = openSource();
             using var output = File.Create(payload);
-            source.CopyTo(output);
+            if (progress == null) source.CopyTo(output);
+            else { progress.Current = Path.GetFileName(target); progress.Copy(source, output); }
         });
     }
 
@@ -177,6 +197,18 @@ internal static class FileActions
     [return: MarshalAs(UnmanagedType.Bool)]
     static extern bool MoveFileExW(string source, string target, uint flags);
 
+    /// <summary>Copies a file in chunks so the status bar can show progress and Cancel can stop it, keeping what File.Copy keeps.</summary>
+    static void CopyFile(FileInfo file, string target, TransferProgress progress)
+    {
+        progress.Current = file.Name;
+        using (var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan))
+        using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
+            progress.Copy(input, output);
+        File.SetLastWriteTimeUtc(target, file.LastWriteTimeUtc);
+        if (OperatingSystem.IsWindows()) File.SetAttributes(target, file.Attributes);
+        else File.SetUnixFileMode(target, file.UnixFileMode);
+    }
+
     static string Resolve(string path)
     {
         var info = new DirectoryInfo(path);
@@ -185,14 +217,20 @@ internal static class FileActions
         return new DirectoryInfo(physical).ResolveLinkTarget(true)?.FullName ?? physical;
     }
 
-    static void CopyItem(FileSystemInfo source, string target)
+    static void CopyItem(FileSystemInfo source, string target, TransferProgress? progress)
     {
         if (source.Attributes.HasFlag(FileAttributes.ReparsePoint))
             throw new IOException($"Copying links is unsupported: {source.Name}");
-        if (source is FileInfo file) { file.CopyTo(target); return; }
+        progress?.Token.ThrowIfCancellationRequested();
+        if (source is FileInfo file)
+        {
+            if (progress == null) file.CopyTo(target);
+            else CopyFile(file, target, progress);
+            return;
+        }
         Directory.CreateDirectory(target);
         foreach (var child in ((DirectoryInfo)source).EnumerateFileSystemInfos())
-            CopyItem(child, Path.Combine(target, child.Name));
+            CopyItem(child, Path.Combine(target, child.Name), progress);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(target, File.GetUnixFileMode(source.FullName));
     }
 }

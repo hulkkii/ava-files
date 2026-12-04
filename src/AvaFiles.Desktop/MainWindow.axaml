@@ -346,6 +346,11 @@
      <Button Name="PreviewChange" Content="Preview diff" HorizontalAlignment="Right" Click="PreviewGitChange"/>
     </StackPanel></Flyout></Button.Flyout>
    </Button>
+   <StackPanel DockPanel.Dock="Right" Name="TransferPanel" IsVisible="False" Orientation="Horizontal" Spacing="8" Margin="8,0,4,0">
+    <ProgressBar Name="TransferBar" Width="140" MinWidth="0" Height="4" MinHeight="4" Minimum="0" Maximum="1" VerticalAlignment="Center"/>
+    <Button Name="CancelTransferButton" Classes="quiet" Content="Cancel" Padding="6,0" MinHeight="22" FontSize="12" Click="CancelTransfer"
+            AutomationProperties.Name="Cancel file transfer" ToolTip.Tip="Stop the copy or move and remove its partial copy (Esc)"/>
+   </StackPanel>
    <TextBlock VerticalAlignment="Center" Name="Status" Classes="muted" TextTrimming="CharacterEllipsis" FontSize="12"/></DockPanel></Border>
  </Grid>
 </Window>

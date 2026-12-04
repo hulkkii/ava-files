@@ -25,6 +25,7 @@ public partial class MainWindow
         if (PinShortcut(e)) return;
         if (e.Key == Key.Escape && (primarySelectionRectangle.Cancel() || otherSelectionRectangle.Cancel()))
         { e.Handled = true; return; }
+        if (e.Key == Key.Escape && TransferPanel.IsVisible && CancelTransfer()) { e.Handled = true; return; }
         if (e.Key == Key.Delete && ActiveFilters.IsKeyboardFocusWithin) return;
         if (e.Key == Key.L && e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift))
         {
@@ -416,55 +417,6 @@ public partial class MainWindow
         catch (Exception ex) { Status.Text = ex.Message; }
     }
 
-    /// <summary>
-    /// Copies or moves items into a folder for Paste and for drops. Each existing target asks to skip or replace.
-    /// Items with a source path run only while that path is still in <paramref name="sources"/>.
-    /// </summary>
-    async Task TransferInto(string folder, IReadOnlyList<(string? Source, IStorageFile? File, string Target)> transfers,
-        HashSet<string> sources, bool move, bool refocusOther, string action, string? done, Action<string>? moved)
-    {
-        int skipped = 0;
-        bool canceled = false;
-        PasteChoice? remainingChoice = null;
-        bool completed = await ChangeFiles(move ? "Moving…" : "Copying…", async () =>
-        {
-            foreach (var (source, file, target) in transfers)
-            {
-                if (source != null && !sources.Remove(source)) continue;
-                var conflict = await Task.Run(() => PasteItem(source, file, target, move, replace: false));
-                if (conflict != null)
-                {
-                    var choice = remainingChoice;
-                    if (choice == null || (choice == PasteChoice.Replace && conflict.BlockedReason != null))
-                    {
-                        var decision = await PromptPasteConflict(conflict);
-                        choice = decision.Choice;
-                        if (decision.ApplyToAll) remainingChoice = choice;
-                    }
-                    if (choice == PasteChoice.Cancel) { canceled = true; break; }
-                    if (choice == PasteChoice.Skip) { skipped++; continue; }
-                    await Task.Run(() => PasteItem(source, file, target, move, replace: true));
-                }
-                if (move) moved?.Invoke(source!);
-            }
-        });
-        await RefreshOther();
-        if (refocusOther && OtherReady && otherFolder == folder && FocusManager?.GetFocusedElement() is (null or Window))
-            OtherFiles.Focus();
-        if (completed && canceled) Status.Text = $"{action} canceled.";
-        else if (completed && skipped > 0) Status.Text = $"Skipped {skipped} {(skipped == 1 ? "item" : "items")}.";
-        else if (completed && done != null) Status.Text = done;
-    }
-
-    static PasteConflict? PasteItem(string? source, IStorageFile? file, string target, bool move, bool replace)
-    {
-        if (!replace && FileActions.TargetExists(target))
-            return new(target, FileActions.ReplacementBlocked(source, target));
-        if (source != null) FileActions.Transfer(source, Path.GetDirectoryName(target)!, move, replace);
-        else ClipboardFiles.CopyStream(file!, target, replace);
-        return null;
-    }
-
     async void Move(object? sender, RoutedEventArgs e)
     {
         var selected = Selected;
@@ -473,7 +425,7 @@ public partial class MainWindow
         try
         {
             var destination = (await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Move selected items to" })).FirstOrDefault()?.TryGetLocalPath();
-            if (destination != null) await ChangeFiles("Moving…", () => { foreach (var path in FileActions.TopLevel(selected.Select(e => e.FullPath))) FileActions.Transfer(path, destination, true); });
+            if (destination != null) await TransferPaths(selected.Select(e => e.FullPath), destination, true, false, "Move");
         }
         catch (Exception ex) { Status.Text = ex.Message; }
     }

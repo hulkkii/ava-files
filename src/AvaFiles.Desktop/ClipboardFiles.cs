@@ -5,14 +5,14 @@ namespace AvaFiles.Desktop;
 
 internal static class ClipboardFiles
 {
-    internal static void CopyStream(IStorageFile file, string target, bool replace)
+    internal static void CopyStream(IStorageFile file, string target, bool replace, TransferProgress? progress = null)
     {
         // Avalonia can unmarshal an Explorer clipboard stream on the worker that reads it.
         bool windows = OperatingSystem.IsWindows();
         if (windows) Marshal.ThrowExceptionForHR(CoInitializeEx(0, 0)); // COINIT_MULTITHREADED
         try
         {
-            FileActions.CopyStream(target, () => file.OpenReadAsync().GetAwaiter().GetResult(), replace);
+            FileActions.CopyStream(target, () => file.OpenReadAsync().GetAwaiter().GetResult(), replace, progress);
         }
         finally { if (windows) CoUninitialize(); }
     }

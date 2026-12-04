@@ -58,6 +58,7 @@ public partial class MainWindow
             var commands = fallback.Items.OfType<MenuItem>().Where(item => item.IsVisible).ToArray();
             try
             {
+                WindowsFileMenu.ApplyTheme(this);
                 using var shell = WindowsFileMenu.Create(paths, WindowsFileMenu.ShiftPressed());
                 shell.AddAppCommands(commands);
                 e.Handled = true;
@@ -109,6 +110,7 @@ public partial class MainWindow
             var point = list.PointToScreen(position);
             try
             {
+                WindowsFileMenu.ApplyTheme(this);
                 using var shell = WindowsFileMenu.CreateBackground(folder, handle.Handle, WindowsFileMenu.ShiftPressed());
                 commands = shell.InsertAppCommands(commands);
                 int id = shell.Choose(this, handle.Handle, point);

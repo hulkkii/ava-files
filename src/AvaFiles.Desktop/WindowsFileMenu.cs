@@ -4,6 +4,8 @@ using System.Runtime.Versioning;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Platform;
+using Avalonia.Styling;
 
 namespace AvaFiles.Desktop;
 
@@ -22,6 +24,22 @@ internal sealed class WindowsFileMenu : IDisposable
         this.shell = shell;
         Handle = menu;
         this.directory = directory;
+    }
+
+    internal static void ApplyTheme(Window window)
+    {
+        // These undocumented UxTheme ordinals have these signatures starting with Windows 10 1903.
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362)) return;
+
+        var mode = Application.Current?.PlatformSettings?.GetColorValues().ContrastPreference == ColorContrastPreference.High
+            ? PreferredAppMode.Default
+            : window.ActualThemeVariant == ThemeVariant.Dark ? PreferredAppMode.ForceDark : PreferredAppMode.ForceLight;
+        try
+        {
+            if (SetPreferredAppMode(mode) != mode) FlushMenuThemes();
+        }
+        catch (EntryPointNotFoundException) { }
+        catch (DllNotFoundException) { }
     }
 
     internal static WindowsFileMenu Create(string[] paths, bool extended)
@@ -205,6 +223,8 @@ internal sealed class WindowsFileMenu : IDisposable
         Marshal.ReleaseComObject(shell);
     }
 
+    enum PreferredAppMode { Default = 0, ForceDark = 2, ForceLight = 3 }
+
     [StructLayout(LayoutKind.Sequential)]
     struct InvokeInfo
     {
@@ -290,4 +310,10 @@ internal sealed class WindowsFileMenu : IDisposable
     static extern int GetMenuItemID(nint menu, int position);
     [DllImport("user32.dll")]
     static extern int TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint owner, nint parameters);
+    [DllImport("uxtheme.dll", EntryPoint = "#135", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    static extern PreferredAppMode SetPreferredAppMode(PreferredAppMode mode);
+    [DllImport("uxtheme.dll", EntryPoint = "#136", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    static extern void FlushMenuThemes();
 }
