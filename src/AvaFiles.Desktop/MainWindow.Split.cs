@@ -166,7 +166,7 @@ public partial class MainWindow
     bool HandleOtherShortcut(KeyEventArgs e)
     {
         bool ctrl = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
-        if (ctrl && e.Key is Key.P or Key.W) return false;
+        if (ctrl && e.Key is Key.P or Key.W || IsCommandsShortcut(e)) return false;
         if (ctrl && e.Key == Key.L) { OtherAddress.Focus(); OtherAddress.SelectAll(); e.Handled = true; return true; }
         // Never dispatch a secondary-pane key to a primary-pane selection.
         if (!OtherFiles.IsKeyboardFocusWithin) return true;

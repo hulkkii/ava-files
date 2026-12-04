@@ -63,6 +63,7 @@ public partial class MainWindow
         Action? action = (e.Key, ctrl, e.KeyModifiers) switch
         {
             (Key.P, true, _) => ShowPicker,
+            (Key.P, _, _) when IsCommandsShortcut(e) => ShowCommands,
             (Key.D, true, _) when !editing => () => OpenSelectedGitDiff(false),
             (Key.E, true, _) when !editing => OpenAtLine,
             (Key.C, _, KeyModifiers.Control | KeyModifiers.Shift) when !editing => CopyLocation,

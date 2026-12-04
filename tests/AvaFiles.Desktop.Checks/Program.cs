@@ -237,6 +237,7 @@ try
     SkippedRepositoryChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     StartPathChecks.Run(Wait, Check);
     TypedAddressChecks.Run(Wait, Check);
+    PickerCommandsChecks.Run(Wait, Check);
     FileUsersChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     TerminalChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     FolderPreviewChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);

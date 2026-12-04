@@ -22,7 +22,12 @@ public partial class MainWindow
 
     void DismissPicker(object? sender, PointerPressedEventArgs e) { e.Handled = true; ClosePicker(); }
     void PickerClick(object? sender, RoutedEventArgs e) => ShowPicker();
-    void ShowPicker()
+    void ShowPicker() => ShowPicker("");
+
+    /// <summary>Ctrl+Shift+P: the picker with commands listed, as after typing &gt;.</summary>
+    void ShowCommands() => ShowPicker(">");
+
+    void ShowPicker(string query)
     {
         pickerOther = OtherPane.IsVisible && (OtherPane.IsKeyboardFocusWithin || otherPaneActive);
         pickerFolder = pickerOther ? otherFolder ?? tab.Folder : tab.Folder;
@@ -37,7 +42,8 @@ public partial class MainWindow
         if (!IndexedPicker.IsVisible) IndexedPicker.IsChecked = false;
         UpdatePickerPlaceholder();
         Picker.IsVisible = true;
-        PickerQuery.Text = "";
+        PickerQuery.Text = query;
+        PickerQuery.CaretIndex = query.Length;
         PickerQuery.Focus();
         UpdatePicker();
     }
@@ -272,11 +278,20 @@ public partial class MainWindow
             choice.Run();
         }
     }
+
+    static bool IsCommandsShortcut(KeyEventArgs e) =>
+        e.Key == Key.P && e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift);
+
     void PickerShortcut(KeyEventArgs e)
     {
         switch (e.Key)
         {
             case Key.Escape: ClosePicker(); break;
+            case Key.P when IsCommandsShortcut(e):
+                if (PickerQuery.Text?.StartsWith('>') != true) PickerQuery.Text = ">" + PickerQuery.Text;
+                PickerQuery.CaretIndex = PickerQuery.Text!.Length;
+                PickerQuery.Focus();
+                break;
             case Key.Tab:
                 var targets = new Control[] { PickerQuery, ChangedPicker, IndexedPicker, PickerList }.Where(control => control.IsVisible).ToArray();
                 int focused = Array.FindIndex(targets, c => c.IsKeyboardFocusWithin);

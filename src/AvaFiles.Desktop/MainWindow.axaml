@@ -53,7 +53,7 @@
       <Path Classes="icon" Data="{StaticResource IconTerminal}"/></ToggleButton>
      <Button DockPanel.Dock="Right" Name="SplitButton" Classes="quiet" AutomationProperties.Name="Split" ToolTip.Tip="Show a second folder pane" Click="ToggleSplit">
       <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconSplit}"/><TextBlock Name="SplitLabel" Text="Split"/></StackPanel></Button>
-     <Button DockPanel.Dock="Right" Name="GoToButton" Classes="quiet" AutomationProperties.Name="Go to" ToolTip.Tip="Files and commands (Ctrl+P)" Click="PickerClick">
+     <Button DockPanel.Dock="Right" Name="GoToButton" Classes="quiet" AutomationProperties.Name="Go to" ToolTip.Tip="Files (Ctrl+P) and commands (Ctrl+Shift+P)" Click="PickerClick">
       <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconGoTo}"/><TextBlock Name="GoToLabel" Text="Go to…"/>
        <Border Name="GoToShortcut" Classes="kbd" Margin="1,0,0,0"><TextBlock Text="Ctrl+P"/></Border></StackPanel></Button>
      <ToggleButton DockPanel.Dock="Right" Name="InspectorToggle" IsChecked="True" AutomationProperties.Name="Preview" ToolTip.Tip="Preview the selected file (Space)" Click="InspectorToggled">

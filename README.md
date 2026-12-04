@@ -55,7 +55,7 @@ Document search honors the folder, file pattern, hidden and ignored file setting
 
 ## Quick navigation and split panes
 
-Press **Ctrl+P** and type parts of a filename in order. For example, `mw prev` finds `MainWindow.Preview.cs`. The picker searches the current repo, or the current folder outside Git. Use the arrow keys and **Enter** to reveal a file. Type `>` for commands such as **Open terminal here** and **Split pane**.
+Press **Ctrl+P** and type parts of a filename in order. For example, `mw prev` finds `MainWindow.Preview.cs`. The picker searches the current repo, or the current folder outside Git. Use the arrow keys and **Enter** to reveal a file. Type `>` for commands such as **Open terminal here** and **Split pane**, or press **Ctrl+Shift+P** to open the picker with commands listed. In the open picker, **Ctrl+Shift+P** switches to commands and keeps what you typed.
 
 Click **Split** to browse a second folder while keeping search results on the left. Both lists use your chosen row height. **Copy here** and **Move here** transfer the left selection to the right folder. Each list also has **Copy to other pane** and **Move to other pane** in its context menu. Use **Ctrl+X**, navigate to a different pane or tab, then press **Ctrl+V** to move local files. A cut takes effect when you paste in Ava Files. Existing destination names stop the transfer.
 
@@ -125,6 +125,7 @@ Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the syste
 
 | Shortcut | Action |
 | --- | --- |
+| Ctrl+P / Ctrl+Shift+P | Find a file / run a command |
 | Ctrl+F / Ctrl+L | Focus search / edit the folder path |
 | Ctrl+Shift+L | Focus the nearest parent in the active pane. Use Left/Right to choose a breadcrumb, Enter to open it, or Esc to return to the files |
 | Ctrl+Shift+F | Toggle advanced search filters |
