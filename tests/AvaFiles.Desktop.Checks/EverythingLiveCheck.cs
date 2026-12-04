@@ -15,7 +15,7 @@ internal static class EverythingLiveCheck
         var options = new SearchOptions(Path.GetDirectoryName(path)!, args[2], Contents: true,
             Glob: Path.GetFileName(path), IncludeHidden: true, IncludeIgnored: true);
         var index = new EverythingIpc();
-        var query = EverythingSearch.PickerQuery(Path.GetFileName(path), true);
+        var query = EverythingSearch.PickerQuery(Path.GetFileName(path));
         if (query == null) throw new ArgumentException("Choose a file with a plain name for this check.");
         var reply = index.Query(query, EverythingSearch.PickerLimit, EverythingSearch.IndexTimeout, default);
         if (!reply.Paths.Contains(path, StringComparer.OrdinalIgnoreCase))

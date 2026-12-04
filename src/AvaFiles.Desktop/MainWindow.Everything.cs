@@ -62,8 +62,8 @@ public partial class MainWindow
         var index = everythingIndex!;
         bool hidden = Hidden.IsChecked == true;
         if (query.Length == 0) return ([], "Type a file or folder name to search indexed drives.", false);
-        if (EverythingSearch.PickerQuery(query, hidden) is not { } expression ||
-            EverythingSearch.PickerQuery(query, hidden, folders: true) is not { } folderExpression)
+        if (EverythingSearch.PickerQuery(query) is not { } expression ||
+            EverythingSearch.PickerQuery(query, folders: true) is not { } folderExpression)
             return ([], "Use plain words from a file or folder name.", false);
 
         PickerStatus.Text = "Searching indexed drives…";

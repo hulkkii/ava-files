@@ -288,9 +288,9 @@ static class EverythingChecks
         Check(parsed.Capped && parsed.Paths.SequenceEqual([path]), "Unicode LIST2 layout and total count");
         Check(EverythingIpc.DecodeReply(reply.AsSpan(0, reply.Length - 1), 1).Error != null, "reject truncated reply");
         Check(EverythingIpc.DecodeReply(reply, 0).Error != null, "reject replies above the requested cap");
-        Check(EverythingSearch.PickerQuery("foo\"|bar", false) == null, "reject quotes in literal picker terms");
-        Check(EverythingSearch.PickerQuery("foo|bar", true) == "file: \"foo|bar\"", "quote operators in picker terms");
-        Check(EverythingSearch.PickerQuery("site", false, folders: true) == "folder: !attrib:H \"site\"", "picker folder query");
+        Check(EverythingSearch.PickerQuery("foo\"|bar") == null, "reject quotes in literal picker terms");
+        Check(EverythingSearch.PickerQuery("foo|bar") == "file: \"foo|bar\"", "quote operators in picker terms");
+        Check(EverythingSearch.PickerQuery("site", folders: true) == "folder: \"site\"", "picker folder query");
     }
 
     private static void Check(bool success, string label)

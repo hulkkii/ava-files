@@ -46,12 +46,14 @@ internal static class EverythingSearch
         !(text.Contains('&') && text.LastIndexOf(':') > text.IndexOf('&')) ? $"\"{text}\"" : null;
 
     /// <summary>Builds the Go to query for files, or for folders when <paramref name="folders"/> is set.</summary>
-    internal static string? PickerQuery(string text, bool includeHidden, bool folders = false)
+    internal static string? PickerQuery(string text, bool folders = false)
     {
         if (text.Length > 512) return null;
         string?[] words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Quote).ToArray();
         if (words.Length == 0 || words.Any(word => word == null)) return null;
-        return $"{(folders ? "folder:" : "file:")} {(includeHidden ? "" : "!attrib:H ")}{string.Join(" ", words)}";
+        // Hidden items are left out afterwards by IsPickerEntry. An attrib: filter here makes Everything read the attributes
+        // of every match from disk when its index has none, which can take many seconds for a short word.
+        return $"{(folders ? "folder:" : "file:")} {string.Join(" ", words)}";
     }
 
     internal static string? FolderQuery(string root, string glob)
