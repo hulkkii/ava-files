@@ -29,9 +29,10 @@ public partial class MainWindow
 
     MenuItem[] FileUsersMenu(bool other) => fileLocks == null ? [] : [Menu("Who is using this?", () => ShowSelectedFileUsers(other))];
 
-    void ShowSelectedFileUsers(bool other)
+    void ShowSelectedFileUsers(bool other) => ShowEntryFileUsers(other ? OtherSelection : Selected);
+
+    void ShowEntryFileUsers(Entry[] entries)
     {
-        var entries = other ? OtherSelection : Selected;
         if (entries.Length == 0) { Status.Text = "Select a file or folder first."; return; }
         ShowFileUsers(DiskPaths(entries), null);
     }

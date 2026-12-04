@@ -18,7 +18,7 @@ public partial class MainWindow
     Task<string[]>? pickerPaths, pickerChangedPaths, pickerWorktrees;
     string pickerFolder = "";
     string? pickerRepository;
-    bool pickerOther, choosingWorktree, pickerIncludeIgnored;
+    bool pickerOther, pickerFolderTree, choosingWorktree, pickerIncludeIgnored;
 
     void DismissPicker(object? sender, PointerPressedEventArgs e) { e.Handled = true; ClosePicker(); }
     void PickerClick(object? sender, RoutedEventArgs e) => ShowPicker();
@@ -30,6 +30,7 @@ public partial class MainWindow
     void ShowPicker(string query)
     {
         pickerOther = OtherPane.IsVisible && (OtherPane.IsKeyboardFocusWithin || otherPaneActive);
+        pickerFolderTree = !pickerOther && folderTreeActive;
         pickerFolder = pickerOther ? otherFolder ?? tab.Folder : tab.Folder;
         pickerRepository = !ArchiveLocation.IsArchiveLocation(pickerFolder) && Directory.Exists(pickerFolder)
             ? RepositoryFiles.FindRoot(pickerFolder) : null;
@@ -56,7 +57,8 @@ public partial class MainWindow
         pickerSession?.Dispose();
         pickerSession = null;
         pickerPaths = pickerChangedPaths = pickerWorktrees = null;
-        if (pickerOther) OtherFiles.Focus(); else Files.Focus();
+        if (pickerFolderTree && HasFolderTree) ((Control?)SelectedFolderNode ?? FolderContents).Focus();
+        else if (pickerOther) OtherFiles.Focus(); else Files.Focus();
     }
 
     void PickerChanged(object? sender, TextChangedEventArgs e) { if (Picker.IsVisible) UpdatePicker(); }
@@ -94,21 +96,24 @@ public partial class MainWindow
             else if (query.StartsWith('>'))
             {
                 string filter = query[1..].Trim();
+                bool tree = pickerFolderTree;
+                Entry[] Items() => tree ? FolderTreeSelection : other ? OtherSelection : Selected;
+                Entry? Current() => tree ? CurrentFolderTreeEntry : (other ? OtherFiles.SelectedItem : Files.SelectedItem) as Entry;
                 Choice[] actions = [
-                    new("Compare files", () => CompareFiles(other)),
-                    new("Preview Git diff", () => OpenSelectedGitDiff(other)),
-                    new("Ask in River Code", () => AskInRiverCode(other)),
-                    .. fileLocks == null ? Array.Empty<Choice>() : [new Choice("Who is using this?", () => ShowSelectedFileUsers(other))],
+                    new("Compare files", () => CompareFiles(other, Items())),
+                    new("Preview Git diff", () => { if (tree) OpenFolderTreeDiff(); else OpenSelectedGitDiff(other); }),
+                    new("Ask in River Code", () => AskInRiverCode(Current())),
+                    .. fileLocks == null ? Array.Empty<Choice>() : [new Choice("Who is using this?", () => ShowEntryFileUsers(Items()))],
                     .. RiverThreadChoices(),
-                    new("Open in editor at line", () => EditEntry(other ? OtherFiles.SelectedItem as Entry : Files.SelectedItem as Entry)),
-                    new("Copy relative path and line", () => CopyEntryLocation(other ? OtherFiles.SelectedItem as Entry : Files.SelectedItem as Entry, other ? otherFolder! : tab.Folder)),
+                    new("Open in editor at line", () => EditEntry(Current())),
+                    new("Copy relative path and line", () => CopyEntryLocation(Current(), other ? otherFolder! : tab.Folder)),
                     new("Toggle terminal", ToggleTerminal),
                     new("New window", () => NewWindow(other ? otherFolder! : tab.Folder)),
                     new("Open terminal here", () => OpenTerminal(other ? otherFolder! : tab.Folder)),
                     new("Open worktree in other pane", ChooseWorktree, KeepPickerOpen: true),
                     new(OtherPane.IsVisible ? "Close split pane" : "Split pane", () => ToggleSplit(this, new())),
-                    new("Copy to other pane", () => TransferAcross(other, false)),
-                    new("Move to other pane", () => TransferAcross(other, true)),
+                    new("Copy to other pane", () => TransferAcross(other, false, Items())),
+                    new("Move to other pane", () => TransferAcross(other, true, Items())),
                     .. ListViewChoices(other)
                 ];
                 choices = actions.Where(a => FuzzyScore(a.Label, filter) >= 0).ToArray();

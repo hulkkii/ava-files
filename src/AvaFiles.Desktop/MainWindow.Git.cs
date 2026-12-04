@@ -22,7 +22,7 @@ public partial class MainWindow
     {
         GitChangesList.AddHandler(KeyDownEvent, GitChangeKey, RoutingStrategies.Tunnel);
         OtherPane.GotFocus += (_, _) => SetActivePane(true);
-        Listing.GotFocus += (_, _) => SetActivePane(false);
+        Listing.GotFocus += (_, _) => SetActivePane(false, folderTree: false);
         NavigationBar.GotFocus += (_, _) => SetActivePane(false);
         SearchTools.GotFocus += (_, _) => SetActivePane(false);
         Sidebar.GotFocus += (_, _) => SetActivePane(false);
@@ -49,9 +49,14 @@ public partial class MainWindow
         }
     }
 
-    void SetActivePane(bool other)
+    void SetActivePane(bool other, bool? folderTree = null)
     {
         otherPaneActive = other;
+        if (!other && folderTree is { } tree && folderTreeActive != tree)
+        {
+            folderTreeActive = tree;
+            UpdateSelectionActions();
+        }
         UpdateGitSummary();
         QueueRiverThreads();
     }

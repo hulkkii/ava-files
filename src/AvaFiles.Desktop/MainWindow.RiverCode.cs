@@ -6,9 +6,11 @@ public partial class MainWindow
 {
     internal Func<Uri, Task<bool>> OpenRiverCode { get; set; }
 
-    async void AskInRiverCode(bool other)
+    void AskInRiverCode(bool other) => AskInRiverCode((other ? OtherFiles.SelectedItem : Files.SelectedItem) as Entry);
+
+    async void AskInRiverCode(Entry? entry)
     {
-        if ((other ? OtherFiles.SelectedItem : Files.SelectedItem) is not Entry entry)
+        if (entry == null)
         { Status.Text = "Select a file, folder, or search result first."; return; }
         try
         {

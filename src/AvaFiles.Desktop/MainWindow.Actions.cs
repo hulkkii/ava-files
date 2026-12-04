@@ -56,8 +56,10 @@ public partial class MainWindow
             return;
         }
         if (OtherPane.IsKeyboardFocusWithin && HandleOtherShortcut(e)) return;
+        bool treeFocused = FolderContents.IsKeyboardFocusWithin;
+        if (treeFocused && HandleFolderTreeShortcut(e, ctrl)) return;
         bool detachedPreviewFocused = detachedGitPreview != null && Inspector.IsKeyboardFocusWithin;
-        bool editing = detachedPreviewFocused || CodeView.IsKeyboardFocusWithin || MarkdownView.IsKeyboardFocusWithin ||
+        bool editing = detachedPreviewFocused || treeFocused || CodeView.IsKeyboardFocusWithin || MarkdownView.IsKeyboardFocusWithin ||
             e.Source is TextBox || (e.Source as Visual)?.GetVisualAncestors().OfType<TextBox>().Any() == true;
         // Enter and Space on a focused group heading toggle the group instead of opening or previewing a file.
         if (e.Key is Key.Enter or Key.Space && e.KeyModifiers == KeyModifiers.None && e.Source is Button { Classes: var classes } && classes.Contains("section-heading")) return;
@@ -105,7 +107,7 @@ public partial class MainWindow
             (Key.C, true, _) when !editing => () => Copy(this, new()),
             (Key.V, true, _) when !editing => () => Paste(this, new()),
             (Key.F2, _, _) when !editing => () => Rename(this, new()),
-            (Key.Delete, _, _) when !editing => () => DeleteItems(Selected, permanent: e.KeyModifiers.HasFlag(KeyModifiers.Shift), other: false),
+            (Key.Delete, _, _) when !editing => () => DeleteItems(PrimaryActionSelection, permanent: e.KeyModifiers.HasFlag(KeyModifiers.Shift), other: false),
             (Key.Enter, _, _) when Files.IsKeyboardFocusWithin => OpenSelected,
             _ => null
         };
@@ -163,22 +165,32 @@ public partial class MainWindow
     internal static Action<string> ShellOpen { get; set; } =
         path => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
 
-    async void OpenSelected()
+    void OpenSelected()
     {
-        if (Files.SelectedItem is not Entry entry) return;
+        if (Files.SelectedItem is Entry entry) OpenEntry(entry);
+    }
+
+    async void OpenEntry(Entry entry, bool fromFolderTree = false)
+    {
         try
         {
             if (entry.Folder) await Browse(entry.FullPath);
-            else if (entry.IsArchiveMember) OpenArchiveMemberPreview();
+            else if (entry.IsArchiveMember)
+            {
+                if (fromFolderTree) await Browse(ArchiveAwareParent(entry.FullPath), select: entry.FullPath);
+                if ((Files.SelectedItem as Entry)?.FullPath == entry.FullPath) OpenArchiveMemberPreview();
+            }
             else if (ArchiveLocation.IsZipFile(entry.FullPath)) await Browse(entry.FullPath);
             else ShellOpen(entry.FullPath);
         }
         catch (Exception ex) { Status.Text = ex.Message; OfferFileUsers(ex, [entry.FullPath]); }
     }
 
-    async void Reveal(object? sender, RoutedEventArgs e)
+    void Reveal(object? sender, RoutedEventArgs e) => RevealInFolder(Files.SelectedItem as Entry);
+
+    async void RevealInFolder(Entry? item)
     {
-        if (Files.SelectedItem is not Entry item) return;
+        if (item == null) return;
         string parent = ArchiveAwareParent(item.FullPath);
         if (parent.Length > 0) await Browse(parent, select: item.FullPath);
     }
@@ -186,6 +198,7 @@ public partial class MainWindow
     void SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (DropHeadings(Files, e)) return;
+        if (restoringFolderSelection) return;
         if (detachedGitPreview != null) DismissDetachedGitPreview();
         else UpdateInspector();
     }
@@ -293,9 +306,11 @@ public partial class MainWindow
         if (other && otherFolder == folder) await RefreshOther();
     }
 
-    async void Rename(object? sender, RoutedEventArgs e)
+    void Rename(object? sender, RoutedEventArgs e) => RenameEntries(PrimaryActionSelection);
+
+    async void RenameEntries(Entry[] items)
     {
-        if (Selected is not [var entry]) { Status.Text = "Select one item to rename."; return; }
+        if (items is not [var entry]) { Status.Text = "Select one item to rename."; return; }
         if (ArchiveActionsBlocked([entry])) return;
         if (await Prompt("Rename", "New name", entry.Name, "Rename") is not { } name || name == entry.Name) return;
         await ChangeFiles("Renaming…", () =>
@@ -305,7 +320,7 @@ public partial class MainWindow
         }, [entry.FullPath]);
     }
 
-    void Delete(object? sender, RoutedEventArgs e) => DeleteItems(Selected, permanent: false, other: false);
+    void Delete(object? sender, RoutedEventArgs e) => DeleteItems(PrimaryActionSelection, permanent: false, other: false);
 
     /// <summary>
     /// Deletes a selection. On Windows, Delete moves items to the Recycle Bin and Shift+Delete deletes them permanently,
@@ -341,8 +356,8 @@ public partial class MainWindow
     static readonly DataFormat<string> CutFormat = DataFormat.CreateStringApplicationFormat("avafiles-cut");
     static string? cutToken;
     static HashSet<string> pendingCut = [];
-    void Copy(object? sender, RoutedEventArgs e) => PutFiles(Selected, false);
-    void Cut(object? sender, RoutedEventArgs e) => PutFiles(Selected, true);
+    void Copy(object? sender, RoutedEventArgs e) => PutFiles(PrimaryActionSelection, false);
+    void Cut(object? sender, RoutedEventArgs e) => PutFiles(PrimaryActionSelection, true);
 
     async void PutFiles(Entry[] selected, bool cut)
     {
@@ -405,7 +420,8 @@ public partial class MainWindow
             ?.Windows.OfType<MainWindow>().ToList() ?? [];
         if (!windows.Contains(this)) windows.Add(this);
         foreach (var window in windows)
-            foreach (var entry in ListingEntries(window.Files).Concat(window.rows).Concat(ListingEntries(window.OtherFiles)))
+            foreach (var entry in ListingEntries(window.Files).Concat(window.rows).Concat(ListingEntries(window.OtherFiles))
+                .Concat(FolderTreeEntries(window.FolderContents.Items)))
                 entry.RefreshCut();
     }
 
@@ -481,9 +497,10 @@ public partial class MainWindow
         catch (Exception ex) { Status.Text = ex.Message; }
     }
 
-    async void Move(object? sender, RoutedEventArgs e)
+    void Move(object? sender, RoutedEventArgs e) => MoveEntries(PrimaryActionSelection);
+
+    async void MoveEntries(Entry[] selected)
     {
-        var selected = Selected;
         if (ArchiveActionsBlocked(selected)) return;
         if (selected.Length == 0) { Status.Text = "Select items to move."; return; }
         try

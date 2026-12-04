@@ -26,34 +26,44 @@ public partial class MainWindow
         ContextMenu background, Func<string?> backgroundFolder, Action<string> updateBackground)
     {
         Entry[] Selection() => list == OtherFiles ? OtherSelection : Selected;
+        AttachItemMenu(list, fallback, Selection, () => list.ContainerFromIndex(list.SelectedIndex), updateCommands,
+            afterShell: () => { if (list == OtherFiles && OtherReady) _ = RefreshOther(); },
+            background: e =>
+            {
+                if (backgroundFolder() is { } folder) ShowFolderMenu(list, e, background, folder, updateBackground);
+            });
+    }
 
-        list.AddHandler(KeyUpEvent, (_, e) =>
+    void AttachItemMenu(Control host, ContextMenu fallback, Func<Entry[]> selection, Func<Control?> selectedRow,
+        Action updateCommands, Action afterShell, Action<ContextRequestedEventArgs>? background = null)
+    {
+        host.AddHandler(KeyUpEvent, (_, e) =>
         {
             if (e.Key != Key.F10 || e.KeyModifiers != KeyModifiers.Shift) return;
             e.Handled = true;
-            (list.ContainerFromIndex(list.SelectedIndex) ?? list).RaiseEvent(new ContextRequestedEventArgs
+            (selectedRow() ?? host).RaiseEvent(new ContextRequestedEventArgs
                 { RoutedEvent = ContextRequestedEvent });
         }, RoutingStrategies.Tunnel);
         // Subscribe before setting ContextMenu so Avalonia can open the fallback on an unhandled request.
-        list.ContextRequested += (_, e) =>
+        host.ContextRequested += (_, e) =>
         {
-            if (Selection().Length == 0)
+            var items = selection();
+            if (items.Length == 0)
             {
                 e.Handled = true;
-                if (backgroundFolder() is { } folder) ShowFolderMenu(list, e, background, folder, updateBackground);
+                background?.Invoke(e);
                 return;
             }
             if (!OperatingSystem.IsWindows() || TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } handle)
                 return;
-            var selection = Selection();
-            var paths = ExplorerSelection(selection);
+            var paths = ExplorerSelection(items);
             if (paths.Length == 0) return;
-            if (!e.TryGetPosition(list, out var position))
+            if (!e.TryGetPosition(host, out var position))
             {
-                var row = list.ContainerFromIndex(list.SelectedIndex);
-                position = row?.TranslatePoint(new Point(18, row.Bounds.Height), list) ?? new Point(18, 12);
+                var row = selectedRow();
+                position = row?.TranslatePoint(new Point(18, Math.Min(row.Bounds.Height, 24)), host) ?? new Point(18, 12);
             }
-            var point = list.PointToScreen(position);
+            var point = host.PointToScreen(position);
             updateCommands();
             var commands = fallback.Items.OfType<MenuItem>().Where(item => item.IsVisible).ToArray();
             try
@@ -70,20 +80,20 @@ public partial class MainWindow
                     // Preserve in-app folder/ZIP navigation and the app's cut/paste clipboard format.
                     string? label = shell.Verb(id)?.ToLowerInvariant() switch
                     {
-                        "open" when selection is [var item] && (item.Folder || ArchiveLocation.IsZipFile(item.FullPath)) => "Open",
+                        "open" when items is [var item] && (item.Folder || ArchiveLocation.IsZipFile(item.FullPath)) => "Open",
                         "cut" => "Cut", "copy" => "Copy", _ => null
                     };
                     index = Array.FindIndex(commands, command => Equals(command.Header, label));
                     if (index < 0)
                     {
                         shell.Invoke(id, handle.Handle, point);
-                        if (list == OtherFiles && OtherReady) _ = RefreshOther();
+                        afterShell();
                         return;
                     }
                 }
                 // TrackPopupMenuEx pumps messages. The folder or selection can change while the menu is open.
                 if (index < commands.Length && commands[index].IsEnabled &&
-                    ExplorerSelection(Selection()).SequenceEqual(paths, StringComparer.Ordinal))
+                    ExplorerSelection(selection()).SequenceEqual(paths, StringComparer.Ordinal))
                     commands[index].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -93,10 +103,45 @@ public partial class MainWindow
         };
         fallback.Opening += (_, e) =>
         {
-            if (Selection().Length == 0) e.Cancel = true;
+            if (selection().Length == 0) e.Cancel = true;
             else updateCommands();
         };
-        list.ContextMenu = fallback;
+        host.ContextMenu = fallback;
+    }
+
+    ContextMenu PrimaryItemMenu(bool folderTree, out Action update)
+    {
+        Entry[] Items() => folderTree ? FolderTreeSelection : Selected;
+        Entry? Current() => folderTree ? CurrentFolderTreeEntry : Files.SelectedItem as Entry;
+        string[] menuPaths = [];
+        MenuItem Command(string label, Action action) => Menu(label, () =>
+        {
+            if (!folderTree || Items().Select(entry => entry.FullPath).SequenceEqual(menuPaths, StringComparer.Ordinal)) action();
+        });
+        var physical = new[]
+        {
+            Command("Open in editor at line   Ctrl+E", () => EditEntry(Current())),
+            Command("Copy to other pane", () => TransferAcross(false, false, Items())),
+            Command("Move to other pane", () => TransferAcross(false, true, Items())),
+            Command("Cut", () => PutFiles(Items(), true)), Command("Copy", () => PutFiles(Items(), false)),
+            Command("Move to…", () => MoveEntries(Items())), Command("Rename", () => RenameEntries(Items())),
+            Command("Delete…", () => DeleteItems(Items(), permanent: false, other: false))
+        };
+        var diff = Command("Preview Git diff   Ctrl+D", () => { if (folderTree) OpenFolderTreeDiff(); else OpenSelectedGitDiff(false); });
+        update = () =>
+        {
+            var items = Items();
+            if (folderTree) menuPaths = items.Select(entry => entry.FullPath).ToArray();
+            bool writable = !items.Any(entry => entry.IsArchiveMember);
+            foreach (var command in physical) command.IsVisible = writable;
+            diff.IsVisible = (folderTree ? FolderTreeDiffEntry() : GitDiffEntry(Files)) != null;
+        };
+        return new ContextMenu { ItemsSource = (MenuItem[]) [
+            Command("Open", () => { if (Current() is { } entry) OpenEntry(entry, fromFolderTree: folderTree); }), diff,
+            Command("Compare files", () => CompareFiles(false, Items())), Command("Ask in River Code", () => AskInRiverCode(Current())),
+            Command("Open containing folder", () => RevealInFolder(Current())),
+            Command("Copy relative path and line   Ctrl+Shift+C", () => CopyEntryLocation(Current(), tab.Folder)),
+            .. (fileLocks == null ? Array.Empty<MenuItem>() : [Command("Who is using this?", () => ShowEntryFileUsers(Items()))]), .. physical] };
     }
 
     void ShowFolderMenu(ListBox list, ContextRequestedEventArgs e, ContextMenu background, string folder, Action<string> update)

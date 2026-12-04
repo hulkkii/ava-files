@@ -13,9 +13,9 @@ namespace AvaFiles.Desktop;
 
 public partial class MainWindow
 {
-    async void CompareFiles(bool fromOther)
+    async void CompareFiles(bool fromOther, Entry[]? items = null)
     {
-        Entry[] primary = fromOther ? OtherSelection : Selected;
+        Entry[] primary = items ?? (fromOther ? OtherSelection : Selected);
         Entry[] secondary = fromOther ? Selected : OtherSelection;
         Entry[] pair = primary;
         if (primary.Length == 1 && OtherPane.IsVisible && secondary.Length == 1)

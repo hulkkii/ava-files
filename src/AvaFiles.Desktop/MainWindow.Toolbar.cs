@@ -9,6 +9,18 @@ namespace AvaFiles.Desktop;
 public partial class MainWindow
 {
     bool fitQueued, fitting;
+    Entry[] PrimaryActionSelection => folderTreeActive ? FolderTreeSelection : Selected;
+
+    void UpdateSelectionActions()
+    {
+        var entries = PrimaryActionSelection;
+        int count = folderTreeActive ? entries.Length : Files.SelectedItems?.Count ?? 0;
+        string label = folderTreeActive ? $"Preview · {count} selected" : $"{count} selected";
+        SelectionBar.IsVisible = count > 0 && !entries.Any(entry => entry.IsArchiveMember);
+        SelectionCount.Text = label;
+        SelectedMenu.Content = $"{label} ▾";
+        RenameAction.IsEnabled = entries.Length == 1;
+    }
 
     /// <summary>Refits the command bar whenever its width or the width of its contents can change.</summary>
     void InitializeCommandBarFit()

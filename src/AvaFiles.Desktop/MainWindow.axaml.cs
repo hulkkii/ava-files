@@ -102,24 +102,9 @@ public partial class MainWindow : Window
         Files.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, MouseNavigate, RoutingStrategies.Tunnel, handledEventsToo: true);
         fileLocks = DefaultFileLockFinder();
-        var physicalActions = new[] {
-            Menu("Open in editor at line   Ctrl+E", OpenAtLine),
-            Menu("Copy to other pane", () => TransferAcross(false, false)), Menu("Move to other pane", () => TransferAcross(false, true)),
-            Menu("Cut", () => Cut(this,new())), Menu("Copy", () => Copy(this,new())), Menu("Move to…", () => Move(this,new())),
-            Menu("Rename", () => Rename(this,new())), Menu("Delete…", () => Delete(this,new())) };
-        var previewDiff = Menu("Preview Git diff   Ctrl+D", () => OpenSelectedGitDiff(false));
-        var context = new ContextMenu
-        {
-            ItemsSource = (MenuItem[]) [
-            Menu("Open", OpenSelected), previewDiff, Menu("Compare files", () => CompareFiles(false)), Menu("Ask in River Code", () => AskInRiverCode(false)), Menu("Open containing folder", () => Reveal(this, new())),
-            Menu("Copy relative path and line   Ctrl+Shift+C", CopyLocation), .. FileUsersMenu(false), ..physicalActions]
-        };
-        AttachFileMenu(Files, context, () =>
-        {
-            bool physical = !Selected.Any(entry => entry.IsArchiveMember);
-            foreach (var action in physicalActions) action.IsVisible = physical;
-            previewDiff.IsVisible = GitDiffEntry(Files) != null;
-        }, PrimaryFolderMenu = FolderMenu(false, out var updateFolderMenu),
+        InitializeFolderTree();
+        AttachFileMenu(Files, PrimaryItemMenu(folderTree: false, out var updatePrimaryMenu), updatePrimaryMenu,
+            PrimaryFolderMenu = FolderMenu(false, out var updateFolderMenu),
             () => !results && displayedTab == tab && loading == null && Address.Text == tab.Folder ? tab.Folder : null,
             updateFolderMenu);
         SizeChanged += (_, e) =>
@@ -171,7 +156,7 @@ public partial class MainWindow : Window
         Activated += (_, _) => { UpdatePasteState(); RefreshDriveSpace(); };
         UpdatePasteState();
         Closing += ClosingDuringTransfer;
-        Closed += (_, _) => { searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
+        Closed += (_, _) => { searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); CancelFolderTreeReads(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
         AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
         BuildSidebar();
         RefreshDriveSpace();
@@ -700,8 +685,13 @@ public partial class MainWindow : Window
                 // Carry the known Git status over so the preview does not briefly lose a file's changes.
                 if (refreshCurrent) foreach (var entry in sorted) entry.ApplyGit(primaryGit.Snapshot);
                 if (Files.IsKeyboardFocusWithin) Files.Focus();
-                Files.ItemsSource = entries;
-                if (selection.Count > 0) RestoreSelection(Files, entries, selection);
+                restoringFolderSelection = folderPreviewEntry is { } preview && selection.Contains(preview.FullPath);
+                try
+                {
+                    Files.ItemsSource = entries;
+                    if (selection.Count > 0) RestoreSelection(Files, entries, selection);
+                }
+                finally { restoringFolderSelection = false; }
             }
             displayedTab = tab;
             RefreshGitPane(path, false);
@@ -720,7 +710,7 @@ public partial class MainWindow : Window
                 if (!refreshCurrent) TabStrip();
                 BuildSidebar();
             }
-            if (!keepListing) UpdateInspector();
+            if (!keepListing || (!backgroundRefresh && folderPreviewEntry != null)) UpdateInspector();
             if (!archiveFolder) WatchFolder(path);
             if (navigated && !backgroundRefresh) RecordFolderVisit(path);
         }

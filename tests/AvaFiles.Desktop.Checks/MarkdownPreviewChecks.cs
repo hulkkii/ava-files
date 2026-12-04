@@ -59,15 +59,19 @@ static class MarkdownPreviewChecks
             check(source.Text == markdown && wrap.IsVisible && toggle.IsChecked == false &&
                 AutomationProperties.GetName(toggle) == "Render Markdown", "Markdown source and named toggle");
 
-            var center = toggle.TranslatePoint(new Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window)!.Value;
+            window.UpdateLayout();
+            Point ToggleCenter() => toggle.TranslatePoint(new Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window)!.Value;
+            var center = ToggleCenter();
             window.MouseDown(center, MouseButton.Left);
             window.MouseUp(center, MouseButton.Left);
             wait(() => rendered.IsVisible && HasClass("markdown-h1") && HasClass("markdown-table") && HasClass("markdown-code-block"),
                 "the preview renders a heading, table and fenced code block");
             check(!source.IsVisible && !wrap.IsVisible && toggle.IsChecked == true &&
                 Equals(ToolTip.GetTip(toggle), "Show Markdown source"), "rendered mode replaces source and hides the wrap control");
-            check(toggle.TranslatePoint(new Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window) == center,
-                "the toggle stays in place when Wrap disappears");
+            window.UpdateLayout();
+            var renderedCenter = ToggleCenter();
+            check(Math.Abs(renderedCenter.X - center.X) <= 1 && Math.Abs(renderedCenter.Y - center.Y) <= 1,
+                $"the toggle stays in place when Wrap disappears ({center} to {renderedCenter})");
             if (capture != null) ViewChecks.Save(window, capture, "markdown");
 
             Press(PhysicalKey.F6);

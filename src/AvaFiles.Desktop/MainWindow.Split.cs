@@ -149,12 +149,12 @@ public partial class MainWindow
         catch (Exception ex) { Status.Text = ex.Message; OfferFileUsers(ex, [entry.FullPath]); }
     }
 
-    void CopyAcross(object? s, RoutedEventArgs e) => TransferAcross(false, false);
-    void MoveAcross(object? s, RoutedEventArgs e) => TransferAcross(false, true);
-    async void TransferAcross(bool fromOther, bool move)
+    void CopyAcross(object? s, RoutedEventArgs e) => TransferAcross(false, false, PrimaryActionSelection);
+    void MoveAcross(object? s, RoutedEventArgs e) => TransferAcross(false, true, PrimaryActionSelection);
+    async void TransferAcross(bool fromOther, bool move, Entry[]? items = null)
     {
         string? destination = fromOther ? tab.Folder : otherFolder;
-        var selected = fromOther ? OtherSelection : Selected;
+        var selected = items ?? (fromOther ? OtherSelection : Selected);
         if (ArchiveActionsBlocked(selected) || (destination != null && ArchiveDestinationBlocked(destination))) return;
         if (fromOther && !PrimaryDestinationReady()) return;
         if (!OtherReady || !Directory.Exists(destination)) { Status.Text = "Open a destination folder in the other pane."; return; }
