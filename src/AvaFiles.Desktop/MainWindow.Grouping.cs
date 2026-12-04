@@ -91,9 +91,16 @@ public partial class MainWindow
             };
     }
 
-    // Keyboard navigation skips heading rows.
-    static void PrepareRow(ListBox list, ContainerPreparedEventArgs e) =>
-        e.Container.Focusable = list.Items.Count <= e.Index || list.Items[e.Index] is not Entry { IsHeading: true };
+    static void PrepareRow(ListBox list, ContainerPreparedEventArgs e)
+    {
+        var entry = list.Items.Count > e.Index ? list.Items[e.Index] as Entry : null;
+        // Keyboard navigation skips heading rows.
+        e.Container.Focusable = entry is not { IsHeading: true };
+        // A folder row ends at its last column, as in Explorer. The space to its right belongs to the folder:
+        // a click there starts a selection rectangle and a right-click opens the folder menu.
+        if (list.Name == "Files")
+            e.Container.HorizontalAlignment = entry is { ShowsFileRow: true } ? Avalonia.Layout.HorizontalAlignment.Left : Avalonia.Layout.HorizontalAlignment.Stretch;
+    }
 
     static string ViewKey(string folder) => ArchiveLocation.IsArchiveLocation(folder) ? folder
         : Path.TrimEndingDirectorySeparator(folder) is { Length: > 0 } trimmed && !trimmed.EndsWith(':') ? trimmed : folder;

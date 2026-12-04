@@ -143,7 +143,7 @@
      <Grid Grid.Row="1">
       <Border Name="BrowseHeaderBand" Background="{DynamicResource RiverSurface}" IsVisible="{Binding #BrowseHeader.IsVisible}">
        <ScrollViewer Name="FileHeaderScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-       <Grid Name="BrowseHeader" Margin="14,0">
+       <Grid Name="BrowseHeader" Margin="14,0" HorizontalAlignment="Left">
         <Grid.ColumnDefinitions>
          <ColumnDefinition Width="{DynamicResource FileNameColumnWidth}"/>
          <ColumnDefinition Width="{DynamicResource FileTypeColumnWidth}"/>

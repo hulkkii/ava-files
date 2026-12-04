@@ -65,7 +65,7 @@ Press **Ctrl+J**, or click the terminal button at the right end of the toolbar, 
 
 ### Right-click files on Windows
 
-Right-click a file in either pane, or select it and press **Shift+F10**, to open the classic Explorer menu. Right-click empty space, or press **Shift+F10** with nothing selected, for the folder's menu: **Paste**, **New folder**, **Open terminal here** and **Refresh**, followed by Windows' **New** and **Properties** and your installed folder extensions. A ZIP can offer **Extract All…** and, when the 7-Zip shell extension is enabled, **7-Zip → Extract Here**, **Extract to…**, **Test archive**, and compression commands. Windows and your installed extensions supply the commands for the selection. Select several files or folders in the same directory to archive them together.
+Right-click a file in either pane, or select it and press **Shift+F10**, to open the classic Explorer menu. Right-click empty space, including the space to the right of a row's last column, or press **Shift+F10** with nothing selected, for the folder's menu: **Paste**, **New folder**, **Open terminal here** and **Refresh**, followed by Windows' **New** and **Properties** and your installed folder extensions. A ZIP can offer **Extract All…** and, when the 7-Zip shell extension is enabled, **7-Zip → Extract Here**, **Extract to…**, **Test archive**, and compression commands. Windows and your installed extensions supply the commands for the selection. Select several files or folders in the same directory to archive them together.
 
 The **Ava Files** submenu contains the editor, Git, and split-pane commands. Inside a ZIP, or when selected search results span different folders, the app opens its own menu.
 

@@ -91,6 +91,23 @@ static class ColumnChecks
                 && Aligned(), "Name can grow past the default width and its divider follows the pointer");
             Drag(grips[0], -140);
             wait(() => WidthNear(0, name - 116) && Aligned(), "Name divider can shrink the column");
+            var firstRow = files.ContainerFromIndex(0)!;
+            // The preview pane covers the right edge of the list in this window, so the check hides it.
+            var previewToggle = Find<Avalonia.Controls.Primitives.ToggleButton>("InspectorToggle");
+            previewToggle.IsChecked = false;
+            var inspector = Find<Border>("Inspector");
+            double RowEnd() => firstRow.TranslatePoint(new Point(firstRow.Bounds.Width, 0), window)!.Value.X;
+            double VisibleEnd() => inspector.IsEffectivelyVisible ? inspector.TranslatePoint(default, window)!.Value.X
+                : files.TranslatePoint(new Point(files.Bounds.Width, 0), window)!.Value.X;
+            wait(() => VisibleEnd() - RowEnd() > 30, "a file row ends at its last column");
+            var beyond = new Point((RowEnd() + VisibleEnd()) / 2, firstRow.TranslatePoint(new Point(0, firstRow.Bounds.Height / 2), window)!.Value.Y);
+            files.SelectedIndex = 0;
+            window.MouseDown(beyond, MouseButton.Right);
+            window.MouseUp(beyond, MouseButton.Right);
+            wait(() => window.PrimaryFolderMenu.IsOpen, "right-click beside a row opens the folder menu");
+            check(files.SelectedItems!.Count == 0, "right-click beside a row clears the selection instead of picking the row");
+            window.PrimaryFolderMenu.Close();
+            previewToggle.IsChecked = true;
             double modified = Width(3);
             double modifiedGripX = Centre(grips[3]).X;
             Drag(grips[3], 12);
