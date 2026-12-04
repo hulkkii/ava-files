@@ -288,9 +288,19 @@ public partial class MainWindow
         {
             case Key.Escape: ClosePicker(); break;
             case Key.P when IsCommandsShortcut(e):
+                if (choosingWorktree)
+                {
+                    // Leave the worktree list: the text typed there names a worktree, not a command.
+                    choosingWorktree = false;
+                    ChangedPicker.IsVisible = pickerRepository != null;
+                    IndexedPicker.IsVisible = UseEverything;
+                    UpdatePickerPlaceholder();
+                    PickerQuery.Text = "";
+                }
                 if (PickerQuery.Text?.StartsWith('>') != true) PickerQuery.Text = ">" + PickerQuery.Text;
                 PickerQuery.CaretIndex = PickerQuery.Text!.Length;
                 PickerQuery.Focus();
+                UpdatePicker();
                 break;
             case Key.Tab:
                 var targets = new Control[] { PickerQuery, ChangedPicker, IndexedPicker, PickerList }.Where(control => control.IsVisible).ToArray();

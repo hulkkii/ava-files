@@ -15,6 +15,9 @@ static class FileUsersChecks
         string free = Path.Combine(fixture.FullName, "free.txt");
         File.WriteAllText(held, "held");
         File.WriteAllText(free, "free");
+        string zip = Path.Combine(fixture.FullName, "locked.zip");
+        using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+            archive.CreateEntry("inside.txt");
         var previous = MainWindow.DefaultFileLockFinder;
         MainWindow? window = null;
         try
@@ -47,7 +50,7 @@ static class FileUsersChecks
             window.Show();
             T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
             var files = Find<ListBox>("Files");
-            wait(() => files.ItemCount == 3, "file users fixture loads");
+            wait(() => files.ItemCount == 4, "file users fixture loads");
             files.SelectedItem = files.Items.OfType<Entry>().Single(entry => entry.Name == "held.bin");
             files.ContainerFromItem(files.SelectedItem!)!.Focus();
 
@@ -84,6 +87,29 @@ static class FileUsersChecks
                 "the dialog repeats the failure and lists the process");
             check(fake.Asked.Last().SequenceEqual([free]), "the file named in the failure is the one checked");
             window.FileUsersDialog!.Close();
+            wait(() => window.FileUsersDialog == null, "the failure dialog closes");
+
+            // Opening a ZIP that another program holds offers the list, from either pane.
+            if (OperatingSystem.IsWindows())
+            {
+                using var holder = new FileStream(zip, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                files.SelectedItem = files.Items.OfType<Entry>().Single(entry => entry.Name == "locked.zip");
+                files.ContainerFromItem(files.SelectedItem!)!.Focus();
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() => window.FileUsersDialog is { } shown && shown.Title == "Who is using locked.zip?", "opening a held ZIP offers who holds it");
+                check(fake.Asked.Last().SequenceEqual([zip]), "the held ZIP is the file checked");
+                window.FileUsersDialog!.Close();
+                wait(() => window.FileUsersDialog == null, "the ZIP dialog closes");
+
+                Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var otherFiles = Find<ListBox>("OtherFiles");
+                wait(() => otherFiles.IsEnabled && otherFiles.ItemCount == 4, "split pane opens on the fixture");
+                otherFiles.SelectedItem = otherFiles.Items.OfType<Entry>().Single(entry => entry.Name == "locked.zip");
+                otherFiles.ContainerFromItem(otherFiles.SelectedItem!)!.Focus();
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() => window.FileUsersDialog is { } shown && shown.Title == "Who is using locked.zip?", "the other pane offers it too");
+                window.FileUsersDialog!.Close();
+            }
         }
         finally
         {

@@ -212,11 +212,14 @@ public partial class MainWindow
         return await dialog.ShowDialog<string?>(this);
     }
 
-    Task ChangeFiles(string label, Action operation) => ChangeFiles(label, () => Task.Run(operation));
+    Task ChangeFiles(string label, Action operation, IEnumerable<string>? involved = null) =>
+        ChangeFiles(label, () => Task.Run(operation), involved);
 
-    async Task<bool> ChangeFiles(string label, Func<Task> operation)
+    /// <param name="involved">The files the operation touches, checked when it fails because one is in use. By default the primary selection as it was at the start.</param>
+    async Task<bool> ChangeFiles(string label, Func<Task> operation, IEnumerable<string>? involved = null)
     {
         if (busy) { Status.Text = "A file operation is already running."; return false; }
+        string[] inUseCandidates = involved?.ToArray() ?? DiskPaths(Selected);
         long version = viewVersion;
         busy = true;
         Status.Text = label;
@@ -230,7 +233,7 @@ public partial class MainWindow
             if (results) await Search(); else await Browse(tab.Folder);
         }
         if (failure != null) Status.Text = failure;
-        if (error != null) OfferFileUsers(error, DiskPaths(Selected));
+        if (error != null) OfferFileUsers(error, inUseCandidates);
         return failure == null;
     }
 
@@ -298,7 +301,7 @@ public partial class MainWindow
         {
             string dest = FileActions.Child(Path.GetDirectoryName(entry.FullPath)!, name);
             if (entry.Folder) Directory.Move(entry.FullPath, dest); else File.Move(entry.FullPath, dest);
-        });
+        }, [entry.FullPath]);
     }
 
     void Delete(object? sender, RoutedEventArgs e) => DeleteItems(Selected, permanent: false, other: false);
@@ -330,7 +333,7 @@ public partial class MainWindow
                 else if (directory) Directory.Delete(path, true);
                 else File.Delete(path);
             }
-        });
+        }, DiskPaths(items));
         if (other) await RefreshOther();
     }
 

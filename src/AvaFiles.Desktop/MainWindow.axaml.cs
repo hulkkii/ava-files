@@ -732,6 +732,7 @@ public partial class MainWindow : Window
                 Status.Text = ex.Message; Address.Text = tab.Folder;
                 FolderActions.IsVisible = !ArchiveLocation.IsArchiveLocation(tab.Folder);
                 EmptyMessage.Text = "Could not open folder. Choose a location or refresh.";
+                if (!backgroundRefresh) OfferFileUsers(ex, [DiskPath(path)]);
             }
         }
         finally { if (loading == request) loading = null; }
@@ -817,7 +818,7 @@ public partial class MainWindow : Window
     async void Refresh(object? s, RoutedEventArgs e) => await Browse(tab.Folder);
     void HiddenChanged(object? s, RoutedEventArgs e) { if (results) _ = Search(); else Refresh(s, e); }
     // A typed address reads like File Explorer's: %LOCALAPPDATA%, ~ and shell:Downloads expand.
-    async void AddressKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter && Address.Text is { } path) { e.Handled = true; await Browse(TypedPath.Expand(path, home)); Files.Focus(); } }
+    async void AddressKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter && Address.Text is { } path) { e.Handled = true; await Browse(TypedPath.Expand(path, home, SystemFolders.Downloads)); Files.Focus(); } }
     bool compactLayout, preferPreview = true;
     void InspectorToggled(object? s, RoutedEventArgs e)
     {

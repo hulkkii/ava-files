@@ -69,7 +69,7 @@ public partial class MainWindow
                 finished++;
                 if (move) moved?.Invoke(source!);
             }
-        });
+        }, pending.Select(t => t.Source).OfType<string>().ToArray());
         transferCancel = cancel;
         transferTask = task;
         var started = Stopwatch.StartNew();
@@ -110,7 +110,7 @@ public partial class MainWindow
         try
         {
             completed = await ChangeFiles(move ? "Moving… Windows shows progress for long transfers." : "Copying… Windows shows progress for long transfers.",
-                async () => aborted = await WindowsFileOperation.RunAsync(paths, folder, move, owner));
+                async () => aborted = await WindowsFileOperation.RunAsync(paths, folder, move, owner), paths);
         }
         finally { windowsTransferRunning = false; }
         if (move && moved != null)

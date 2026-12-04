@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace AvaFiles.Desktop;
@@ -37,10 +38,9 @@ internal static partial class FileLocks
         _ => false,
     };
 
-    /// <summary>The quoted path in a sharing violation's message, when the message names one that exists.</summary>
+    /// <summary>The quoted full path in a sharing violation's message. It reads only the text: the caller checks the disk off the UI thread.</summary>
     internal static string? PathIn(Exception ex) =>
-        QuotedPath().Match(ex.Message) is { Success: true } match && Path.IsPathFullyQualified(match.Groups[1].Value) &&
-        (File.Exists(match.Groups[1].Value) || Directory.Exists(match.Groups[1].Value)) ? match.Groups[1].Value : null;
+        QuotedPath().Match(ex.Message) is { Success: true } match && Path.IsPathFullyQualified(match.Groups[1].Value) ? match.Groups[1].Value : null;
 
     [GeneratedRegex("['\"“‘]([^'\"”’]+)['\"”’]")]
     private static partial Regex QuotedPath();
@@ -49,16 +49,28 @@ internal static partial class FileLocks
     internal static (List<string> Files, bool Truncated) Expand(IEnumerable<string> paths, CancellationToken token)
     {
         var files = new List<string>();
-        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        // Walks folders one at a time, so a cancel also comes through a tree of empty folders.
+        var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
         foreach (string path in paths)
         {
+            token.ThrowIfCancellationRequested();
             if (File.Exists(path)) { files.Add(path); continue; }
             if (!Directory.Exists(path)) continue;
-            foreach (string file in Directory.EnumerateFiles(path, "*", options))
+            var folders = new Stack<string>([path]);
+            while (folders.TryPop(out var folder))
             {
                 token.ThrowIfCancellationRequested();
-                if (files.Count >= FolderFileLimit) return (files, true);
-                files.Add(file);
+                try
+                {
+                    foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (entry is DirectoryInfo) { folders.Push(entry.FullName); continue; }
+                        if (files.Count >= FolderFileLimit) return (files, true);
+                        files.Add(entry.FullName);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
         }
         return (files, false);
@@ -91,25 +103,32 @@ internal sealed class RestartManagerLocks : IFileLockFinder
         foreach (var batch in files.Chunk(500))
         {
             token.ThrowIfCancellationRequested();
-            if (RmStartSession(out uint session, 0, Guid.NewGuid().ToString("N")) != 0) break;
+            int started = RmStartSession(out uint session, 0, new StringBuilder(SessionKeyLength + 1));
+            if (started != 0) throw new Win32Exception(started, "Windows could not start a Restart Manager session.");
             try
             {
-                if (RmRegisterResources(session, (uint)batch.Length, batch, 0, null, 0, null) != 0) continue;
-                uint count = 0, reasons = 0;
-                int result = RmGetList(session, out uint needed, ref count, null, ref reasons);
-                if (result == ErrorMoreData && needed > 0)
+                int registered = RmRegisterResources(session, (uint)batch.Length, batch, 0, null, 0, null);
+                if (registered != 0) throw new Win32Exception(registered);
+                // A process can open the file between the size query and the read, so ask again with the new size.
+                var list = Array.Empty<ProcessInfo>();
+                uint count;
+                while (true)
                 {
-                    var list = new ProcessInfo[needed];
-                    count = needed;
-                    if (RmGetList(session, out _, ref count, list, ref reasons) != 0) continue;
-                    foreach (var item in list.Take((int)count))
-                    {
-                        int id = item.Process.ProcessId;
-                        if (found.ContainsKey(id)) continue;
-                        var (title, window) = FileLocks.MainWindow(id);
-                        string name = item.AppName is { Length: > 0 } app ? app : item.ServiceName is { Length: > 0 } service ? service : $"Process {id}";
-                        found[id] = new(id, name, title, window);
-                    }
+                    token.ThrowIfCancellationRequested();
+                    count = (uint)list.Length;
+                    uint reasons = 0;
+                    int result = RmGetList(session, out uint needed, ref count, list.Length == 0 ? null : list, ref reasons);
+                    if (result == 0) break;
+                    if (result != ErrorMoreData) throw new Win32Exception(result);
+                    list = new ProcessInfo[Math.Max(needed, (uint)list.Length + 1)];
+                }
+                foreach (var item in list.Take((int)count))
+                {
+                    int id = item.Process.ProcessId;
+                    if (found.ContainsKey(id)) continue;
+                    var (title, window) = FileLocks.MainWindow(id);
+                    string name = item.AppName is { Length: > 0 } app ? app : item.ServiceName is { Length: > 0 } service ? service : $"Process {id}";
+                    found[id] = new(id, name, title, window);
                 }
             }
             finally { RmEndSession(session); }
@@ -126,7 +145,7 @@ internal sealed class RestartManagerLocks : IFileLockFinder
         return SetForegroundWindow(window);
     }
 
-    const int ErrorMoreData = 234, SwRestore = 9;
+    const int ErrorMoreData = 234, SwRestore = 9, SessionKeyLength = 32;
 
     [StructLayout(LayoutKind.Sequential)]
     struct UniqueProcess { public int ProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME StartTime; }
@@ -142,7 +161,7 @@ internal sealed class RestartManagerLocks : IFileLockFinder
     }
 
     [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
-    static extern int RmStartSession(out uint session, int flags, string key);
+    static extern int RmStartSession(out uint session, int flags, StringBuilder key);
     [DllImport("rstrtmgr.dll")]
     static extern int RmEndSession(uint session);
     [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
@@ -167,7 +186,13 @@ internal sealed class ProcLocks : IFileLockFinder
 
     public IReadOnlyList<FileLocker> Find(IReadOnlyList<string> files, CancellationToken token)
     {
+        // A process that opened the file through a link holds the resolved target, so look for both.
         var wanted = files.Select(Path.GetFullPath).ToHashSet(StringComparer.Ordinal);
+        foreach (string file in wanted.ToArray())
+        {
+            try { if (new FileInfo(file).ResolveLinkTarget(true)?.FullName is { } target) wanted.Add(target); }
+            catch (IOException) { }
+        }
         var found = new List<FileLocker>();
         foreach (string folder in Directory.EnumerateDirectories("/proc"))
         {
@@ -177,6 +202,7 @@ internal sealed class ProcLocks : IFileLockFinder
             {
                 foreach (string descriptor in Directory.EnumerateFileSystemEntries(Path.Combine(folder, "fd")))
                 {
+                    token.ThrowIfCancellationRequested();
                     if (new FileInfo(descriptor).LinkTarget is not { } target || !wanted.Contains(target)) continue;
                     string name = File.ReadAllText(Path.Combine(folder, "comm")).Trim();
                     found.Add(new(id, name.Length > 0 ? name : $"Process {id}", null, 0));

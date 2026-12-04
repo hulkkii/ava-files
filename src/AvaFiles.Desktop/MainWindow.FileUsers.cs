@@ -15,9 +15,17 @@ public partial class MainWindow
     internal Window? FileUsersDialog { get; private set; }
 
     /// <summary>The files on disk behind the selected entries. A ZIP member is held through its archive.</summary>
-    static string[] DiskPaths(IEnumerable<Entry> entries) => entries
-        .Select(entry => entry.IsArchiveMember && ArchiveLocation.Parse(entry.FullPath) is { } archive ? archive.ArchivePath : entry.FullPath)
-        .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    static string[] DiskPaths(IEnumerable<Entry> entries) => entries.Select(entry => DiskPath(entry.FullPath)).Distinct(PathComparer).ToArray();
+
+    static StringComparer PathComparer => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    /// <summary>The file on disk behind an address: a ZIP address maps to its archive.</summary>
+    static string DiskPath(string address)
+    {
+        if (!ArchiveLocation.IsArchiveLocation(address)) return address;
+        try { return ArchiveLocation.Parse(address).ArchivePath; }
+        catch (ArgumentException) { return address; }
+    }
 
     MenuItem[] FileUsersMenu(bool other) => fileLocks == null ? [] : [Menu("Who is using this?", () => ShowSelectedFileUsers(other))];
 
@@ -32,17 +40,21 @@ public partial class MainWindow
     internal bool OfferFileUsers(Exception failure, IEnumerable<string> fallback)
     {
         if (fileLocks == null || !FileLocks.IsInUse(failure)) return false;
-        string[] paths = FileLocks.PathIn(failure) is { } named ? [named] : fallback.ToArray();
-        if (paths.Length == 0) return false;
-        ShowFileUsers(paths, failure.Message);
+        string[] candidates = fallback.ToArray();
+        string? named = FileLocks.PathIn(failure);
+        if (named == null && candidates.Length == 0) return false;
+        ShowFileUsers(candidates, failure.Message, named);
         return true;
     }
 
-    void ShowFileUsers(string[] paths, string? failure)
+    /// <param name="named">A path the failure names. It is checked instead of <paramref name="paths"/> when it exists; that test
+    /// touches the disk, so it runs with the lookup off the UI thread.</param>
+    void ShowFileUsers(string[] paths, string? failure, string? named = null)
     {
         if (fileLocks is not { } finder) { Status.Text = "Finding the programs that use a file isn't available on this system."; return; }
         FileUsersDialog?.Close();
-        string subject = paths.Length == 1 ? Path.GetFileName(Path.TrimEndingDirectorySeparator(paths[0])) : $"{paths.Length:N0} items";
+        string[] shown = named != null ? [named] : paths;
+        string subject = shown.Length == 1 ? Path.GetFileName(Path.TrimEndingDirectorySeparator(shown[0])) : $"{shown.Length:N0} items";
         var dialog = FileUsersDialog = new Window
         {
             Title = $"Who is using {subject}?", Width = 520, SizeToContent = SizeToContent.Height, CanResize = false,
@@ -75,7 +87,8 @@ public partial class MainWindow
             {
                 var (lockers, truncated) = await Task.Run(() =>
                 {
-                    var (files, cut) = FileLocks.Expand(paths, current.Token);
+                    string[] targets = named != null && (File.Exists(named) || Directory.Exists(named)) || paths.Length == 0 ? [named!] : paths;
+                    var (files, cut) = FileLocks.Expand(targets, current.Token);
                     return (finder.Find(files, current.Token), cut);
                 }, current.Token);
                 if (current.IsCancellationRequested) return;

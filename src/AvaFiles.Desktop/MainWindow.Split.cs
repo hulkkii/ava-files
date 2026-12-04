@@ -100,7 +100,7 @@ public partial class MainWindow
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or InvalidDataException)
-        { if (version == otherVersion) { OtherAddress.Text = otherFolder; Status.Text = ex.Message; } }
+        { if (version == otherVersion) { OtherAddress.Text = otherFolder; Status.Text = ex.Message; OfferFileUsers(ex, [DiskPath(path)]); } }
         finally
         {
             if (otherArchiveLoading == request) otherArchiveLoading = null;
@@ -130,7 +130,7 @@ public partial class MainWindow
     async void OtherUp(object? sender, RoutedEventArgs e)
     { if (otherFolder != null && ArchiveAwareParent(otherFolder) is { Length: > 0 } parent) await BrowseOther(parent); }
     async void OtherAddressKey(object? sender, KeyEventArgs e)
-    { if (e.Key == Key.Enter && OtherAddress.Text is { } path) { e.Handled = true; await BrowseOther(TypedPath.Expand(path, home)); OtherFiles.Focus(); } }
+    { if (e.Key == Key.Enter && OtherAddress.Text is { } path) { e.Handled = true; await BrowseOther(TypedPath.Expand(path, home, SystemFolders.Downloads)); OtherFiles.Focus(); } }
     void OtherDoubleTap(object? sender, TappedEventArgs e)
     { if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true) != null) OpenOther(); }
     async void OpenOther()

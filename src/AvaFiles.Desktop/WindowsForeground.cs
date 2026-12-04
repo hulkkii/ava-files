@@ -17,7 +17,9 @@ internal static class WindowsForeground
         if (foreground == hwnd) return true;
         uint current = GetCurrentThreadId();
         uint other = foreground == 0 ? 0 : GetWindowThreadProcessId(foreground, out _);
-        bool attached = other != 0 && other != current && AttachThreadInput(current, other, true);
+        // Sharing input with a window that doesn't answer messages could hang this thread, so ask it first.
+        bool responsive = other != 0 && SendMessageTimeout(foreground, 0 /* WM_NULL */, 0, 0, SmtoAbortIfHung, 200, out _) != 0;
+        bool attached = responsive && other != current && AttachThreadInput(current, other, true);
         try
         {
             BringWindowToTop(hwnd);
@@ -27,8 +29,13 @@ internal static class WindowsForeground
         return GetForegroundWindow() == hwnd;
     }
 
+    const uint SmtoAbortIfHung = 0x0002;
+
     [DllImport("user32.dll", ExactSpelling = true)]
     static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", ExactSpelling = true)]
+    static extern nint SendMessageTimeout(nint hwnd, uint message, nint wParam, nint lParam, uint flags, uint timeout, out nint result);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     static extern uint GetWindowThreadProcessId(nint hwnd, out uint processId);
