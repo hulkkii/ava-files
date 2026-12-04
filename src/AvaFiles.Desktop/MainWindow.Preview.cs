@@ -145,8 +145,6 @@ public partial class MainWindow
     {
         if (!Inspector.IsVisible) expanded = false;
         Listing.IsVisible = !expanded;
-        SelectedMenu.IsVisible = compactLayout;
-        SelectionActions.IsVisible = !compactLayout;
         Grid.SetColumnSpan(AddressHost, expanded ? 2 : 1);
         Sidebar.IsVisible = !expanded && !(OtherPane.IsVisible && Bounds.Width < 1100);
         ToolTip.SetTip(InspectorToggle, "F6: focus code or list · Space in list: preview · ↑/↓: next item · Esc: return to row · Pin: keep open on resize · F4: expand");

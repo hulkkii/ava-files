@@ -133,6 +133,7 @@ public partial class MainWindow : Window
             else LayoutPreview();
         };
         InitializeSearchFilters();
+        InitializeCommandBarFit();
         OtherAddress.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) UpdateAcrossButtons(); };
         OtherFiles.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
         var otherPreviewDiff = Menu("Preview Git diff   Ctrl+D", () => OpenSelectedGitDiff(true));

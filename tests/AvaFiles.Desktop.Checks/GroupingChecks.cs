@@ -121,6 +121,25 @@ static class GroupingChecks
                 if (capture != null) ViewChecks.Save(window, capture, "sort-button");
                 sortFlyout.Hide();
 
+                // A selection with the widest search mode leaves less room: the toolbar drops text instead of overlapping.
+                list.SelectedItem = Rows(list).First(e => !e.IsHeading);
+                var preview = Find<Avalonia.Controls.Primitives.ToggleButton>("InspectorToggle");
+                double Left(Control c) => c.TranslatePoint(default, window)!.Value.X;
+                double Right(Control c) => Left(c) + c.Bounds.Width;
+                foreach (int width in new[] { 1280, 1250, 1150, 1060 })
+                {
+                    window.Width = width;
+                    wait(() => Find<StackPanel>("SelectionBar").IsVisible && Math.Abs(window.Bounds.Width - width) < 1, $"window resizes to {width}");
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    check(Right(sortButton) <= Left(preview) + 0.5 && Right(Find<StackPanel>("SelectionBar")) <= Left(Find<StackPanel>("SearchTools")) + 0.5,
+                        $"toolbar commands stay apart at {width} px");
+                    if (capture != null && width == 1250) ViewChecks.Save(window, capture, "toolbar-fit");
+                }
+                check(!Find<TextBlock>("SortLabel").IsVisible || Find<StackPanel>("SelectionActions").IsVisible, "the sort label goes before the selection buttons");
+                window.Width = 1280;
+                list.SelectedItem = null;
+                wait(() => !Find<StackPanel>("SelectionBar").IsVisible && Find<TextBlock>("SortLabel").IsVisible, "the sort label returns with room");
+
                 // Another folder keeps its own view.
                 Find<TextBox>("Address").Text = projects;
                 Find<TextBox>("Address").Focus();

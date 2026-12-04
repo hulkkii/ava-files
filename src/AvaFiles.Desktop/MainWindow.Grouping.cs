@@ -325,12 +325,11 @@ public partial class MainWindow
         return [sort, group];
     }
 
-    /// <summary>Shows the primary pane's sort and grouping on the toolbar button. A narrow window shows only the icon.</summary>
+    /// <summary>Shows the primary pane's sort and grouping on the toolbar button. FitCommandBar hides the label when the toolbar is short of room.</summary>
     void UpdateSortButton()
     {
         string grouped = view.Grouping switch { FileGrouping.Modified => "grouped by date modified", FileGrouping.Type => "grouped by type", _ => "" };
         SortLabel.Text = view.Grouping == FileGrouping.None ? "Sort" : "Sort · Grouped";
-        SortLabel.IsVisible = !compactLayout;
         string state = $"sorted by {SortNames[view.Order]}, {(view.Descending ? "descending" : "ascending")}{(grouped.Length > 0 ? ", " + grouped : "")}";
         AutomationProperties.SetName(SortButton, $"Sort and group, {state}");
         ToolTip.SetTip(SortButton, $"Sort and group this folder ({state})");

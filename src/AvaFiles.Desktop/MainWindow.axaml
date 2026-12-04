@@ -54,15 +54,15 @@
      <Button DockPanel.Dock="Right" Name="SplitButton" Classes="quiet" AutomationProperties.Name="Split" ToolTip.Tip="Show a second folder pane" Click="ToggleSplit">
       <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconSplit}"/><TextBlock Name="SplitLabel" Text="Split"/></StackPanel></Button>
      <Button DockPanel.Dock="Right" Name="GoToButton" Classes="quiet" AutomationProperties.Name="Go to" ToolTip.Tip="Files and commands (Ctrl+P)" Click="PickerClick">
-      <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconGoTo}"/><TextBlock Text="Go to…"/>
-       <Border Name="GoToShortcut" Classes="kbd" Margin="1,0,0,0" IsVisible="{Binding !#SelectionBar.IsVisible}"><TextBlock Text="Ctrl+P"/></Border></StackPanel></Button>
+      <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconGoTo}"/><TextBlock Name="GoToLabel" Text="Go to…"/>
+       <Border Name="GoToShortcut" Classes="kbd" Margin="1,0,0,0"><TextBlock Text="Ctrl+P"/></Border></StackPanel></Button>
      <ToggleButton DockPanel.Dock="Right" Name="InspectorToggle" IsChecked="True" AutomationProperties.Name="Preview" ToolTip.Tip="Preview the selected file (Space)" Click="InspectorToggled">
-      <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconPreview}"/><TextBlock Text="Preview"/></StackPanel></ToggleButton>
+      <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconPreview}"/><TextBlock Name="PreviewLabel" Text="Preview"/></StackPanel></ToggleButton>
       <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="2" Name="FolderActions">
        <Button Name="PasteButton" Classes="quiet" AutomationProperties.Name="Paste" ToolTip.Tip="Paste files (Ctrl+V)" ToolTip.ShowOnDisabled="True" Click="Paste">
-        <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconPaste}"/><TextBlock Text="Paste"/></StackPanel></Button>
+        <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconPaste}"/><TextBlock Name="PasteLabel" Text="Paste"/></StackPanel></Button>
        <Button Name="CreateButton" Classes="quiet" AutomationProperties.Name="New folder" ToolTip.Tip="New folder (Ctrl+Shift+N)" Click="NewFolder">
-        <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconNewFolder}"/><TextBlock Text="New folder"/></StackPanel></Button></StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconNewFolder}"/><TextBlock Name="CreateLabel" Text="New folder"/></StackPanel></Button></StackPanel>
    <StackPanel Name="SelectionBar" DockPanel.Dock="Left" Orientation="Horizontal" Spacing="3" Margin="5,0" IsVisible="False">
     <Button Name="SelectedMenu" Classes="quiet" IsVisible="False" ToolTip.Tip="Actions for selected files">
      <Button.Flyout><MenuFlyout>
