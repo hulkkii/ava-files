@@ -85,6 +85,8 @@ static class TerminalChecks
                 window.KeyReleaseQwerty(PhysicalKey.Minus, RawInputModifiers.Control);
 
                 string startFile = Path.Combine(root, "start.txt");
+                // Escape cleared cmd's line. /bin/sh has no line editor, so ^T and Escape are still there: Ctrl+U drops them.
+                if (!OperatingSystem.IsWindows()) terminal.SendInput("\u0015");
                 terminal.SendInput($"{here} > start.txt{enter}");
                 wait(() => SameFolder(ReadTrimmed(startFile), root), "the shell starts in the pane's folder");
 
