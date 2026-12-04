@@ -33,6 +33,15 @@ try
     if (!OperatingSystem.IsWindows()) Check(File.GetUnixFileMode(Path.Combine(root, "Archive", "Meeting notes")) == File.GetUnixFileMode(notes), "directory permissions");
     try { FileActions.Transfer(notes, notes, false); throw new Exception("recursive copy allowed"); }
     catch (IOException) { }
+    var moveSource = Directory.CreateDirectory(Path.Combine(root, "Volume move")).FullName;
+    File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(moveSource, "nested")).FullName, "locked.txt"), "read-only");
+    File.SetAttributes(Path.Combine(moveSource, "nested", "locked.txt"), FileAttributes.ReadOnly);
+    var moveTarget = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Other volume")).FullName, "Volume move");
+    FileActions.MoveDirectoryByCopy(moveSource, moveTarget);
+    Check(!Directory.Exists(moveSource) && File.ReadAllText(Path.Combine(moveTarget, "nested", "locked.txt")) == "read-only"
+        && Directory.GetDirectories(Path.GetDirectoryName(moveTarget)!).Length == 1, "folder move across volumes copies, then deletes the source");
+    File.SetAttributes(Path.Combine(moveTarget, "nested", "locked.txt"), FileAttributes.Normal);
+    Directory.Delete(Path.GetDirectoryName(moveTarget)!, true);
     try { FileActions.CreateFolder(root, "Meeting notes"); throw new Exception("folder collision"); }
     catch (IOException) { }
     FileActions.Transfer(Path.Combine(root, "Budget.csv"), notes, true);

@@ -54,7 +54,7 @@ internal static class FileActions
         }
         if (move)
         {
-            if (directory) Directory.Move(source, target);
+            if (directory) MoveDirectory(source, target);
             else if (!replace || !File.Exists(target)) File.Move(source, target);
             else if (!TryRenameReplacing(source, target))
             {
@@ -67,6 +67,32 @@ internal static class FileActions
         }
         CopyThroughStage(target, directory, replace, payload =>
             CopyItem(directory ? new DirectoryInfo(source) : new FileInfo(source), payload));
+    }
+
+    static void MoveDirectory(string source, string target)
+    {
+        if (SameVolume(source, target))
+        {
+            // A mount point can still put the target on another device; then copy instead.
+            try { Directory.Move(source, target); return; }
+            catch (IOException ex) when (ex.HResult is 18 or unchecked((int)0x80070011)) { }
+        }
+        MoveDirectoryByCopy(source, target);
+    }
+
+    // Directory.Move rejects different drive letters before asking Windows.
+    static bool SameVolume(string source, string target) => !OperatingSystem.IsWindows() ||
+        string.Equals(Path.GetPathRoot(Path.GetFullPath(source)), Path.GetPathRoot(Path.GetFullPath(target)), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Moves a folder to another volume. The source is deleted only after the whole copy is in place.</summary>
+    internal static void MoveDirectoryByCopy(string source, string target)
+    {
+        CopyThroughStage(target, true, false, payload => CopyItem(new DirectoryInfo(source), payload));
+        var root = new DirectoryInfo(source);
+        // Copied read-only files keep the attribute; clear it on the source so the delete can finish.
+        foreach (var file in root.EnumerateFiles("*", SearchOption.AllDirectories))
+            if (file.Attributes.HasFlag(FileAttributes.ReadOnly)) file.Attributes &= ~FileAttributes.ReadOnly;
+        root.Delete(true);
     }
 
     internal static void CopyStream(string target, Func<Stream> openSource, bool replace)
