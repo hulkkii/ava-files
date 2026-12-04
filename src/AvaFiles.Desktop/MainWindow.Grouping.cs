@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Avalonia.Automation;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -63,6 +64,16 @@ public partial class MainWindow
     {
         try { ReadFolderViews(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        // The toolbar button offers the same Sort by and Group by menus as the folder menu.
+        var menus = ListViewMenus(false);
+        var flyout = (MenuFlyout)SortButton.Flyout!;
+        foreach (var menu in menus) flyout.Items.Add(menu);
+        flyout.Opening += (_, _) =>
+        {
+            UpdateListViewMenus(menus);
+            // Search results are always grouped by file.
+            menus[1].IsEnabled = !results;
+        };
         Files.ContainerPrepared += (_, e) => PrepareRow(Files, e);
         OtherFiles.ContainerPrepared += (_, e) => PrepareRow(OtherFiles, e);
     }
@@ -263,6 +274,17 @@ public partial class MainWindow
         foreach (var (label, value) in GroupNames)
             group.Items.Add(Choice(label, () => Current().Grouping == value, () => SetView(other, Current() with { Grouping = value }), "group"));
         return [sort, group];
+    }
+
+    /// <summary>Shows the primary pane's sort and grouping on the toolbar button. A narrow window shows only the icon.</summary>
+    void UpdateSortButton()
+    {
+        string grouped = view.Grouping switch { FileGrouping.Modified => "grouped by date modified", FileGrouping.Type => "grouped by type", _ => "" };
+        SortLabel.Text = view.Grouping == FileGrouping.None ? "Sort" : "Sort · Grouped";
+        SortLabel.IsVisible = !compactLayout;
+        string state = $"sorted by {SortNames[view.Order]}, {(view.Descending ? "descending" : "ascending")}{(grouped.Length > 0 ? ", " + grouped : "")}";
+        AutomationProperties.SetName(SortButton, $"Sort and group, {state}");
+        ToolTip.SetTip(SortButton, $"Sort and group this folder ({state})");
     }
 
     /// <summary>Sets the check marks before a menu opens. The native Windows menu reads them when it is built.</summary>

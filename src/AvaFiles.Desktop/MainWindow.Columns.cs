@@ -127,6 +127,7 @@ public partial class MainWindow
 
     void UpdateFileSortIndicator()
     {
+        UpdateSortButton();
         SetIndicator(NameColumn, NameSort, "Name", view.Order == 0);
         SetIndicator(TypeColumn, TypeSort, "Type", view.Order == 1);
         SetIndicator(SizeColumn, SizeSort, "Size", view.Order == 2);

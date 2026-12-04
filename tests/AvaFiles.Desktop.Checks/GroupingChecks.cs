@@ -108,6 +108,18 @@ static class GroupingChecks
                     sortMenu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Descending")).IsChecked,
                     "folder menu marks the current sort");
                 menu.Close();
+                var sortButton = Find<Button>("SortButton");
+                check(Find<TextBlock>("SortLabel").Text == "Sort · Grouped" &&
+                    Avalonia.Automation.AutomationProperties.GetName(sortButton) == "Sort and group, sorted by size, descending, grouped by date modified",
+                    "toolbar button shows the folder's sort and grouping");
+                var sortFlyout = (MenuFlyout)sortButton.Flyout!;
+                sortFlyout.ShowAt(sortButton);
+                wait(() => sortFlyout.IsOpen, "toolbar sort menu opens");
+                var toolbarGroup = sortFlyout.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Group by"));
+                check(toolbarGroup.IsEnabled && toolbarGroup.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Date modified")).IsChecked,
+                    "toolbar menu marks the current grouping");
+                if (capture != null) ViewChecks.Save(window, capture, "sort-button");
+                sortFlyout.Hide();
 
                 // Another folder keeps its own view.
                 Find<TextBox>("Address").Text = projects;

@@ -124,6 +124,7 @@ public partial class MainWindow : Window
             if (compact != compactLayout)
             {
                 compactLayout = compact;
+                UpdateSortButton();
                 InspectorToggle.IsChecked = PinPreview.IsChecked == true || (!compact && preferPreview);
                 UpdateInspector();
             }

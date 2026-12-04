@@ -78,6 +78,11 @@
       <ComboBox Name="Mode" Classes="quiet" AutomationProperties.Name="Search mode" ToolTip.Tip="Search file contents or file names" SelectedIndex="0"><ComboBoxItem Content="Contents"/><ComboBoxItem Content="File names"/></ComboBox>
       <ToggleButton Name="FilterToggle" AutomationProperties.Name="Filters" ToolTip.Tip="Search options (Ctrl+Shift+F)" Click="FilterToggleClick">
        <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconFilter}"/><TextBlock Name="FilterLabel" Text="Filters"/></StackPanel></ToggleButton>
+      <Button Name="SortButton" Classes="quiet" AutomationProperties.Name="Sort and group" ToolTip.Tip="Sort and group this folder">
+       <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconSort}"/><TextBlock Name="SortLabel" Text="Sort"/>
+        <Path Classes="icon" Width="10" Height="10" Data="M2,4 L5,7 L8,4"/></StackPanel>
+       <Button.Flyout><MenuFlyout Placement="BottomEdgeAlignedLeft"/></Button.Flyout>
+      </Button>
     </StackPanel>
    </DockPanel>
   </Border>
