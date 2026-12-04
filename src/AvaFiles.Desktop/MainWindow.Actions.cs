@@ -94,6 +94,7 @@ public partial class MainWindow
             (Key.Up, _, KeyModifiers.Alt) => () => Up(this, new()),
             (Key.F5, _, _) => () => Refresh(this, new()),
             (Key.Escape, _, _) when searching || searchDelay is { IsCancellationRequested: false } => StopSearch,
+            (Key.Escape, _, _) when pendingCut.Count > 0 && !editing => ClearCut,
             (Key.Escape, _, _) when results => () => Refresh(this, new()),
             (Key.N, _, KeyModifiers.Control | KeyModifiers.Shift) => () => NewFolder(this, new()),
             (Key.N, _, KeyModifiers.Control or KeyModifiers.Meta) => NewWindow,
@@ -346,6 +347,7 @@ public partial class MainWindow
             await Clipboard.SetDataAsync(transfer);
             cutToken = cut ? token : null;
             pendingCut = cut ? FileActions.TopLevel(selected.Select(e => e.FullPath)).ToHashSet() : [];
+            RefreshCutMarks();
             Status.Text = cut ? $"Cut {items.Count} items. Paste in the destination folder." : $"Copied {items.Count} items to the clipboard.";
             UpdatePasteState();
         }
@@ -366,6 +368,26 @@ public partial class MainWindow
     /// runs when the window activates, after the app copies, and when the pointer reaches the command bar.
     /// Ctrl+V always runs and reports an empty clipboard in the status bar.
     /// </summary>
+    /// <summary>Ends a cut without moving anything, as Esc does in Explorer.</summary>
+    void ClearCut()
+    {
+        cutToken = null;
+        pendingCut = [];
+        RefreshCutMarks();
+    }
+
+    /// <summary>Dims the rows of cut items in every window and clears the dimming of the rest.</summary>
+    void RefreshCutMarks()
+    {
+        Entry.CutPaths = pendingCut.ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var windows = (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
+            ?.Windows.OfType<MainWindow>().ToList() ?? [];
+        if (!windows.Contains(this)) windows.Add(this);
+        foreach (var window in windows)
+            foreach (var entry in ListingEntries(window.Files).Concat(window.rows).Concat(ListingEntries(window.OtherFiles)))
+                entry.RefreshCut();
+    }
+
     async void UpdatePasteState()
     {
         int probe = ++pasteProbe;
@@ -374,6 +396,18 @@ public partial class MainWindow
         catch (Exception) { files = true; } // Another app can hold the clipboard open. Leave Paste available.
         if (probe != pasteProbe) return;
         PasteButton.IsEnabled = files;
+        if (pendingCut.Count > 0 && !files) ClearCut();
+        else if (pendingCut.Count > 0 && cutToken != null && Clipboard is { } current)
+        {
+            // Another app replaced the clipboard: the cut is over, so the rows are no longer dimmed.
+            try
+            {
+                using var data = await current.TryGetDataAsync();
+                string? marker = data == null ? null : await data.TryGetValueAsync(CutFormat);
+                if (probe == pasteProbe && marker != cutToken) ClearCut();
+            }
+            catch (Exception) { }
+        }
         ToolTip.SetTip(PasteButton, files ? "Paste files (Ctrl+V)" : "Paste files (Ctrl+V) · The clipboard has no files");
     }
 
@@ -416,6 +450,7 @@ public partial class MainWindow
                     .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
                 if (move && sources.Count == 0) { Status.Text = "These items have already been moved."; return; }
                 await TransferInto(folder, transfers, sources, move, refocusOther, "Paste", done: null, moved: source => remaining.Remove(source));
+                if (move) RefreshCutMarks();
             }
             finally
             {

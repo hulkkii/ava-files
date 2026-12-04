@@ -58,6 +58,19 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
     public string Modified => WriteTime == default ? "" : WriteTime.ToString("yyyy-MM-dd HH:mm");
     /// <summary>Set on a group heading row in a grouped folder listing. Heading rows are never selected.</summary>
     public FolderSection? Section { get; init; }
+    // Kept in its own class: touching a static field of Entry from a folder read would create the icons on a worker thread.
+    internal static IReadOnlySet<string> CutPaths { get => CutState.Paths; set => CutState.Paths = value; }
+    /// <summary>The item was cut and waits for Paste. Its row is dimmed, as in Explorer.</summary>
+    public bool IsCut { get; private set; }
+    public double CutOpacity => IsCut ? 0.45 : 1;
+    internal void RefreshCut()
+    {
+        bool cut = !IsHeading && CutPaths.Contains(FullPath);
+        if (cut == IsCut) return;
+        IsCut = cut;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsCut)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CutOpacity)));
+    }
     public bool IsHeading => Section != null;
     public bool ShowsFileRow => !HasDetail && !IsHeading;
     public MatchGroup? Group { get; set; }
@@ -81,7 +94,7 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
     public static Entry Read(FileSystemInfo info)
     {
         bool directory = info.Attributes.HasFlag(FileAttributes.Directory);
-        return new Entry(info.FullName, directory, directory ? -1 : ((FileInfo)info).Length, info.LastWriteTime);
+        return new Entry(info.FullName, directory, directory ? -1 : ((FileInfo)info).Length, info.LastWriteTime) { IsCut = CutPaths.Contains(info.FullName) };
     }
     internal static Entry ReadResultFile(SearchHit hit, string root)
     {
@@ -126,4 +139,10 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
             Suffix = start < 0 ? "" : snippet[(start + length)..]
         };
     }
+}
+
+/// <summary>Paths waiting to be moved by Paste after Cut. Replaced as a whole, so folder reads on workers can check it.</summary>
+static class CutState
+{
+    internal static volatile IReadOnlySet<string> Paths = new HashSet<string>();
 }

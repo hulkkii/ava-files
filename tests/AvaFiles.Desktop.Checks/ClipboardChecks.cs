@@ -247,6 +247,9 @@ static class ClipboardChecks
                 other.Focus();
                 Key(PhysicalKey.X, RawInputModifiers.Control);
                 wait(() => status.Text!.StartsWith("Cut 1"), "cut is ready to paste");
+                check(other.Items.OfType<Entry>().Single().IsCut && other.Items.OfType<Entry>().Single().CutOpacity < 1,
+                    "a cut item is dimmed until it is pasted");
+                if (capture != null) ViewChecks.Save(window, capture, "cut-dimmed");
                 CtrlV(files);
                 Choose(Conflict(), "Skip");
                 wait(() => status.Text == "Skipped 1 item.", "cut conflict can be skipped");
@@ -255,6 +258,14 @@ static class ClipboardChecks
                 Choose(Conflict(), "Replace");
                 wait(() => !File.Exists(rightFile) && other.ItemCount == 0, "cut replacement refreshes both panes");
                 check(File.ReadAllBytes(leftFile).SequenceEqual(new byte[] { 4, 5, 6 }), "Replace moves the cut file over the destination");
+                check(!files.Items.OfType<Entry>().Single(entry => entry.Name == "Right pane.txt").IsCut, "the moved file is not dimmed");
+
+                files.SelectedItem = files.Items.OfType<Entry>().Single(entry => entry.Name == "Right pane.txt");
+                files.Focus();
+                Key(PhysicalKey.X, RawInputModifiers.Control);
+                wait(() => files.Items.OfType<Entry>().Single(entry => entry.Name == "Right pane.txt").IsCut, "cut dims the row");
+                Key(PhysicalKey.Escape, RawInputModifiers.None);
+                wait(() => !files.Items.OfType<Entry>().Single(entry => entry.Name == "Right pane.txt").IsCut, "Esc ends the cut");
 
                 files.SelectedItem = files.Items.OfType<Entry>().Single(entry => entry.Name == "Right pane.txt");
                 files.Focus();
