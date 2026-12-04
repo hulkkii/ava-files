@@ -30,4 +30,24 @@ public class IndexedFilesTests
         }
         finally { temp.Delete(true); }
     }
+
+    [Fact]
+    public void FoldersAreScopedVisibleAndNamedByTheReply()
+    {
+        var temp = Directory.CreateTempSubdirectory("ava-index-folders-");
+        try
+        {
+            var root = temp.CreateSubdirectory("search");
+            var plans = root.CreateSubdirectory("nested").CreateSubdirectory("plans").FullName;
+            var hiddenChild = root.CreateSubdirectory(".cache").CreateSubdirectory("plans").FullName;
+            var outside = temp.CreateSubdirectory("plans").FullName;
+            string[] reply = [plans, plans + Path.DirectorySeparatorChar, hiddenChild, outside, root.FullName, Path.Combine(root.FullName, "vanished")];
+            var options = new SearchOptions(root.FullName, "plans", true, AlsoNames: true);
+            Assert.Equal(new[] { plans }, IndexedFiles.FoldersInScope(reply, options, default).Select(folder => folder.FullName));
+            Assert.Equal(2, IndexedFiles.FoldersInScope(reply, options with { IncludeHidden = true }, default).Count());
+            var hits = SearchService.RunNames(options, IndexedFiles.FoldersInScope(reply, options, default), default, new()).ToArray();
+            Assert.True(hits is [{ IsDirectory: true, IsNameMatch: true }] && hits[0].Path == plans);
+        }
+        finally { temp.Delete(true); }
+    }
 }

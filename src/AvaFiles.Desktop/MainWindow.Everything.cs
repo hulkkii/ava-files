@@ -5,7 +5,23 @@ namespace AvaFiles.Desktop;
 public partial class MainWindow
 {
     readonly IEverythingIndex? everythingIndex;
+    /// <summary>The index a window uses when none is passed in. Checks replace it so they never reach a real Everything client.</summary>
+    internal static Func<IEverythingIndex?> DefaultEverythingIndex { get; set; } = () => OperatingSystem.IsWindows() ? new EverythingIpc() : null;
     string EverythingOptionFile => Path.Combine(Path.GetDirectoryName(settings)!, "everything.txt");
+
+    /// <summary>The saved choice. Without one, Ava Files uses Everything whenever it is running.</summary>
+    bool? everythingChoice;
+
+    /// <summary>Whether searches and Go to use the Everything index now. Also updates the menu check mark.</summary>
+    bool UseEverything
+    {
+        get
+        {
+            bool use = everythingIndex != null && (everythingChoice ?? everythingIndex.IsRunning);
+            EverythingOption.IsChecked = use;
+            return use;
+        }
+    }
 
     void LoadEverythingOption()
     {
@@ -13,14 +29,18 @@ public partial class MainWindow
         if (everythingIndex == null) return;
         try
         {
-            EverythingOption.IsChecked = File.Exists(EverythingOptionFile) &&
-                File.ReadAllText(EverythingOptionFile).Trim() == "enabled";
+            if (File.Exists(EverythingOptionFile))
+                everythingChoice = File.ReadAllText(EverythingOptionFile).Trim() == "enabled";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        _ = UseEverything;
+        // Everything may have started or stopped since; the check mark follows it until the user chooses.
+        if (ViewButton.Flyout is Avalonia.Controls.Primitives.PopupFlyoutBase menu) menu.Opening += (_, _) => _ = UseEverything;
     }
 
     void ChooseEverything(object? sender, RoutedEventArgs e)
     {
+        everythingChoice = EverythingOption.IsChecked;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(settings)!);

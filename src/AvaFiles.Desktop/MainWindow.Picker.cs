@@ -33,7 +33,7 @@ public partial class MainWindow
         choosingWorktree = pickerIncludeIgnored = false;
         ChangedPicker.IsVisible = pickerRepository != null;
         ChangedPicker.IsChecked = false;
-        IndexedPicker.IsVisible = EverythingOption.IsChecked;
+        IndexedPicker.IsVisible = UseEverything;
         if (!IndexedPicker.IsVisible) IndexedPicker.IsChecked = false;
         UpdatePickerPlaceholder();
         Picker.IsVisible = true;

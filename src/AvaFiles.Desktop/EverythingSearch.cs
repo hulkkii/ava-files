@@ -7,6 +7,8 @@ namespace AvaFiles.Desktop;
 internal interface IEverythingIndex
 {
     EverythingReply Query(string search, int maxResults, TimeSpan timeout, CancellationToken token);
+    /// <summary>A cheap check that the index can answer, used while the user hasn't chosen to use Everything or not.</summary>
+    bool IsRunning => true;
 }
 
 internal sealed record EverythingReply(string[] Paths, bool Capped = false, string? Error = null)
@@ -103,6 +105,10 @@ internal static class EverythingSearch
 
         feedback.Candidates = reply.Capped ? "Everything candidate limit reached. Text scan includes the full folder"
             : "Searched indexed files in this folder";
+        // The candidates are files only, so a names-and-contents search asks the index for matching folders too.
+        if (options.AlsoNames)
+            foreach (var hit in FolderNames(options, index, coverage, feedback, token))
+                yield return hit;
 
         StringComparer comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var documents = new List<string>();
@@ -188,6 +194,27 @@ internal static class EverythingSearch
                     FileSystemName.MatchesSimpleExpression(options.Glob, file.Name, !options.MatchCase))
                     yield return file;
         }
+    }
+
+    /// <summary>Name hits for indexed folders below the root, filtered by the same rules as a folder scan.</summary>
+    private static IEnumerable<SearchHit> FolderNames(SearchOptions options, IEverythingIndex index,
+        SearchCoverage coverage, Coverage feedback, CancellationToken token)
+    {
+        string prefix = Path.EndsInDirectorySeparator(options.Root) ? options.Root : options.Root + Path.DirectorySeparatorChar;
+        if (Quote(prefix) is not { } scope) yield break;
+        // A literal query narrows the reply; the local match below decides, so a regex query lists every folder in scope.
+        string? term = options.Regex || options.Query.Length > 1024 ? null : Quote(options.Query);
+        var reply = index.Query($"folder: {scope}{(term == null ? "" : " " + term)}", CandidateLimit, IndexTimeout, token);
+        token.ThrowIfCancellationRequested();
+        if (reply.Error != null)
+        {
+            feedback.Candidates += $". Folder names skipped: {reply.Error}";
+            yield break;
+        }
+        if (reply.Capped) feedback.Candidates += ". Folder names reached the Everything limit";
+        // Ignored folders were already counted by the file pass.
+        foreach (var hit in SearchService.RunNames(options, IndexedFiles.FoldersInScope(reply.Paths, options, token), token, coverage))
+            yield return hit;
     }
 
     private static IEnumerable<List<string>> DocumentBatches(IEnumerable<string> paths)

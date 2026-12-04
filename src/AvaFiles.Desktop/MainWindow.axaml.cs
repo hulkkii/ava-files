@@ -93,7 +93,7 @@ public partial class MainWindow : Window
         InitializeFileDrag();
         InitializeTerminal();
         InitializePinOrder();
-        everythingIndex = index ?? (OperatingSystem.IsWindows() ? new EverythingIpc() : null);
+        everythingIndex = index ?? DefaultEverythingIndex();
         LoadEverythingOption();
         pins.RemoveAll(string.IsNullOrWhiteSpace);
         Files.ItemsSource = rows;
@@ -888,7 +888,7 @@ public partial class MainWindow : Window
         Files.ItemsSource = visibleHits; EmptyMessage.Text = ""; Status.Text = $"Searching {tab.Folder}…";
         const int limit = 10000;
         var coverage = new SearchCoverage();
-        var index = !changedOnly && options.Contents && EverythingOption.IsChecked ? everythingIndex : null;
+        var index = !changedOnly && options.Contents && UseEverything ? everythingIndex : null;
         var indexCoverage = new EverythingSearch.Coverage();
         int fileCount = 0;
         MatchGroup? group = null;

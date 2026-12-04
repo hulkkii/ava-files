@@ -33,6 +33,22 @@ internal static class EverythingLiveCheck
             return 1;
         }
         Console.WriteLine(hit.IsDocumentMatch ? $"Document match in {path}" : $"Matched {path} at line {hit.Line}");
+
+        // Names and contents asks Everything for folders too: search the parent for the file's folder by name. The glob
+        // keeps the text scan to items named like the folder.
+        var folder = new DirectoryInfo(Path.GetDirectoryName(path)!);
+        if (folder.Parent is { } parent)
+        {
+            var names = options with { Root = parent.FullName, Query = folder.Name, Glob = folder.Name, AlsoNames = true };
+            bool found = EverythingSearch.Run(names, index, new SearchCoverage(), feedback = new(), default)
+                .Any(hit => hit.IsNameMatch && hit.IsDirectory && StringComparer.OrdinalIgnoreCase.Equals(hit.Path, folder.FullName));
+            if (!found)
+            {
+                Console.Error.WriteLine($"Folder name not found through Everything. {feedback.Summary}");
+                return 1;
+            }
+            Console.WriteLine($"Folder name match for {folder.FullName}");
+        }
         return 0;
     }
 }

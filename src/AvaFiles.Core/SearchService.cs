@@ -156,6 +156,21 @@ public static partial class SearchService
         }
     }
 
+    /// <summary>Name hits, marked as such, for entries already filtered by scope, visibility, ignore rules, and glob.</summary>
+    public static IEnumerable<SearchHit> RunNames(SearchOptions options,
+        IEnumerable<FileSystemInfo> entries, CancellationToken token, SearchCoverage coverage)
+    {
+        token.ThrowIfCancellationRequested();
+        if (options.Query.Length == 0) yield break;
+        var pattern = new SearchPattern(options, coverage);
+        foreach (var entry in entries)
+        {
+            token.ThrowIfCancellationRequested();
+            if (pattern.TryFindMatch(entry.Name, out var index) && index >= 0)
+                yield return new SearchHit(entry.FullName, entry is DirectoryInfo, null, null) { IsNameMatch = true };
+        }
+    }
+
     /// <summary>
     /// Scans an ordered sequence of files already filtered by scope, visibility, ignore rules, and glob.
     /// With <see cref="SearchOptions.AlsoNames"/>, a file whose name matches yields a name hit before its content hits.

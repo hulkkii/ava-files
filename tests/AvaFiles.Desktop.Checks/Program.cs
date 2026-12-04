@@ -51,6 +51,8 @@ try
         .WithInterFont().SetupWithoutStarting();
     // Checks double-click files in temporary folders. Record those opens instead of starting the default app.
     MainWindow.ShellOpen = _ => { };
+    // Everything is used automatically when it runs, so keep checks away from a real client on this machine.
+    MainWindow.DefaultEverythingIndex = () => null;
     FileMenuChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     ArchiveChecks.Run(root, settingsHome.FullName, Wait, Check);
     Console.WriteLine("Passed ZIP browsing, search, preview and read-only checks.");

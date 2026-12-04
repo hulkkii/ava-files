@@ -6,7 +6,14 @@ namespace AvaFiles.Core;
 public static class IndexedFiles
 {
     public static IEnumerable<FileInfo> InScope(IEnumerable<string> paths, SearchOptions options, CancellationToken token,
-        SearchCoverage? coverage = null)
+        SearchCoverage? coverage = null) => Filter(paths, options, token, coverage, folders: false).Cast<FileInfo>();
+
+    /// <summary>The folders of an index reply that a folder scan would visit: below the root, visible and not ignored.</summary>
+    public static IEnumerable<DirectoryInfo> FoldersInScope(IEnumerable<string> paths, SearchOptions options, CancellationToken token,
+        SearchCoverage? coverage = null) => Filter(paths, options, token, coverage, folders: true).Cast<DirectoryInfo>();
+
+    static IEnumerable<FileSystemInfo> Filter(IEnumerable<string> paths, SearchOptions options, CancellationToken token,
+        SearchCoverage? coverage, bool folders)
     {
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.Root));
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -19,6 +26,20 @@ public static class IndexedFiles
         {
             token.ThrowIfCancellationRequested();
             if (!Path.IsPathFullyQualified(path)) continue;
+            if (folders)
+            {
+                DirectoryInfo folder;
+                try { folder = new DirectoryInfo(Path.TrimEndingDirectorySeparator(path)); }
+                catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException) { continue; }
+                var below = Path.GetRelativePath(root, folder.FullName);
+                if (Path.IsPathRooted(below) || below == "." || below == ".." ||
+                    below.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)) continue;
+                if (!FileSystemName.MatchesSimpleExpression(string.IsNullOrEmpty(options.Glob) ? "*" : options.Glob, folder.Name, !options.MatchCase)
+                    || !seen.Add(folder.FullName)) continue;
+                // The folder's own visibility and ignore rules are checked as part of its chain.
+                if (ResolveDirectory(folder).Allowed) yield return folder;
+                continue;
+            }
             FileInfo file;
             try { file = new FileInfo(path); }
             catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException) { continue; }

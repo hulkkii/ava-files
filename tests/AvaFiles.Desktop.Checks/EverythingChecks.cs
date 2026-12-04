@@ -32,11 +32,20 @@ static class EverythingChecks
             var optIn = Find<MenuItem>("EverythingOption");
 
             Wait(() => results.ItemCount >= 3);
-            Check(!optIn.IsChecked, "Everything is off by default");
+            Check(optIn.IsChecked, "Everything is on by default while it runs");
+            provider.Running = false;
             Find<TextBox>("Query").Text = Fixture.Phrase;
             Search();
             Wait(() => status.Text!.StartsWith("2 matching line"));
-            Check(provider.QueryCount == 0 && !coverage.IsVisible, "no IPC before opt-in");
+            Check(provider.QueryCount == 0 && !coverage.IsVisible && !optIn.IsChecked,
+                "without a saved choice, a stopped Everything client is left alone");
+            provider.Running = true;
+
+            optIn.IsChecked = false;
+            optIn.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Search();
+            Wait(() => status.Text!.StartsWith("2 matching line"));
+            Check(provider.QueryCount == 0 && !coverage.IsVisible, "turning Everything off stops IPC while it runs");
 
             optIn.IsChecked = true;
             optIn.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -53,6 +62,18 @@ static class EverythingChecks
             Check(provider.ContentExpression?.Contains("content:\"alpha | <budget>\"") == true &&
                 !provider.ContentExpression.Contains(fixture.HiddenDocument) && !provider.ContentExpression.Contains(fixture.Outside),
                 "document query sends a quoted phrase and eligible paths only");
+
+            // Names and contents asks the index for folders too, and a file name hit keeps its document match.
+            Find<TextBox>("Query").Text = "budget";
+            Search();
+            Wait(() => status.Text!.StartsWith("2 matching names"));
+            hits = results.Items.OfType<Entry>().ToArray();
+            Check(hits.Where(hit => hit.IsNameMatch).Select(hit => hit.FullPath).ToHashSet().SetEquals([fixture.Document, fixture.NamedFolder]),
+                "indexed folder names join file names, without hidden or outside folders");
+            Check(provider.FolderExpression?.StartsWith("folder: ") == true && provider.FolderExpression.Contains("\"budget\""),
+                "folder query narrows the reply to the search term");
+            Check(hits.Any(hit => hit.IsDocumentMatch && hit.FullPath == fixture.Document), "a file name hit keeps its document match");
+            Find<TextBox>("Query").Text = Fixture.Phrase;
 
             provider.Capped = true;
             Search();
@@ -131,9 +152,10 @@ static class EverythingChecks
         }
         finally { window.Close(); }
 
+        provider.Running = false;
         var reopened = new MainWindow(fixture.Root, fixture.Settings, provider);
         try { Check(reopened.FindControl<MenuItem>("EverythingOption")!.IsChecked, "persisted Windows opt-in"); }
-        finally { reopened.Close(); }
+        finally { reopened.Close(); provider.Running = true; }
         CheckOwnershipRecovery(fixture, provider, capture);
     }
 
@@ -300,6 +322,8 @@ static class EverythingChecks
         internal string HiddenDocument { get; }
         internal string Outside { get; }
         internal string OutsideFolder { get; }
+        internal string NamedFolder { get; }
+        internal string HiddenFolder { get; }
 
         internal Fixture()
         {
@@ -311,6 +335,8 @@ static class EverythingChecks
             HiddenDocument = Path.Combine(Root, ".hidden.docx");
             Outside = Path.Combine(temp.FullName, "Remote draft.docx");
             OutsideFolder = Directory.CreateDirectory(Path.Combine(temp.FullName, "Remote draft notes")).FullName;
+            NamedFolder = Directory.CreateDirectory(Path.Combine(Root, "Budget plans")).FullName;
+            HiddenFolder = Directory.CreateDirectory(Path.Combine(Root, ".budget cache")).FullName;
             File.WriteAllText(UnindexedText, Phrase);
             File.WriteAllText(IndexedText, $"heading\n{Phrase}");
             File.WriteAllBytes(Document, [0, 1, 2]);
@@ -324,6 +350,9 @@ static class EverythingChecks
     private sealed class FakeIndex(Fixture fixture) : IEverythingIndex
     {
         internal bool Available = true;
+        internal bool Running = true;
+        internal string? FolderExpression;
+        public bool IsRunning => Running;
         internal bool Capped;
         internal bool Empty;
         internal string? CandidateExpression;
@@ -349,6 +378,12 @@ static class EverythingChecks
                     token.ThrowIfCancellationRequested();
                 }
                 return new([fixture.Document, fixture.HiddenDocument, fixture.Outside]);
+            }
+
+            if (search.StartsWith("folder:") && search.Contains(fixture.Root))
+            {
+                FolderExpression = search;
+                return new([fixture.NamedFolder, fixture.HiddenFolder, fixture.OutsideFolder]);
             }
 
             if (search.Contains(fixture.Root))

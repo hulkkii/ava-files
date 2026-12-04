@@ -35,6 +35,8 @@ internal sealed class EverythingIpc : IEverythingIndex
         public bool Received { get; set; }
     }
 
+    public bool IsRunning => OperatingSystem.IsWindows() && (FindWindow(TrayClass, null) != 0 || FindWindow(TrayClass + "_(1.5a)", null) != 0);
+
     public EverythingReply Query(string search, int maxResults, TimeSpan timeout, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
