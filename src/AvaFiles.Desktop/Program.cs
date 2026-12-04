@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 
 namespace AvaFiles.Desktop;
 
@@ -17,7 +18,12 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow(desktop.Args?.FirstOrDefault());
+        {
+            var window = new MainWindow(desktop.Args?.FirstOrDefault());
+            // A launcher behind another window, such as River Code's "Open in", must not leave this window behind it.
+            window.Opened += (_, _) => Dispatcher.UIThread.Post(() => WindowsForeground.Bring(window), DispatcherPriority.Background);
+            desktop.MainWindow = window;
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }
