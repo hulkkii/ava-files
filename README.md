@@ -115,7 +115,7 @@ Refresh, New folder, expand/restore and pin use outline icons. Hover one to see 
 
 Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the system file clipboard. **Move to…** opens a destination picker. Copies refuse name collisions and symbolic links. Directory moves use the operating system's rename operation and require a destination on the same volume. For a cross-volume folder transfer, copy the folder, verify the destination, then delete the source. When a batch encounters an error, items already transferred stay at the destination.
 
-**Delete…** requests confirmation. On Windows it requests the Recycle Bin. Linux and macOS use permanent deletion.
+**Delete…** (Delete) requests confirmation. On Windows it requests the Recycle Bin, and Shift+Delete asks to delete permanently, as in Explorer. Linux and macOS use permanent deletion. Both panes support Delete and Shift+Delete.
 
 | Shortcut | Action |
 | --- | --- |

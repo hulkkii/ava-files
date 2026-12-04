@@ -136,7 +136,8 @@ public partial class MainWindow : Window
         var otherPreviewDiff = Menu("Preview Git diff   Ctrl+D", () => OpenSelectedGitDiff(true));
         var otherPhysical = new[] {
             Menu("Copy to other pane", () => TransferAcross(true, false)), Menu("Move to other pane", () => TransferAcross(true, true)),
-            Menu("Cut", () => PutFiles(OtherSelection, true)), Menu("Copy", () => PutFiles(OtherSelection, false)) };
+            Menu("Cut", () => PutFiles(OtherSelection, true)), Menu("Copy", () => PutFiles(OtherSelection, false)),
+            Menu("Delete…", () => DeleteItems(OtherSelection, permanent: false, other: true)) };
         var otherContext = new ContextMenu { ItemsSource = (MenuItem[]) [
             Menu("Open", OpenOther), otherPreviewDiff, Menu("Compare files", () => CompareFiles(true)),
             Menu("Ask in River Code", () => AskInRiverCode(true)), ..otherPhysical] };

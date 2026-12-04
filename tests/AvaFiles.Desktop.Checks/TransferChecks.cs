@@ -134,6 +134,44 @@ static class TransferChecks
                 TransferProgress.AfterChunk = null;
                 window.Close();
             }
+
+            // Delete asks to recycle; Shift+Delete asks to delete permanently, in both panes.
+            string doomed = fixture.CreateSubdirectory("Delete").FullName;
+            File.WriteAllText(Path.Combine(doomed, "primary.txt"), "x");
+            File.WriteAllText(Path.Combine(doomed, "secondary.txt"), "x");
+            var deleting = new MainWindow(doomed, fixture.CreateSubdirectory("delete-settings").FullName) { Width = 1280, Height = 800 };
+            deleting.Show();
+            try
+            {
+                var list = deleting.FindControl<ListBox>("Files")!;
+                wait(() => list.ItemCount == 2, "delete fixture loads");
+                Window Prompt() { wait(() => deleting.OwnedWindows.Count == 1, "delete prompt opens"); return deleting.OwnedWindows[0]; }
+                void Choose(Window prompt, string label) =>
+                    prompt.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, label)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                list.SelectedItem = list.Items.OfType<Entry>().Single(e => e.Name == "primary.txt");
+                list.ContainerFromItem(list.SelectedItem!)!.Focus();
+                deleting.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+                var prompt = Prompt();
+                check(prompt.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Content, "Move to Recycle Bin")), "Delete offers the Recycle Bin");
+                Choose(prompt, "Cancel");
+                wait(() => deleting.OwnedWindows.Count == 0, "cancel closes the prompt");
+                list.ContainerFromItem(list.SelectedItem!)!.Focus();
+                deleting.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.Shift);
+                prompt = Prompt();
+                check(prompt.Title == "Delete permanently", "Shift+Delete asks to delete permanently");
+                Choose(prompt, "Delete permanently");
+                wait(() => !File.Exists(Path.Combine(doomed, "primary.txt")) && list.ItemCount == 1, "Shift+Delete deletes permanently");
+
+                deleting.FindControl<Button>("SplitButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var other = deleting.FindControl<ListBox>("OtherFiles")!;
+                wait(() => other.IsEnabled && other.ItemCount == 1, "split pane lists the remaining file");
+                other.SelectedItem = other.Items.OfType<Entry>().Single();
+                other.ContainerFromIndex(0)!.Focus();
+                deleting.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.Shift);
+                Choose(Prompt(), "Delete permanently");
+                wait(() => !File.Exists(Path.Combine(doomed, "secondary.txt")) && other.ItemCount == 0, "Shift+Delete works in the split pane");
+            }
+            finally { deleting.Close(); }
         }
         finally { fixture.Delete(true); }
     }

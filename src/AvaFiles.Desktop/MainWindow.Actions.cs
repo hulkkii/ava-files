@@ -100,7 +100,7 @@ public partial class MainWindow
             (Key.C, true, _) when !editing => () => Copy(this, new()),
             (Key.V, true, _) when !editing => () => Paste(this, new()),
             (Key.F2, _, _) when !editing => () => Rename(this, new()),
-            (Key.Delete, _, _) when !editing => () => Delete(this, new()),
+            (Key.Delete, _, _) when !editing => () => DeleteItems(Selected, permanent: e.KeyModifiers.HasFlag(KeyModifiers.Shift), other: false),
             (Key.Enter, _, _) when Files.IsKeyboardFocusWithin => OpenSelected,
             _ => null
         };
@@ -283,15 +283,21 @@ public partial class MainWindow
         });
     }
 
-    async void Delete(object? sender, RoutedEventArgs e)
+    void Delete(object? sender, RoutedEventArgs e) => DeleteItems(Selected, permanent: false, other: false);
+
+    /// <summary>
+    /// Deletes a selection. On Windows, Delete moves items to the Recycle Bin and Shift+Delete deletes them permanently,
+    /// as in Explorer. Other systems always delete permanently.
+    /// </summary>
+    async void DeleteItems(Entry[] items, bool permanent, bool other)
     {
-        var items = Selected;
         if (ArchiveActionsBlocked(items)) return;
         if (items.Length == 0) { Status.Text = "Select an item to delete."; return; }
         string what = items.Length == 1 ? items[0].FullPath : $"{items.Length} selected items";
-        bool recycle = OperatingSystem.IsWindows();
-        string message = recycle ? $"Move {what} to the Recycle Bin?" : $"Permanently delete {what}? This includes all contents of selected folders.";
-        if (await Prompt("Delete items", message, null, recycle ? "Move to Recycle Bin" : "Delete permanently") == null) return;
+        bool recycle = OperatingSystem.IsWindows() && !permanent;
+        string message = recycle ? $"Move {what} to the Recycle Bin?"
+            : $"Permanently delete {what}? This can't be undone, and it includes all contents of selected folders.";
+        if (await Prompt(recycle ? "Delete items" : "Delete permanently", message, null, recycle ? "Move to Recycle Bin" : "Delete permanently") == null) return;
         await ChangeFiles("Deleting…", () =>
         {
             foreach (var path in FileActions.TopLevel(items.Select(item => item.FullPath)))
@@ -299,13 +305,15 @@ public partial class MainWindow
                 bool directory = File.GetAttributes(path).HasFlag(FileAttributes.Directory);
                 if (OperatingSystem.IsWindows())
                 {
-                    if (directory) FileSystem.DeleteDirectory(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
-                    else FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
+                    var option = recycle ? RecycleOption.SendToRecycleBin : RecycleOption.DeletePermanently;
+                    if (directory) FileSystem.DeleteDirectory(path, UIOption.OnlyErrorDialogs, option, UICancelOption.ThrowException);
+                    else FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, option, UICancelOption.ThrowException);
                 }
                 else if (directory) Directory.Delete(path, true);
                 else File.Delete(path);
             }
         });
+        if (other) await RefreshOther();
     }
 
     static readonly DataFormat<string> CutFormat = DataFormat.CreateStringApplicationFormat("avafiles-cut");

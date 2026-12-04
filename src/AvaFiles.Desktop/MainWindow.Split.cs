@@ -161,6 +161,8 @@ public partial class MainWindow
             Key.V when ctrl && OtherReady && otherFolder != null => () => PasteInto(otherFolder),
             Key.N when e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && OtherReady && otherFolder != null =>
                 () => NewFolderIn(otherFolder, other: true),
+            Key.Delete when e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift =>
+                () => DeleteItems(OtherSelection, permanent: e.KeyModifiers == KeyModifiers.Shift, other: true),
             Key.F5 => () => _ = RefreshOther(),
             Key.Back when e.KeyModifiers == KeyModifiers.None => OtherBack,
             Key.Left when e.KeyModifiers == KeyModifiers.Alt => OtherBack,
