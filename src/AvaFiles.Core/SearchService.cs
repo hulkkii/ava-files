@@ -18,10 +18,13 @@ namespace AvaFiles.Core;
 /// <param name="UnfilteredRepositories">
 /// Nested repositories to search without ignore rules, typically ones Git refused to read in an earlier search.
 /// </param>
+/// <param name="AlsoNames">
+/// With <paramref name="Contents"/>, also match entry names. A file whose name matches yields its name hit before its content hits.
+/// </param>
 public record SearchOptions(
     string Root, string Query, bool Contents, bool MatchCase = false,
     bool Regex = false, string Glob = "*", bool IncludeHidden = false, bool LargeFiles = false, bool IncludeIgnored = false,
-    IReadOnlySet<string>? UnfilteredRepositories = null);
+    IReadOnlySet<string>? UnfilteredRepositories = null, bool AlsoNames = false);
 
 /// <summary>A nested repository left out of a search because Git could not read its ignore rules.</summary>
 public sealed record SkippedRepository(string Path, string Reason);
@@ -30,6 +33,8 @@ public sealed record SkippedRepository(string Path, string Reason);
 public record SearchHit(string Path, bool IsDirectory, int? Line, string? Snippet)
 {
     public bool IsDocumentMatch { get; init; }
+    /// <summary>In a search of names and contents, the entry's name matched rather than a line in the file.</summary>
+    public bool IsNameMatch { get; init; }
 }
 
 public sealed class SearchCoverage
@@ -134,7 +139,8 @@ public static partial class SearchService
 
         if (options.Contents)
         {
-            foreach (var hit in RunContentFiles(options, entries.OfType<FileInfo>(), token, coverage))
+            IEnumerable<FileSystemInfo> scanned = options.AlsoNames ? entries : entries.OfType<FileInfo>();
+            foreach (var hit in ScanEntries(options, scanned, token, coverage))
                 yield return hit;
             yield break;
         }
@@ -150,16 +156,28 @@ public static partial class SearchService
         }
     }
 
-    /// <summary>Scans an ordered sequence of files already filtered by scope, visibility, ignore rules, and glob.</summary>
+    /// <summary>
+    /// Scans an ordered sequence of files already filtered by scope, visibility, ignore rules, and glob.
+    /// With <see cref="SearchOptions.AlsoNames"/>, a file whose name matches yields a name hit before its content hits.
+    /// </summary>
     public static IEnumerable<SearchHit> RunContentFiles(SearchOptions options,
-        IEnumerable<FileInfo> files, CancellationToken token, SearchCoverage coverage)
+        IEnumerable<FileInfo> files, CancellationToken token, SearchCoverage coverage) => ScanEntries(options, files, token, coverage);
+
+    static IEnumerable<SearchHit> ScanEntries(SearchOptions options,
+        IEnumerable<FileSystemInfo> entries, CancellationToken token, SearchCoverage coverage)
     {
         token.ThrowIfCancellationRequested();
         if (options.Query.Length == 0) yield break;
         var pattern = new SearchPattern(options, coverage);
         ContentBuffers? buffers = null;
-        foreach (var file in files)
+        foreach (var entry in entries)
         {
+            if (options.AlsoNames && pattern.TryFindMatch(entry.Name, out var index) && index >= 0)
+            {
+                token.ThrowIfCancellationRequested();
+                yield return new SearchHit(entry.FullName, entry is DirectoryInfo, null, null) { IsNameMatch = true };
+            }
+            if (entry is not FileInfo file) continue;
             buffers ??= new ContentBuffers();
             foreach (var hit in SearchFile(file, pattern, buffers, options.LargeFiles, token, coverage))
                 yield return hit;

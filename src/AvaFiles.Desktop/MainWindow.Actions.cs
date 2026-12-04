@@ -58,6 +58,8 @@ public partial class MainWindow
         if (OtherPane.IsKeyboardFocusWithin && HandleOtherShortcut(e)) return;
         bool detachedPreviewFocused = detachedGitPreview != null && Inspector.IsKeyboardFocusWithin;
         bool editing = detachedPreviewFocused || CodeView.IsKeyboardFocusWithin || e.Source is TextBox || (e.Source as Visual)?.GetVisualAncestors().OfType<TextBox>().Any() == true;
+        // Enter and Space on a focused group heading toggle the group instead of opening or previewing a file.
+        if (e.Key is Key.Enter or Key.Space && e.KeyModifiers == KeyModifiers.None && e.Source is Button { Classes: var classes } && classes.Contains("section-heading")) return;
         Action? action = (e.Key, ctrl, e.KeyModifiers) switch
         {
             (Key.P, true, _) => ShowPicker,
@@ -112,6 +114,18 @@ public partial class MainWindow
     {
         if (visibleHits.Count == 0) return;
         int index = Math.Clamp(Files.SelectedIndex + direction, 0, visibleHits.Count - 1);
+        // Step over File names and Contents headings; at the edge of the list, take the nearest match the other way.
+        int step = direction;
+        while (visibleHits[index].IsHeading)
+        {
+            if (index + step < 0 || index + step >= visibleHits.Count)
+            {
+                if (step != direction) return;
+                step = -direction;
+                continue;
+            }
+            index += step;
+        }
         Files.SelectedIndex = index;
         Files.ScrollIntoView(visibleHits[index]);
         Files.Focus();

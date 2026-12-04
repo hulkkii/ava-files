@@ -114,7 +114,8 @@ internal static class EverythingSearch
         bool documentsLimited = false;
         foreach (var hit in SearchService.RunContentFiles(options, Files(), token, coverage))
         {
-            if (DocumentExtensions.Contains(Path.GetExtension(hit.Path))) textMatches.Add(hit.Path);
+            // A name hit doesn't say the text matched, so the document query still runs for that file.
+            if (!hit.IsNameMatch && DocumentExtensions.Contains(Path.GetExtension(hit.Path))) textMatches.Add(hit.Path);
             yield return hit;
         }
 

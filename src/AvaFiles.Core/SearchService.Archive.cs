@@ -24,11 +24,11 @@ public static partial class SearchService
             if (!FileSystemName.MatchesSimpleExpression(glob, item.Location.Name, ignoreCase: !options.MatchCase))
                 continue;
 
-            if (!options.Contents)
+            if (!options.Contents || options.AlsoNames)
             {
                 if (pattern.TryFindMatch(item.Location.Name, out int index) && index >= 0)
-                    yield return (new SearchHit(item.Location.ToString(), item.IsDirectory, null, null), item);
-                continue;
+                    yield return (new SearchHit(item.Location.ToString(), item.IsDirectory, null, null) { IsNameMatch = options.Contents }, item);
+                if (!options.Contents) continue;
             }
 
             if (item.IsDirectory || item.Bytes == 0) continue;

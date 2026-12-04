@@ -195,18 +195,30 @@ public partial class MainWindow
     void TerminalExited(TerminalControl control, int code)
     {
         if (terminal != control) return;
-        StopTerminal();
+        StopTerminal(exited: true);
         Status.Text = code == 0 ? "The terminal closed." : $"The terminal closed with exit code {code}.";
         HideTerminal();
     }
 
-    void StopTerminal()
+    void StopTerminal(bool exited = false)
     {
         if (terminal is not { } control) return;
         terminal = null;
         TerminalHost.Content = null;
+        // Only a shell that is still running is killed: after it exited, its PID may belong to another process.
+        int pid = exited ? 0 : control.Pty?.ChildPid ?? 0;
         try { control.StopPty(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Status.Text = $"Terminal: {ex.Message}"; }
+        // An interactive sh or bash ignores SIGTERM, so a shell that outlived StopPty is killed.
+        if (pid > 0 && !OperatingSystem.IsWindows())
+        {
+            try
+            {
+                using var shell = System.Diagnostics.Process.GetProcessById(pid);
+                if (!shell.HasExited) shell.Kill();
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        }
     }
 
     /// <summary>Matches the terminal's colors to the River theme.</summary>

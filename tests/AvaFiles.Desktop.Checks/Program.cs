@@ -233,6 +233,7 @@ try
     BreadcrumbChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     GitDiffChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     GitSearchChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
+    CombinedSearchChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     EverythingChecks.Run(args.Length == 1 ? args[0] : null);
     KeyboardNavigationChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     GroupingChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);

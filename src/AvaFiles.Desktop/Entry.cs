@@ -77,6 +77,8 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
     public bool GroupStart { get; init; } = true;
     public bool HasLine => Line.HasValue;
     public bool IsDocumentMatch { get; init; }
+    /// <summary>In a search of names and contents, the name matched. The row is listed under File names.</summary>
+    public bool IsNameMatch { get; init; }
     public string Prefix { get; init; } = "";
     public string Match { get; init; } = "";
     public string Suffix { get; init; } = "";
@@ -132,6 +134,7 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
         {
             Line = hit.Line,
             IsDocumentMatch = hit.IsDocumentMatch,
+            IsNameMatch = hit.IsNameMatch,
             Snippet = hit.Snippet,
             GroupStart = groupStart,
             Prefix = start < 0 ? snippet : snippet[..start],

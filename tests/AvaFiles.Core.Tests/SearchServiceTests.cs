@@ -27,6 +27,26 @@ public sealed class SearchServiceTests : IDisposable
     }
 
     [Fact]
+    public void NamesAndContentsFindsNamesBeforeTheLinesOfTheSameFile()
+    {
+        var both = Write("a/needle.txt", "first\nthe needle line");
+        var named = Write("b/Needle.md", "nothing here");
+        var lines = Write("c/notes.txt", "a needle\nanother needle");
+        var directory = Directory.CreateDirectory(Path.Combine(_root.FullName, "needles")).FullName;
+
+        var hits = Search(Options("needle", contents: true) with { AlsoNames = true });
+
+        Assert.Equal(new[] { both, directory, named }.Order(), hits.Where(hit => hit.IsNameMatch).Select(hit => hit.Path).Order().ToArray());
+        Assert.All(hits.Where(hit => hit.IsNameMatch), hit => Assert.Null(hit.Line));
+        Assert.Equal(new[] { (both, 2), (lines, 1), (lines, 2) },
+            hits.Where(hit => !hit.IsNameMatch).Select(hit => (hit.Path, hit.Line!.Value)).Order().ToArray());
+        int name = Array.FindIndex(hits, hit => hit.IsNameMatch && hit.Path == both);
+        int line = Array.FindIndex(hits, hit => !hit.IsNameMatch && hit.Path == both);
+        Assert.True(name >= 0 && name < line, "a file's name hit comes before its line hits");
+        Assert.Equal(3, Search(Options("needle", contents: true)).Length);
+    }
+
+    [Fact]
     public void GlobFiltersBasenamesWithoutPruningDirectories()
     {
         Write("parent/Needle1.TXT", "");

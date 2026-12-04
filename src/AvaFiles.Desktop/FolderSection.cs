@@ -13,6 +13,9 @@ public sealed class FolderSection(string name, List<Entry> members, bool expande
     public string Hint => $"{(Expanded ? "Collapse" : "Expand")} {Name} ({Members.Count:N0} {(Members.Count == 1 ? "item" : "items")})";
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    /// <summary>Updates the count after members were added, as search results stream in.</summary>
+    internal void Changed() => PropertyChanged?.Invoke(this, new(null));
+
     internal void Toggle()
     {
         Expanded = !Expanded;

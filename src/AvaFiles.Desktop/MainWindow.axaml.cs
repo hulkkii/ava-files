@@ -33,6 +33,8 @@ public partial class MainWindow : Window
     readonly string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     readonly List<Entry> rows = [];
     readonly AvaloniaList<Entry> visibleHits = [];
+    /// <summary>Headings of a names-and-contents search. They appear once a name matches: File names first, then Contents.</summary>
+    Entry? nameResults, contentResults;
     CancellationTokenSource? searchDelay;
     Task folderLoad = Task.CompletedTask;
     CancellationTokenSource? loading;
@@ -699,7 +701,7 @@ public partial class MainWindow : Window
             }
             displayedTab = tab;
             RefreshGitPane(path, false);
-            rows.Clear(); visibleHits.Clear();
+            rows.Clear(); visibleHits.Clear(); nameResults = contentResults = null;
             if (select != null)
             {
                 Files.SelectedItem = RevealEntry(Files, select);
@@ -868,9 +870,11 @@ public partial class MainWindow : Window
         var rootPath = RepoScope.IsChecked == true && !ArchiveLocation.IsArchiveLocation(tab.Folder) && Directory.Exists(tab.Folder)
             ? RepositoryFiles.FindRoot(tab.Folder) ?? tab.Folder : tab.Folder;
         if (ArchiveLocation.IsArchiveLocation(rootPath)) loadedSource = null;
-        var options = new SearchOptions(rootPath, Query.Text, Mode.SelectedIndex == 0, MatchCase.IsChecked == true,
+        // Modes: 0 names and contents, 1 contents, 2 file names.
+        var options = new SearchOptions(rootPath, Query.Text, Mode.SelectedIndex != 2, MatchCase.IsChecked == true,
             UseRegex.IsChecked == true, string.IsNullOrWhiteSpace(Glob.Text) ? "*" : Glob.Text, Hidden.IsChecked == true, LargeFiles.IsChecked == true, IncludeIgnored.IsChecked == true,
-            unfilteredRepositories.Count == 0 ? null : unfilteredRepositories.ToHashSet(unfilteredRepositories.Comparer));
+            unfilteredRepositories.Count == 0 ? null : unfilteredRepositories.ToHashSet(unfilteredRepositories.Comparer),
+            AlsoNames: Mode.SelectedIndex == 0);
         ResetSearchFeedback();
         ShowFileColumns(false);
         FolderActions.IsVisible = false;
@@ -880,7 +884,8 @@ public partial class MainWindow : Window
         UpdateFilterLabels();
         ExitSearch.IsVisible = true; ShowScanning(true);
         Files.SelectedItems?.Clear();
-        rows.Clear(); visibleHits.Clear(); Files.ItemsSource = visibleHits; EmptyMessage.Text = ""; Status.Text = $"Searching {tab.Folder}…";
+        rows.Clear(); visibleHits.Clear(); nameResults = contentResults = null;
+        Files.ItemsSource = visibleHits; EmptyMessage.Text = ""; Status.Text = $"Searching {tab.Folder}…";
         const int limit = 10000;
         var coverage = new SearchCoverage();
         var index = !changedOnly && options.Contents && EverythingOption.IsChecked ? everythingIndex : null;
@@ -915,18 +920,22 @@ public partial class MainWindow : Window
                 var timer = Stopwatch.StartNew();
                 int count = 0;
                 Entry? resultFile = null;
+                bool afterName = false;
                 var hits = changed == null ? ArchiveAwareSearch(options, token, coverage, index, indexCoverage)
                     : SearchService.RunChangedFiles(options, changed, token, coverage).Select(hit => (hit, (ArchiveItem?)null));
                 foreach (var (logicalHit, archiveItem) in hits)
                 {
                     token.ThrowIfCancellationRequested();
-                    bool first = resultFile?.FullPath != logicalHit.Path;
-                    if (first)
+                    bool newPath = resultFile?.FullPath != logicalHit.Path;
+                    if (newPath)
                     {
                         resultFile = archiveItem == null ? Entry.ReadResultFile(logicalHit, options.Root) : ReadArchiveResult(archiveItem, options.Root);
                         if (changed != null) resultFile.ApplyGit(changed);
-                        fileCount++;
+                        if (!logicalHit.IsDirectory) fileCount++;
                     }
+                    // A file's first line hit after its name hit starts the file's group under Contents.
+                    bool first = newPath || afterName;
+                    afterName = logicalHit.IsNameMatch;
                     batch.Add(resultFile!.WithMatch(logicalHit, options, expression, first)); count++;
                     if (batch.Count == maxBatch || count == 1 || timer.ElapsedMilliseconds >= 32 || count == limit)
                     {
@@ -945,7 +954,19 @@ public partial class MainWindow : Window
                         int previousGroupSize = group?.Hits.Count ?? 0;
                         foreach (var entry in batch)
                         {
+                            rows.Add(entry);
                             entry.ApplyGit(changed ?? primaryGit.Snapshot);
+                            if (entry.IsNameMatch)
+                            {
+                                AddNameResult(entry);
+                                continue;
+                            }
+                            if (nameResults != null && contentResults == null)
+                            {
+                                contentResults = ResultHeading("Contents");
+                                visible.Add(contentResults);
+                            }
+                            if (entry.GroupStart) contentResults?.Section!.Members.Add(entry);
                             if (entry.HasLine)
                             {
                                 if (entry.GroupStart || group == null)
@@ -957,10 +978,11 @@ public partial class MainWindow : Window
                                 entry.Group = group;
                                 group.Add(entry);
                             }
-                            if (group?.Expanded != false || entry.GroupStart) visible.Add(entry);
+                            if ((group?.Expanded != false || entry.GroupStart) && contentResults?.Section!.Expanded != false) visible.Add(entry);
                         }
                         group?.NotifyCountChanged(previousGroupSize);
-                        rows.AddRange(batch);
+                        nameResults?.Section!.Changed();
+                        contentResults?.Section!.Changed();
                         visibleHits.AddRange(visible);
                         ResultsHeading.Text = $"{rows.Count:N0} matches in {fileCount:N0} files   ·   Searching…";
                     });
@@ -970,9 +992,13 @@ public partial class MainWindow : Window
             if (loading != request) return;
             int documents = rows.Count(entry => entry.IsDocumentMatch);
             string documentCount = documents == 0 ? "" : $"  ·  {documents:N0} document {(documents == 1 ? "match" : "matches")}";
-            int matchingLines = rows.Count - documents;
-            string summary = options.Contents
-                ? $"{matchingLines:N0} matching {(matchingLines == 1 ? "line" : "lines")}{documentCount}  ·  {fileCount:N0} {(fileCount == 1 ? "file" : "files")}"
+            int names = rows.Count(entry => entry.IsNameMatch);
+            int contentFiles = rows.Count(entry => !entry.IsNameMatch && entry.GroupStart);
+            int matchingLines = rows.Count - documents - names;
+            string nameCount = names == 0 ? "" : $"{names:N0} matching {(names == 1 ? "name" : "names")}  ·  ";
+            string summary = options.Contents && names > 0 && contentFiles == 0 ? $"{names:N0} matching {(names == 1 ? "name" : "names")}"
+                : options.Contents
+                ? $"{nameCount}{matchingLines:N0} matching {(matchingLines == 1 ? "line" : "lines")}{documentCount}  ·  {contentFiles:N0} {(contentFiles == 1 ? "file" : "files")}"
                 : $"{rows.Count:N0} matching items";
             EverythingCoverageText.Text = indexCoverage.Summary;
             EverythingCoverageText.IsVisible = indexCoverage.Summary.Length > 0;

@@ -75,7 +75,7 @@
    </StackPanel>
       <Button DockPanel.Dock="Left" Name="ExitSearch" Classes="quiet" Content="← Back to folder" Click="Refresh" IsVisible="False"/>
     <StackPanel Name="SearchTools" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0" IsVisible="{Binding #Listing.IsVisible}">
-      <ComboBox Name="Mode" Classes="quiet" AutomationProperties.Name="Search mode" ToolTip.Tip="Search file contents or file names" SelectedIndex="0"><ComboBoxItem Content="Contents"/><ComboBoxItem Content="File names"/></ComboBox>
+      <ComboBox Name="Mode" Classes="quiet" AutomationProperties.Name="Search mode" ToolTip.Tip="Search file names and contents, contents only, or names only" SelectedIndex="0"><ComboBoxItem Content="Names and contents"/><ComboBoxItem Content="Contents"/><ComboBoxItem Content="File names"/></ComboBox>
       <ToggleButton Name="FilterToggle" AutomationProperties.Name="Filters" ToolTip.Tip="Search options (Ctrl+Shift+F)" Click="FilterToggleClick">
        <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconFilter}"/><TextBlock Name="FilterLabel" Text="Filters"/></StackPanel></ToggleButton>
       <Button Name="SortButton" Classes="quiet" AutomationProperties.Name="Sort and group" ToolTip.Tip="Sort and group this folder">

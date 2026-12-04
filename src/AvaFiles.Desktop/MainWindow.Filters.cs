@@ -194,7 +194,7 @@ public partial class MainWindow
         string searched = changedOnly ? $"changed files in {scope}" : $"{scope} and its subfolders";
         bool pattern = options.Glob != "*";
         RecoveryHint.Text = pattern ? $"Searched {searched} for {options.Glob}." :
-            $"Searched {searched} by {(options.Contents ? "file contents" : "file name")}.";
+            $"Searched {searched} by {(options.AlsoNames ? "file name and contents" : options.Contents ? "file contents" : "file name")}.";
         var details = new List<string>();
         if (options.Contents) details.Add($"{coverage.OpenedFiles:N0} files opened");
         if (coverage.LargeFilesSkipped > 0) details.Add($"{coverage.LargeFilesSkipped:N0} over 16 MiB skipped");

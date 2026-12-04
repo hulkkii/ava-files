@@ -155,7 +155,8 @@ public partial class MainWindow
         view = next;
         UpdateFileSortIndicator();
         if (!results) await Browse(tab.Folder);
-        else if (!searching) Files.ItemsSource = SortEntries(rows, view);
+        // Names-and-contents results keep their File names and Contents order.
+        else if (!searching && nameResults == null) Files.ItemsSource = SortEntries(rows, view);
     }
 
     void SortBy(bool other, int field)
@@ -235,8 +236,49 @@ public partial class MainWindow
         return (Files.SelectedIndex < 0 ? -1 : Files.SelectedIndex - before, Files.ItemCount - headings);
     }
 
+    static Entry ResultHeading(string name) => new("", false, -1, default) { Section = new FolderSection(name, [], true) };
+
+    /// <summary>
+    /// Lists a name hit under File names. The first one adds the File names heading at the top and a Contents heading
+    /// above the line hits already shown.
+    /// </summary>
+    void AddNameResult(Entry entry)
+    {
+        if (nameResults == null)
+        {
+            nameResults = ResultHeading("File names");
+            if (contentResults == null && rows.Any(e => !e.IsNameMatch))
+            {
+                contentResults = ResultHeading("Contents");
+                contentResults.Section!.Members.AddRange(rows.Where(e => !e.IsNameMatch && e.GroupStart));
+                visibleHits.Insert(0, contentResults);
+            }
+            visibleHits.Insert(0, nameResults);
+        }
+        var section = nameResults.Section!;
+        section.Members.Add(entry);
+        if (section.Expanded) visibleHits.Insert(section.Members.Count, entry);
+    }
+
+    /// <summary>Collapses or expands File names or Contents in search results. Contents keeps each file's own collapsed matches.</summary>
+    void ToggleResultSection(Entry heading)
+    {
+        int at = visibleHits.IndexOf(heading) + 1;
+        if (at == 0 || heading.Section is not { } section) return;
+        section.Toggle();
+        bool names = heading == nameResults;
+        if (!section.Expanded)
+        {
+            int end = names && contentResults != null ? visibleHits.IndexOf(contentResults) : visibleHits.Count;
+            visibleHits.RemoveRange(at, end - at);
+        }
+        else if (names) visibleHits.InsertRange(at, section.Members);
+        else visibleHits.InsertRange(at, rows.Where(e => !e.IsNameMatch && (e.GroupStart || e.Group?.Expanded != false)));
+    }
+
     void ToggleSection(ListBox list, Entry heading)
     {
+        if (list == Files && results) { ToggleResultSection(heading); return; }
         if (list.ItemsSource is not AvaloniaList<Entry> items || heading.Section is not { } section) return;
         int at = items.IndexOf(heading) + 1;
         if (at == 0) return;

@@ -123,7 +123,7 @@ static class EverythingChecks
             provider.DocumentCanceled = provider.DocumentBlocked = false;
             Search();
             Wait(() => provider.DocumentBlocked);
-            Find<ComboBox>("Mode").SelectedIndex = 1;
+            Find<ComboBox>("Mode").SelectedIndex = 2;
             Find<TextBox>("Query").Text = "Budget.pdf";
             Wait(() => provider.DocumentCanceled && status.Text!.StartsWith("1 matching item"));
             Check(results.Items.OfType<Entry>().Single() is { Name: "Budget.pdf", IsDocumentMatch: false, Line: null },
@@ -206,7 +206,7 @@ static class EverythingChecks
                 Key(PhysicalKey.Escape);
                 Check(!picker.IsVisible && includeIgnored.IsChecked == false, "closing the picker clears its include-ignored option");
 
-                Find<ComboBox>("Mode").SelectedIndex = 1;
+                Find<ComboBox>("Mode").SelectedIndex = 2;
                 var query = Find<TextBox>("Query");
                 query.Focus();
                 query.Text = "wifi";
