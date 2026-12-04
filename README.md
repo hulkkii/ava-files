@@ -101,7 +101,7 @@ Drag the sidebar’s right edge or the preview’s left edge to resize it. You c
 
 On Windows, folder tabs share the title bar with the window buttons. Use a tab’s **×** to close it. Closing the last tab also closes the window. When tabs overflow, the dropdown beside **+** lists all open tabs. The second row contains navigation, the address and the search field. File commands and search options sit directly below.
 
-Click a folder in either address bar to jump to that parent. On long paths, **…** lists the ancestors that do not fit. Click the current folder or press **Ctrl+L** to type a path. **Esc** returns to the listing. Breadcrumbs also work inside ZIP archives. Double-click a file to open it in its associated application. The folder list refreshes when files change.
+Click a folder in either address bar to jump to that parent. On long paths, **…** lists the ancestors that do not fit. Click the current folder or press **Ctrl+L** to type a path. As in File Explorer, a typed path can use environment variables such as `%LOCALAPPDATA%\Programs`, `~` for your profile, `shell:` folders such as `shell:Downloads`, and surrounding quotes from a pasted path. **Esc** returns to the listing. Breadcrumbs also work inside ZIP archives. Double-click a file to open it in its associated application. The folder list refreshes when files change.
 
 Click **Name**, **Type**, **Size**, or **Modified** to sort. Type uses the file extension and also works inside ZIPs. The arrow shows the current sort direction. Click the same heading again to reverse it. Drag the divider to the right of a heading to resize the column, or focus the divider and press Left or Right. Ava Files remembers column widths. Scroll the list horizontally when the columns extend past the pane.
 

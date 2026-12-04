@@ -815,7 +815,8 @@ public partial class MainWindow : Window
     }
     async void Refresh(object? s, RoutedEventArgs e) => await Browse(tab.Folder);
     void HiddenChanged(object? s, RoutedEventArgs e) { if (results) _ = Search(); else Refresh(s, e); }
-    async void AddressKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter && Address.Text is { } path) { e.Handled = true; await Browse(path); Files.Focus(); } }
+    // A typed address reads like File Explorer's: %LOCALAPPDATA%, ~ and shell:Downloads expand.
+    async void AddressKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter && Address.Text is { } path) { e.Handled = true; await Browse(TypedPath.Expand(path, home)); Files.Focus(); } }
     bool compactLayout, preferPreview = true;
     void InspectorToggled(object? s, RoutedEventArgs e)
     {

@@ -130,7 +130,7 @@ public partial class MainWindow
     async void OtherUp(object? sender, RoutedEventArgs e)
     { if (otherFolder != null && ArchiveAwareParent(otherFolder) is { Length: > 0 } parent) await BrowseOther(parent); }
     async void OtherAddressKey(object? sender, KeyEventArgs e)
-    { if (e.Key == Key.Enter && OtherAddress.Text is { } path) { e.Handled = true; await BrowseOther(path); OtherFiles.Focus(); } }
+    { if (e.Key == Key.Enter && OtherAddress.Text is { } path) { e.Handled = true; await BrowseOther(TypedPath.Expand(path, home)); OtherFiles.Focus(); } }
     void OtherDoubleTap(object? sender, TappedEventArgs e)
     { if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true) != null) OpenOther(); }
     async void OpenOther()
