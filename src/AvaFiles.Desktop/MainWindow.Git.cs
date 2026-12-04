@@ -53,6 +53,7 @@ public partial class MainWindow
     {
         otherPaneActive = other;
         UpdateGitSummary();
+        QueueRiverThreads();
     }
 
     void UpdateGitSummary()
@@ -66,6 +67,7 @@ public partial class MainWindow
 
     async void RefreshGitPane(string folder, bool other)
     {
+        QueueRiverThreads();
         var pane = other ? secondaryGit : primaryGit;
         pane.Request?.Cancel();
         using var request = new CancellationTokenSource();

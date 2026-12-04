@@ -134,6 +134,7 @@ public partial class MainWindow : Window
         };
         InitializeSearchFilters();
         InitializeCommandBarFit();
+        InitializeRiverThreads();
         OtherAddress.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) UpdateAcrossButtons(); };
         OtherFiles.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
         var otherPreviewDiff = Menu("Preview Git diff   Ctrl+D", () => OpenSelectedGitDiff(true));
@@ -697,8 +698,7 @@ public partial class MainWindow : Window
                 if (refreshCurrent) foreach (var entry in sorted) entry.ApplyGit(primaryGit.Snapshot);
                 if (Files.IsKeyboardFocusWithin) Files.Focus();
                 Files.ItemsSource = entries;
-                if (selection.Count > 0)
-                    foreach (var item in entries.Where(item => selection.Contains(item.FullPath))) Files.SelectedItems?.Add(item);
+                if (selection.Count > 0) RestoreSelection(Files, entries, selection);
             }
             displayedTab = tab;
             RefreshGitPane(path, false);

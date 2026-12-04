@@ -62,7 +62,15 @@ static class GitDiffChecks
                     }, $"pointer can reach {button.Content}");
                     }
                     // Say what covered the button, so a failure on CI can be diagnosed.
-                    catch (TimeoutException ex) { throw new TimeoutException($"{ex.Message} (the pointer hit {hit} at {center})", ex); }
+                    catch (TimeoutException ex)
+                    {
+                        var target = window.InputHitTest(center) as Visual;
+                        string owner = target?.GetVisualAncestors().OfType<Control>().FirstOrDefault(c => c.Name is { Length: > 0 })?.Name ?? "none";
+                        var inspector = window.FindControl<Border>("Inspector")!;
+                        throw new TimeoutException($"{ex.Message} (the pointer hit {hit} in {owner} at {center}; inspector visible {inspector.IsVisible} " +
+                            $"at {inspector.TranslatePoint(default, window)} width {inspector.Bounds.Width}, toggle {window.FindControl<ToggleButton>("InspectorToggle")!.IsChecked}, " +
+                            $"button visible {button.IsEffectivelyVisible}, selected {string.Join("|", window.FindControl<ListBox>("Files")!.SelectedItems!.OfType<Entry>().Select(e => e.Name))}, window {window.Bounds.Width})", ex);
+                    }
                     window.MouseMove(center);
                     window.MouseDown(center, MouseButton.Left);
                     window.MouseUp(center, MouseButton.Left);
@@ -91,6 +99,14 @@ static class GitDiffChecks
                 check(code.WordWrap != wrapped && wrap.IsChecked == code.WordWrap && wrap.IsKeyboardFocusWithin,
                     "Wrap reports keyboard toggle state");
                 Click(wrap);
+                // A Git refresh that reloads the preview just as the button is pressed can drop the press; press it again once.
+                var wrapPressed = System.Diagnostics.Stopwatch.StartNew();
+                while (code.WordWrap != wrapped && wrapPressed.ElapsedMilliseconds < 1500)
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                if (code.WordWrap != wrapped) Click(wrap);
                 check(code.WordWrap == wrapped, "pointer restores Wrap");
                 Click(diff);
                 // A Git refresh that reloads the preview just as the button is pressed can drop the press; press it again once.

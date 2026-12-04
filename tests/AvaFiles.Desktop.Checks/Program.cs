@@ -14,6 +14,11 @@ if (args.FirstOrDefault() == "--everything-live")
     Environment.ExitCode = EverythingLiveCheck.Run(args);
     return;
 }
+if (args.FirstOrDefault() == "--river-code-live")
+{
+    Environment.ExitCode = RiverCodeLiveCheck.Run(args);
+    return;
+}
 
 var sandbox = Directory.CreateTempSubdirectory("ava-checks-");
 var settingsHome = Directory.CreateTempSubdirectory("ava-settings-");
@@ -53,6 +58,8 @@ try
     MainWindow.ShellOpen = _ => { };
     // Everything is used automatically when it runs, so keep checks away from a real client on this machine.
     MainWindow.DefaultEverythingIndex = () => null;
+    // River Code threads come from a real t3 command when one is installed. Checks use a fake.
+    MainWindow.DefaultRiverCodeThreads = () => null;
     FileMenuChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     ArchiveChecks.Run(root, settingsHome.FullName, Wait, Check);
     Console.WriteLine("Passed ZIP browsing, search, preview and read-only checks.");
@@ -240,6 +247,7 @@ try
     KeyboardNavigationChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     GroupingChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     TransferChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
+    RiverCodeThreadChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     Console.WriteLine("Passed desktop checks for navigation, search, preview, ZIP browsing, editor handoff, picker, split transfers and cut/paste.");
 }
 finally

@@ -81,6 +81,8 @@ For repo-wide search, choose **Filters → Changed files**, or enable **Changed 
 
 Right-click a file, folder or search hit in either pane and choose **Ask in River Code**, or press **Ctrl+P** and type `>ask`. Ava Files opens an editable River Code draft through the registered `rivercode://` handler. Search hits include their line number. For a GitHub repository, the draft uses the repo-relative path and identifies the repo (preferring the `origin` remote). Elsewhere it includes the local path. ZIP members include their path inside the archive. You decide when to send the draft. If the handler is unavailable, choose **Copy prompt** to put the draft text on the clipboard.
 
+When the active pane's folder belongs to a River Code project, the middle of the status bar shows its most relevant thread. A thread waiting for your input comes first, then running threads, then threads that stopped in the last day. Settled, snoozed and subagent threads are left out. Click the thread to open it in River Code, or choose from the list when there are several. **Ctrl+P** `>thread` lists them too. Hover over or focus the thread to read its latest message. Ava Files reads the threads through River Code's `t3` command, found in `T3CODE_HOME\bin` (by default `~/.river-code/bin`) or on `PATH`. It runs the command in the background at low priority and only while the window is active. It checks every 15 seconds while a thread works and every 2 minutes otherwise. It looks up each folder's project once, shows a subfolder through its parent's project in the meantime, and then reads the project's threads by its id. Without River Code, or with its server stopped, the status bar shows nothing.
+
 ### Compare files
 
 Select two text files in the same list, or one in each open pane, then choose **Compare files** from the context menu or the command picker. The side-by-side view aligns inserted and removed lines, shows original line numbers, and scrolls both sides together. Press **F3** or **Shift+F3** to move between changes and **Esc** to close. Compare reads local files and ZIP members up to 1 MiB and 12,000 lines each. It compares decoded text, including case and whitespace, with line endings normalized.
@@ -164,6 +166,12 @@ On Windows, run the live Everything check against a uniquely named indexed file 
 
 ```powershell
 dotnet run --project tests/AvaFiles.Desktop.Checks -c Release -- --everything-live "C:\Projects\release-notes.pdf" "migration guide"
+```
+
+The desktop checks read River Code threads from a fake provider and a stand-in `t3` command. With River Code running, the live check reads a real project's threads:
+
+```powershell
+dotnet run --project tests/AvaFiles.Desktop.Checks -c Release -- --river-code-live "C:\Projects\my-app"
 ```
 
 ## Run the performance benchmark

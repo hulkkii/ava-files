@@ -39,6 +39,22 @@ public partial class MainWindow
         if (open && Inspector.IsVisible) { InspectorToggle.IsChecked = false; UpdateInspector(); }
     }
 
+    /// <summary>
+    /// Selects the refreshed rows for the paths that were selected, in one change. A list can keep the replaced row
+    /// selected after its items change, which would leave the same file selected twice and hide the preview.
+    /// </summary>
+    static void RestoreSelection(ListBox list, IList<Entry> entries, IReadOnlySet<string> paths)
+    {
+        list.Selection.BeginBatchUpdate();
+        try
+        {
+            list.Selection.Clear();
+            for (int index = 0; index < entries.Count; index++)
+                if (paths.Contains(entries[index].FullPath)) list.Selection.Select(index);
+        }
+        finally { list.Selection.EndBatchUpdate(); }
+    }
+
     async Task BrowseOther(string path, int history = 0, string? select = null)
     {
         long version = ++otherVersion;
@@ -74,7 +90,7 @@ public partial class MainWindow
             OtherBreadcrumbs.SetLocation(target);
             OtherFiles.ItemsSource = entries;
             RefreshGitPane(target, true);
-            foreach (var item in entries.Where(item => selected.Contains(item.FullPath))) OtherFiles.SelectedItems?.Add(item);
+            if (selected.Count > 0) RestoreSelection(OtherFiles, entries, selected);
             if (select != null)
             {
                 OtherFiles.SelectedItem = RevealEntry(OtherFiles, select);
@@ -93,6 +109,8 @@ public partial class MainWindow
                 otherLoading = false;
                 OtherFiles.IsEnabled = true;
                 UpdateAcrossButtons();
+                // The pane counts as ready only now, so the status bar can follow it to River Code threads.
+                QueueRiverThreads();
                 if (OtherPane.IsFocused) OtherFiles.Focus();
             }
         }

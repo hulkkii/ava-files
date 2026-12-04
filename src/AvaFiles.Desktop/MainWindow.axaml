@@ -342,8 +342,30 @@
     </ListBox>
    </Grid>
   </Border>
-  <Border Grid.Row="4" Grid.ColumnSpan="2" Background="{DynamicResource RiverSidebar}" Padding="15,2"><DockPanel>
-   <Button DockPanel.Dock="Right" Name="GitSummary" IsVisible="False" Classes="quiet" Padding="6,0" MinHeight="24" FontSize="12"
+  <Border Grid.Row="4" Grid.ColumnSpan="2" Background="{DynamicResource RiverSidebar}" Padding="15,2"><Grid Name="StatusBar" ColumnDefinitions="*,Auto">
+   <Grid.Styles>
+    <Style Selector="Ellipse.river-dot"><Setter Property="Fill" Value="{DynamicResource RiverMuted}"/></Style>
+    <Style Selector="Ellipse.river-dot.active, Ellipse.river-dot.waiting"><Setter Property="Fill" Value="{DynamicResource RiverAccent}"/></Style>
+    <Style Selector="Ellipse.river-dot.completed"><Setter Property="Fill" Value="{DynamicResource RiverSecondary}"/></Style>
+    <Style Selector="Ellipse.river-dot.stopped"><Setter Property="Fill" Value="{DynamicResource RiverDanger}"/></Style>
+    <Style Selector="TextBlock.river-state.waiting"><Setter Property="Foreground" Value="{DynamicResource RiverAccent}"/></Style>
+   </Grid.Styles>
+   <Button Grid.ColumnSpan="2" Name="RiverThreadsButton" IsVisible="False" Classes="quiet" Padding="6,0" MinHeight="24" FontSize="12" HorizontalAlignment="Center"
+           Click="RiverThreadsClick">
+    <StackPanel Orientation="Horizontal" Spacing="6">
+     <Ellipse Name="RiverThreadDot" Classes="river-dot" Width="7" Height="7" VerticalAlignment="Center"/>
+     <TextBlock Name="RiverThreadTitle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+     <TextBlock Name="RiverThreadStatus" Classes="muted river-state" VerticalAlignment="Center"/>
+     <TextBlock Name="RiverThreadMore" Classes="muted" VerticalAlignment="Center" IsVisible="False"/>
+    </StackPanel>
+   </Button>
+   <StackPanel Grid.Column="1" Name="StatusRight" Orientation="Horizontal" HorizontalAlignment="Right">
+   <StackPanel Name="TransferPanel" IsVisible="False" Orientation="Horizontal" Spacing="8" Margin="8,0,4,0">
+    <ProgressBar Name="TransferBar" Width="140" MinWidth="0" Height="4" MinHeight="4" Minimum="0" Maximum="1" VerticalAlignment="Center"/>
+    <Button Name="CancelTransferButton" Classes="quiet" Content="Cancel" Padding="6,0" MinHeight="22" FontSize="12" Click="CancelTransfer"
+            AutomationProperties.Name="Cancel file transfer" ToolTip.Tip="Stop the copy or move and remove its partial copy (Esc)"/>
+   </StackPanel>
+   <Button Name="GitSummary" IsVisible="False" Classes="quiet" Padding="6,0" MinHeight="24" FontSize="12"
            ToolTip.Tip="Show changes in this worktree">
     <Button.Flyout><Flyout Opening="LoadGitChanges" Opened="FocusGitChanges"><StackPanel Spacing="6" MinWidth="300" MaxWidth="640">
      <TextBlock Name="GitChangesTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
@@ -351,11 +373,7 @@
      <Button Name="PreviewChange" Content="Preview diff" HorizontalAlignment="Right" Click="PreviewGitChange"/>
     </StackPanel></Flyout></Button.Flyout>
    </Button>
-   <StackPanel DockPanel.Dock="Right" Name="TransferPanel" IsVisible="False" Orientation="Horizontal" Spacing="8" Margin="8,0,4,0">
-    <ProgressBar Name="TransferBar" Width="140" MinWidth="0" Height="4" MinHeight="4" Minimum="0" Maximum="1" VerticalAlignment="Center"/>
-    <Button Name="CancelTransferButton" Classes="quiet" Content="Cancel" Padding="6,0" MinHeight="22" FontSize="12" Click="CancelTransfer"
-            AutomationProperties.Name="Cancel file transfer" ToolTip.Tip="Stop the copy or move and remove its partial copy (Esc)"/>
    </StackPanel>
-   <TextBlock VerticalAlignment="Center" Name="Status" Classes="muted" TextTrimming="CharacterEllipsis" FontSize="12"/></DockPanel></Border>
+   <TextBlock VerticalAlignment="Center" HorizontalAlignment="Left" Name="Status" Classes="muted" TextTrimming="CharacterEllipsis" FontSize="12"/></Grid></Border>
  </Grid>
 </Window>
