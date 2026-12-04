@@ -101,7 +101,7 @@ static class ViewChecks
         Find<MenuItem>("Rows" + originalRows).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
     }
 
-    public static void Save(MainWindow window, string path, string suffix)
+    public static void Save(Window window, string path, string suffix)
     {
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         window.CaptureRenderedFrame()!.Save(Path.ChangeExtension(path, null) + "-" + suffix + ".png", Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);

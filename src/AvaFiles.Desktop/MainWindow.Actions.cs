@@ -171,7 +171,7 @@ public partial class MainWindow
             else if (ArchiveLocation.IsZipFile(entry.FullPath)) await Browse(entry.FullPath);
             else ShellOpen(entry.FullPath);
         }
-        catch (Exception ex) { Status.Text = ex.Message; }
+        catch (Exception ex) { Status.Text = ex.Message; OfferFileUsers(ex, [entry.FullPath]); }
     }
 
     async void Reveal(object? sender, RoutedEventArgs e)
@@ -220,14 +220,16 @@ public partial class MainWindow
         busy = true;
         Status.Text = label;
         string? failure = null;
+        Exception? error = null;
         try { await operation(); }
-        catch (Exception ex) { failure = ex.Message; }
+        catch (Exception ex) { failure = ex.Message; error = ex; }
         finally { busy = false; }
         if (version == viewVersion)
         {
             if (results) await Search(); else await Browse(tab.Folder);
         }
         if (failure != null) Status.Text = failure;
+        if (error != null) OfferFileUsers(error, DiskPaths(Selected));
         return failure == null;
     }
 

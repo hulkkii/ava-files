@@ -146,7 +146,7 @@ public partial class MainWindow
             }
             else ShellOpen(entry.FullPath);
         }
-        catch (Exception ex) { Status.Text = ex.Message; }
+        catch (Exception ex) { Status.Text = ex.Message; OfferFileUsers(ex, [entry.FullPath]); }
     }
 
     void CopyAcross(object? s, RoutedEventArgs e) => TransferAcross(false, false);

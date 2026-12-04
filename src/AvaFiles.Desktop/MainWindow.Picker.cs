@@ -92,6 +92,7 @@ public partial class MainWindow
                     new("Compare files", () => CompareFiles(other)),
                     new("Preview Git diff", () => OpenSelectedGitDiff(other)),
                     new("Ask in River Code", () => AskInRiverCode(other)),
+                    .. fileLocks == null ? Array.Empty<Choice>() : [new Choice("Who is using this?", () => ShowSelectedFileUsers(other))],
                     .. RiverThreadChoices(),
                     new("Open in editor at line", () => EditEntry(other ? OtherFiles.SelectedItem as Entry : Files.SelectedItem as Entry)),
                     new("Copy relative path and line", () => CopyEntryLocation(other ? OtherFiles.SelectedItem as Entry : Files.SelectedItem as Entry, other ? otherFolder! : tab.Folder)),

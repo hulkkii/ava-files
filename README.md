@@ -77,6 +77,10 @@ Select a changed file and choose **Diff** in its preview. When it has both stage
 
 For repo-wide search, choose **Filters → Changed files**, or enable **Changed files** in the **Ctrl+P** file picker. This scope uses the files currently on disk, including untracked files. Deleted files remain available in the branch’s change list. To compare checkouts, press **Ctrl+P**, enter `>worktree`, and choose **Open worktree in other pane**.
 
+### Find who is using a file
+
+Right-click a file or folder in either pane and choose **Who is using this?**, or press **Ctrl+P** and type `>who`. Ava Files lists the programs that hold it open, with their process IDs and window titles. **Show window** brings a program's window to the front, for example an installer still waiting behind other windows. When a move, rename, delete or open fails because a file is in use, the same list opens with the error. On Windows the list comes from Restart Manager, as in File Explorer's "File In Use" dialog, and needs no administrator rights. On Linux it comes from `/proc`, which shows only your own processes without root. A folder is checked through its first 2,000 files.
+
 ### Ask in River Code
 
 Right-click a file, folder or search hit in either pane and choose **Ask in River Code**, or press **Ctrl+P** and type `>ask`. Ava Files opens an editable River Code draft through the registered `rivercode://` handler. Search hits include their line number. For a GitHub repository, the draft uses the repo-relative path and identifies the repo (preferring the `origin` remote). Elsewhere it includes the local path. ZIP members include their path inside the archive. You decide when to send the draft. If the handler is unavailable, choose **Copy prompt** to put the draft text on the clipboard.

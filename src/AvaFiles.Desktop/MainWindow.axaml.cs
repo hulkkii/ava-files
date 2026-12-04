@@ -99,6 +99,7 @@ public partial class MainWindow : Window
         Files.ItemsSource = rows;
         Files.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, MouseNavigate, RoutingStrategies.Tunnel, handledEventsToo: true);
+        fileLocks = DefaultFileLockFinder();
         var physicalActions = new[] {
             Menu("Open in editor at line   Ctrl+E", OpenAtLine),
             Menu("Copy to other pane", () => TransferAcross(false, false)), Menu("Move to other pane", () => TransferAcross(false, true)),
@@ -109,7 +110,7 @@ public partial class MainWindow : Window
         {
             ItemsSource = (MenuItem[]) [
             Menu("Open", OpenSelected), previewDiff, Menu("Compare files", () => CompareFiles(false)), Menu("Ask in River Code", () => AskInRiverCode(false)), Menu("Open containing folder", () => Reveal(this, new())),
-            Menu("Copy relative path and line   Ctrl+Shift+C", CopyLocation), ..physicalActions]
+            Menu("Copy relative path and line   Ctrl+Shift+C", CopyLocation), .. FileUsersMenu(false), ..physicalActions]
         };
         AttachFileMenu(Files, context, () =>
         {
@@ -144,7 +145,7 @@ public partial class MainWindow : Window
             Menu("Delete…", () => DeleteItems(OtherSelection, permanent: false, other: true)) };
         var otherContext = new ContextMenu { ItemsSource = (MenuItem[]) [
             Menu("Open", OpenOther), otherPreviewDiff, Menu("Compare files", () => CompareFiles(true)),
-            Menu("Ask in River Code", () => AskInRiverCode(true)), ..otherPhysical] };
+            Menu("Ask in River Code", () => AskInRiverCode(true)), .. FileUsersMenu(true), ..otherPhysical] };
         AttachFileMenu(OtherFiles, otherContext, () =>
         {
             otherPreviewDiff.IsVisible = GitDiffEntry(OtherFiles) != null;
