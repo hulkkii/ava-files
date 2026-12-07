@@ -107,6 +107,19 @@ Section "${PRODUCT}" SecApp
   WriteRegStr HKCU "${APP_PATHS_KEY}" "Path" "$INSTDIR"
   WriteRegStr HKCU "Software\Classes\Applications\${EXE}" "FriendlyAppName" "${PRODUCT}"
 
+  ; Set the material on a fresh install and keep any preference left by an earlier install.
+  ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "InstallLocation"
+  ${If} $0 == ""
+  ${AndIfNot} ${FileExists} "$LOCALAPPDATA\AvaFiles\material.txt"
+    CreateDirectory "$LOCALAPPDATA\AvaFiles"
+    ClearErrors
+    FileOpen $0 "$LOCALAPPDATA\AvaFiles\material.txt" w
+    ${IfNot} ${Errors}
+      FileWrite $0 "acrylic"
+      FileClose $0
+    ${EndIf}
+  ${EndIf}
+
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
