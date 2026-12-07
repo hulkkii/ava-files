@@ -71,7 +71,7 @@ public sealed class ZipFolder : IDisposable
                 bool last = i == parts.Length - 1;
                 bool folder = directory || !last;
                 string memberPath = name[..length];
-                bool hidden = parts[i].StartsWith('.') || (last && attributes.HasFlag(FileAttributes.Hidden));
+                bool hidden = HiddenItems.IsHidden(parts[i], last ? attributes : 0);
                 if (!nodes.TryGetValue(memberPath, out var node))
                 {
                     indexedCharacters += length;

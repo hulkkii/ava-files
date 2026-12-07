@@ -31,7 +31,7 @@ dotnet run --project src/AvaFiles.Desktop
 
 ## Search a folder
 
-By default a search matches both names and text (**Names and contents**): matching files and folders are listed under **File names**, and matching lines under **Contents**, grouped by file. Click either heading to collapse it. Choose **Contents** for text only, or **File names** for names of files and folders only. Open **Filters** (Ctrl+Shift+F); the button shows how many filters are active, for example **Filters (2)**. Use **File pattern** to narrow either search, for example to `*.cs`. **Match case** applies to both the query and the glob. **Regex** accepts a .NET regular expression. Select **Hidden files** to include hidden folders and their contents.
+By default a search matches both names and text (**Names and contents**): matching files and folders are listed under **File names**, and matching lines under **Contents**, grouped by file. Click either heading to collapse it. Choose **Contents** for text only, or **File names** for names of files and folders only. Open **Filters** (Ctrl+Shift+F); the button shows how many filters are active, for example **Filters (2)**. Use **File pattern** to narrow either search, for example to `*.cs`. **Match case** applies to both the query and the glob. **Regex** accepts a .NET regular expression. Select **Hidden files** to include hidden folders and their contents. As in File Explorer, Windows hides only items with the Hidden attribute, so dot folders such as `.config` show by default; `.git` stays hidden. On other platforms a leading dot also hides an item.
 
 Content search reads UTF-8 and BOM-marked UTF-16 or UTF-32 text, including extensionless files. This covers source code, logs, configuration files, Markdown and CSV.
 

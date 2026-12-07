@@ -39,7 +39,7 @@ public static partial class SearchService
 
         bool AttributesAllowed(FileSystemInfo entry, bool directory)
         {
-            if (!includeHidden && entry.Name.StartsWith('.')) return false;
+            if (!includeHidden && HiddenItems.IsHidden(entry.Name, 0)) return false;
             try
             {
                 var attributes = File.GetAttributes(entry.FullName);

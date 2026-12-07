@@ -63,14 +63,24 @@ public sealed class SearchServiceTests : IDisposable
     [Fact]
     public void HiddenEntriesAndTheirDescendantsRequireOptIn()
     {
-        var hiddenFile = Write(".needle.txt", "needle");
-        var hiddenDescendant = Write(".cache/needle.txt", "needle");
+        bool windows = OperatingSystem.IsWindows();
+        var hiddenFile = Write(windows ? "hidden-needle.txt" : ".needle.txt", "needle");
+        var hiddenDescendant = Write(windows ? "cache/needle.txt" : ".cache/needle.txt", "needle");
+        if (windows)
+        {
+            File.SetAttributes(hiddenFile, FileAttributes.Hidden);
+            File.SetAttributes(Path.GetDirectoryName(hiddenDescendant)!, FileAttributes.Hidden);
+        }
         var visible = Write("visible/needle.txt", "needle");
+        var dotted = Write(".config/needle.txt", "needle");
+        var gitInternal = Write(".git/needle.txt", "needle");
         var options = Options("needle", contents: true);
 
-        Assert.Equal(visible, Assert.Single(Search(options)).Path);
+        // File Explorer shows a dot folder unless it has the Hidden attribute; .git stays hidden everywhere.
+        var expected = HiddenItems.DotNamesHidden ? new[] { visible } : new[] { visible, dotted };
+        Assert.True(Search(options).Select(hit => hit.Path).ToHashSet().SetEquals(expected));
         var paths = Search(options with { IncludeHidden = true }).Select(hit => hit.Path).ToHashSet();
-        Assert.True(paths.SetEquals(new[] { hiddenFile, hiddenDescendant, visible }));
+        Assert.True(paths.SetEquals(new[] { hiddenFile, hiddenDescendant, visible, dotted, gitInternal }));
     }
 
     [Fact]

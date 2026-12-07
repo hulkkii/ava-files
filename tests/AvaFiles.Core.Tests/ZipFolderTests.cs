@@ -20,7 +20,7 @@ public sealed class ZipFolderTests : IDisposable
             Write(zip, "sub/Note.txt", "duplicate");
             Write(zip, "sub/note.txt", "different file");
             zip.CreateEntry("empty/");
-            Write(zip, ".hidden", "hidden");
+            zip.CreateEntry("hidden").ExternalAttributes = (int)FileAttributes.Hidden;
             Write(zip, "../escape.txt", "unsafe");
             Write(zip, "sub/../escape.txt", "unsafe");
             Write(zip, "/absolute.txt", "unsafe");
@@ -46,6 +46,7 @@ public sealed class ZipFolderTests : IDisposable
         {
             Write(zip, "sub/Note.txt", "first\r\nThe renewal deadline\nrenewal again", Encoding.Unicode);
             Write(zip, "sub/other.log", "renewal");
+            zip.CreateEntry("sub/.hidden/").ExternalAttributes = (int)(FileAttributes.Directory | FileAttributes.Hidden);
             Write(zip, "sub/.hidden/Note.txt", "renewal");
             Write(zip, "outside/Note.txt", "renewal");
         });

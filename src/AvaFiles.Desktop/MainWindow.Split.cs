@@ -74,7 +74,7 @@ public partial class MainWindow
             var entries = await Task.Run(() => GroupEntries(SortEntries(ArchiveLocation.IsArchiveLocation(target)
                 ? ReadArchiveFolder(target, hidden, request.Token)
                 : new DirectoryInfo(target).EnumerateFileSystemInfos()
-                    .Where(e => hidden || (!e.Name.StartsWith('.') && !e.Attributes.HasFlag(FileAttributes.Hidden))).Select(Entry.Read), folderView),
+                    .Where(e => hidden || !HiddenItems.IsHidden(e.Name, e.Attributes)).Select(Entry.Read), folderView),
                 folderView, collapsed), request.Token);
             if (version != otherVersion) return;
             otherView = folderView;

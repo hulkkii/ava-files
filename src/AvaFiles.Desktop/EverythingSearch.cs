@@ -78,7 +78,7 @@ internal static class EverythingSearch
                 entry = entry is FileInfo file ? file.Directory : ((DirectoryInfo)entry).Parent)
             {
                 if ((entry.Attributes & FileAttributes.ReparsePoint) != 0 ||
-                    (!includeHidden && (entry.Name.StartsWith('.') || (entry.Attributes & FileAttributes.Hidden) != 0)))
+                    (!includeHidden && HiddenItems.IsHidden(entry.Name, entry.Attributes)))
                     return false;
             }
             return folder ? Directory.Exists(path) : File.Exists(path);

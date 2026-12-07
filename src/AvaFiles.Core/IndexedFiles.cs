@@ -92,7 +92,7 @@ public static class IndexedFiles
             if (!item.Exists) return false;
             var attrs = item.Attributes;
             return (attrs & (FileAttributes.ReparsePoint | FileAttributes.Device)) == 0 &&
-                !(skipHidden && (item.Name.StartsWith('.') || attrs.HasFlag(FileAttributes.Hidden)));
+                !(skipHidden && HiddenItems.IsHidden(item.Name, attrs));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }

@@ -341,6 +341,11 @@ static class EverythingChecks
             File.WriteAllText(IndexedText, $"heading\n{Phrase}");
             File.WriteAllBytes(Document, [0, 1, 2]);
             File.WriteAllBytes(HiddenDocument, [0, 1, 2]);
+            if (OperatingSystem.IsWindows())
+            {
+                File.SetAttributes(HiddenDocument, FileAttributes.Hidden);
+                File.SetAttributes(HiddenFolder, FileAttributes.Hidden);
+            }
             File.WriteAllBytes(Outside, [0, 1, 2]);
         }
 

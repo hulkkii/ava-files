@@ -39,7 +39,9 @@ static class GitSearchChecks
             File.WriteAllText(unstaged, phrase);
             File.WriteAllText(untracked, phrase);
             File.WriteAllText(Path.Combine(root, "ignored needle.ignored"), phrase);
-            File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, ".hidden")).FullName, "hidden needle.txt"), phrase);
+            var hiddenFolder = Directory.CreateDirectory(Path.Combine(root, ".hidden"));
+            hiddenFolder.Attributes |= FileAttributes.Hidden;
+            File.WriteAllText(Path.Combine(hiddenFolder.FullName, "hidden needle.txt"), phrase);
             File.Delete(removed);
 
             var window = new MainWindow(source, Path.Combine(fixture.FullName, "prefs")) { Width = 1200, Height = 680 };

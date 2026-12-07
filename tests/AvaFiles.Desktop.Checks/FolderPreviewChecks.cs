@@ -27,6 +27,7 @@ static class FolderPreviewChecks
             File.WriteAllText(Path.Combine(project.FullName, "b.cs"), "class B {}");
             File.WriteAllText(Path.Combine(project.FullName, "a.txt"), "alpha");
             File.WriteAllText(Path.Combine(project.FullName, ".hidden"), "hidden");
+            if (OperatingSystem.IsWindows()) File.SetAttributes(Path.Combine(project.FullName, ".hidden"), FileAttributes.Hidden);
             File.WriteAllText(Path.Combine(project.FullName, "README.md"), "# Project\n\nBuild with dotnet.\n");
             var large = Directory.CreateDirectory(Path.Combine(root, "Large"));
             for (int i = 0; i < 205; i++) File.WriteAllText(Path.Combine(large.FullName, $"file {i:000}.txt"), "");

@@ -738,7 +738,7 @@ public partial class MainWindow : Window
             token.ThrowIfCancellationRequested();
             try
             {
-                if (hidden || (!item.Name.StartsWith('.') && !item.Attributes.HasFlag(FileAttributes.Hidden)))
+                if (hidden || !HiddenItems.IsHidden(item.Name, item.Attributes))
                     list.Add(Entry.Read(item));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

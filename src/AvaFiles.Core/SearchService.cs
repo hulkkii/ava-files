@@ -229,7 +229,7 @@ public static partial class SearchService
                 }
 
                 var entry = entries.Current;
-                bool hidden = entry.Name.StartsWith('.') || (entry.Attributes & FileAttributes.Hidden) != 0;
+                bool hidden = HiddenItems.IsHidden(entry.Name, entry.Attributes);
                 if (directory.Ignored != null && (entry.Name == ".git" || directory.Ignored.Contains(entry.FullName)))
                 {
                     // Hidden entries the search leaves out anyway don't count as ignored.

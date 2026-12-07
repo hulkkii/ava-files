@@ -20,7 +20,8 @@ public class IndexedFilesTests
             }
             var a = Create("nested/a.cs");
             Create("nested/unindexed.cs");
-            var hidden = Create(".excluded/b.cs");
+            var hidden = Create(OperatingSystem.IsWindows() ? "excluded/b.cs" : ".excluded/b.cs");
+            if (OperatingSystem.IsWindows()) File.SetAttributes(Path.GetDirectoryName(hidden)!, FileAttributes.Hidden);
             var other = Create("../outside.cs");
             var wrongType = Create("nested/file.log");
             string[] reply = [a, a, other, hidden, wrongType, Path.Combine(root, "vanished.cs")];
@@ -39,7 +40,9 @@ public class IndexedFilesTests
         {
             var root = temp.CreateSubdirectory("search");
             var plans = root.CreateSubdirectory("nested").CreateSubdirectory("plans").FullName;
-            var hiddenChild = root.CreateSubdirectory(".cache").CreateSubdirectory("plans").FullName;
+            var hiddenParent = root.CreateSubdirectory(OperatingSystem.IsWindows() ? "cache" : ".cache");
+            if (OperatingSystem.IsWindows()) hiddenParent.Attributes |= FileAttributes.Hidden;
+            var hiddenChild = hiddenParent.CreateSubdirectory("plans").FullName;
             var outside = temp.CreateSubdirectory("plans").FullName;
             string[] reply = [plans, plans + Path.DirectorySeparatorChar, hiddenChild, outside, root.FullName, Path.Combine(root.FullName, "vanished")];
             var options = new SearchOptions(root.FullName, "plans", true, AlsoNames: true);
