@@ -1,6 +1,7 @@
 bin/
 obj/
 .vs/
+/_ReSharper.Caches/
 *.user
 TestResults/
 artifacts/
