@@ -209,7 +209,7 @@ public partial class MainWindow
         if (detachedGitPreview?.Source == OtherFiles) DismissDetachedGitPreview(close: true);
     }
 
-    async Task<string?> Prompt(string title, string message, string? initial, string confirm)
+    async Task<string?> Prompt(string title, string message, string? initial, string confirm, bool confirmByDefault = false)
     {
         var dialog = new Window { Title = title, Width = 430, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var body = new StackPanel { Margin = new Thickness(22), Spacing = 16 };
@@ -218,11 +218,20 @@ public partial class MainWindow
         if (initial != null) body.Children.Add(input);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
         var cancel = new Button { Content = "Cancel", IsCancel = true };
-        var ok = new Button { Content = confirm, IsDefault = initial != null };
+        var ok = new Button { Content = confirm, IsDefault = initial != null || confirmByDefault };
         cancel.Click += (_, _) => dialog.Close(null);
         ok.Click += (_, _) => dialog.Close(initial == null ? "yes" : input.Text);
         buttons.Children.Add(cancel); buttons.Children.Add(ok); body.Children.Add(buttons); dialog.Content = body;
-        dialog.Opened += (_, _) => { if (initial != null) { input.Focus(); input.SelectAll(); } else cancel.Focus(); };
+        dialog.Opened += (_, _) =>
+        {
+            if (initial != null)
+            {
+                input.Focus();
+                input.SelectAll();
+            }
+            else if (confirmByDefault) ok.Focus(NavigationMethod.Tab);
+            else cancel.Focus();
+        };
         return await dialog.ShowDialog<string?>(this);
     }
 
@@ -334,7 +343,8 @@ public partial class MainWindow
         bool recycle = OperatingSystem.IsWindows() && !permanent;
         string message = recycle ? $"Move {what} to the Recycle Bin?"
             : $"Permanently delete {what}? This can't be undone, and it includes all contents of selected folders.";
-        if (await Prompt(recycle ? "Delete items" : "Delete permanently", message, null, recycle ? "Move to Recycle Bin" : "Delete permanently") == null) return;
+        if (await Prompt(recycle ? "Delete items" : "Delete permanently", message, null,
+            recycle ? "Move to Recycle Bin" : "Delete permanently", confirmByDefault: true) == null) return;
         await ChangeFiles("Deleting…", () =>
         {
             foreach (var path in FileActions.TopLevel(items.Select(item => item.FullPath)))

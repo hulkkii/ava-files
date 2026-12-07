@@ -152,32 +152,48 @@ static class TransferChecks
                 var list = deleting.FindControl<ListBox>("Files")!;
                 wait(() => list.ItemCount == 2, "delete fixture loads");
                 Window Prompt() { wait(() => deleting.OwnedWindows.Count == 1, "delete prompt opens"); return deleting.OwnedWindows[0]; }
-                void Choose(Window prompt, string label) =>
-                    prompt.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, label)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                static Button Choice(Window prompt, string label) =>
+                    prompt.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, label));
                 list.SelectedItem = list.Items.OfType<Entry>().Single(e => e.Name == "primary.txt");
                 list.ContainerFromItem(list.SelectedItem!)!.Focus();
                 deleting.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
                 var prompt = Prompt();
                 // Other systems have no Recycle Bin, so Delete deletes permanently there.
-                check(prompt.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Content, OperatingSystem.IsWindows() ? "Move to Recycle Bin" : "Delete permanently")),
-                    "Delete offers the Recycle Bin on Windows");
-                Choose(prompt, "Cancel");
-                wait(() => deleting.OwnedWindows.Count == 0, "cancel closes the prompt");
+                var confirm = Choice(prompt, OperatingSystem.IsWindows() ? "Move to Recycle Bin" : "Delete permanently");
+                wait(() => confirm.IsFocused, "Delete focuses the confirmation button");
+                if (capture != null) ViewChecks.Save(prompt, capture, "delete-confirmation");
+                prompt.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+                wait(() => deleting.OwnedWindows.Count == 0, "Escape closes the delete prompt");
+                check(File.Exists(Path.Combine(doomed, "primary.txt")), "Escape keeps the selected file");
                 list.ContainerFromItem(list.SelectedItem!)!.Focus();
-                deleting.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.Shift);
-                prompt = Prompt();
-                check(prompt.Title == "Delete permanently", "Shift+Delete asks to delete permanently");
-                Choose(prompt, "Delete permanently");
-                wait(() => !File.Exists(Path.Combine(doomed, "primary.txt")) && list.ItemCount == 1, "Shift+Delete deletes permanently");
+                deleting.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+                Prompt().KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() => !File.Exists(Path.Combine(doomed, "primary.txt")) && list.ItemCount == 1, "Enter confirms Delete");
 
+                deleting.Width = 920;
                 deleting.FindControl<Button>("SplitButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var other = deleting.FindControl<ListBox>("OtherFiles")!;
                 wait(() => other.IsEnabled && other.ItemCount == 1, "split pane lists the remaining file");
                 other.SelectedItem = other.Items.OfType<Entry>().Single();
                 other.ContainerFromIndex(0)!.Focus();
                 deleting.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.Shift);
-                Choose(Prompt(), "Delete permanently");
-                wait(() => !File.Exists(Path.Combine(doomed, "secondary.txt")) && other.ItemCount == 0, "Shift+Delete works in the split pane");
+                prompt = Prompt();
+                check(prompt.Title == "Delete permanently", "Shift+Delete asks to delete permanently");
+                confirm = Choice(prompt, "Delete permanently");
+                wait(() => confirm.IsFocused, "Shift+Delete focuses the confirmation button");
+                if (capture != null) ViewChecks.Save(prompt, capture, "delete-permanently-confirmation");
+                prompt.UpdateLayout();
+                using var frame = prompt.CaptureRenderedFrame();
+                var cancel = Choice(prompt, "Cancel");
+                var center = cancel.TranslatePoint(new Point(cancel.Bounds.Width / 2, cancel.Bounds.Height / 2), prompt)!.Value;
+                prompt.MouseDown(center, MouseButton.Left);
+                prompt.MouseUp(center, MouseButton.Left);
+                wait(() => deleting.OwnedWindows.Count == 0, "clicking Cancel closes the delete prompt");
+                check(File.Exists(Path.Combine(doomed, "secondary.txt")), "Cancel keeps the selected file in the split pane");
+                other.ContainerFromIndex(0)!.Focus();
+                deleting.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.Shift);
+                Prompt().KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                wait(() => !File.Exists(Path.Combine(doomed, "secondary.txt")) && other.ItemCount == 0, "Enter confirms Shift+Delete in the split pane");
             }
             finally { deleting.Close(); }
         }
