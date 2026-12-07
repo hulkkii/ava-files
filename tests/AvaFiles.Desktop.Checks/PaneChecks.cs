@@ -38,8 +38,8 @@ static class PaneChecks
             window.KeyTextInput("A");
             wait(() => files.SelectedItem is Entry { Name: "Alpine" }, "jump to matching folder");
             wait(() => preview.IsVisible && Find<TextBlock>("PreviewName").Text == "Alpine", "folder preview");
-            check(window.Title == "Ava Files" && !Find<TextBlock>("PreviewInfo").Text!.Contains(folder),
-                "browse path belongs in the address field");
+            check(window.Title == $"{Path.GetFileName(folder)} - Ava Files" && !Find<TextBlock>("PreviewInfo").Text!.Contains(folder),
+                "the window title names the current folder and the browse path belongs in the address field");
             check(Find<StackPanel>("SearchTools").Parent == Find<DockPanel>("CommandBar") &&
                 Find<Grid>("PreviewFooter").IsVisible && Equals(Find<Button>("ExternalOpen").Content, "Open folder"),
                 "search options are in the command bar and the folder preview footer offers Open folder");

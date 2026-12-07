@@ -409,7 +409,12 @@ public partial class MainWindow : Window
             ToolTip.SetTip(button, item.Folder);
             button.Click += async (_, _) => await ActivateTab(item);
             chip.Children.Add(button);
-            if (item == tab) shell.Classes.Add("active");
+            if (item == tab)
+            {
+                shell.Classes.Add("active");
+                // As in File Explorer, the taskbar and Alt+Tab name the folder the window shows.
+                Title = $"{name} - Ava Files";
+            }
             var close = new Button { Content = new Avalonia.Controls.Shapes.Path { Classes = { "icon", "tab-dismiss" } }, Classes = { "quiet", "tab-close" } };
             AutomationProperties.SetName(close, $"Close tab {name}");
             ToolTip.SetTip(close, item == tab ? "Close tab (Ctrl+W)" : $"Close tab {name}");
