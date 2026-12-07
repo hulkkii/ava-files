@@ -390,7 +390,7 @@
     <Button Name="CancelTransferButton" Classes="quiet" Content="Cancel" Padding="6,0" MinHeight="22" FontSize="12" Click="CancelTransfer"
             AutomationProperties.Name="Cancel file transfer" ToolTip.Tip="Stop the copy or move and remove its partial copy (Esc)"/>
    </StackPanel>
-   <Button Name="GitSummary" IsVisible="False" Classes="quiet" Padding="6,0" MinHeight="24" FontSize="12"
+   <Button Name="GitSummary" IsVisible="False" Classes="quiet" Padding="6,0" MinHeight="24" FontSize="12" VerticalAlignment="Center" VerticalContentAlignment="Center"
            ToolTip.Tip="Show changes in this worktree">
     <Button.Flyout><Flyout Opening="LoadGitChanges" Opened="FocusGitChanges"><StackPanel Spacing="6" MinWidth="300" MaxWidth="640">
      <TextBlock Name="GitChangesTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
