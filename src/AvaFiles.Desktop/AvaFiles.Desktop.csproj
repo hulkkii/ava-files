@@ -17,6 +17,8 @@
     <PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0"/>
     <PackageReference Include="AvaloniaEdit.TextMate" Version="12.0.0"/>
     <PackageReference Include="MarkView.Avalonia" Version="12.4.1"/>
+    <!-- Rendered HTML previews: the OS browser engine (WebView2, WebKitGTK, WKWebView). -->
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.1"/>
     <!-- The terminal drawer (Ctrl+J): an Avalonia terminal control over a local ConPTY or forkpty shell, with Ghostty's VT parser. -->
     <PackageReference Include="RoyalApps.RoyalTerminal.Avalonia" Version="0.6.3"/>
     <PackageReference Include="RoyalApps.RoyalTerminal.Terminal.Vt.Ghostty" Version="0.6.3"/>

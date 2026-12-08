@@ -40,6 +40,7 @@ static class MarkdownPreviewChecks
         File.WriteAllText(Path.Combine(files.FullName, "Release notes.md"), markdown);
         File.WriteAllText(Path.Combine(files.FullName, "Notes.MARKDOWN"), "# Notes\n\n![Badge](https://example.invalid/badge.png)");
         File.WriteAllText(Path.Combine(files.FullName, "Notes.txt"), "Plain text");
+        File.WriteAllText(Path.Combine(files.FullName, "Page.html"), "<h1>Page</h1>");
         using (var zip = ZipFile.Open(Path.Combine(files.FullName, "Docs.zip"), ZipArchiveMode.Create))
         using (var writer = new StreamWriter(zip.CreateEntry("Guide.md").Open()))
             writer.Write("# ZIP guide\n\nRead-only article.");
@@ -50,7 +51,7 @@ static class MarkdownPreviewChecks
             window.Show();
             T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
             var list = Find<ListBox>("Files");
-            var toggle = Find<ToggleButton>("MarkdownToggle");
+            var toggle = Find<ToggleButton>("RenderToggle");
             var rendered = Find<MarkdownViewer>("MarkdownView");
             var source = Find<TextEditor>("CodeView");
             var wrap = Find<ToggleButton>("WrapToggle");
@@ -83,6 +84,10 @@ static class MarkdownPreviewChecks
             Select("Notes.txt");
             wait(() => source.IsVisible && source.Text == "Plain text" && !toggle.IsVisible && !rendered.IsVisible,
                 "plain text keeps its normal preview");
+            Select("Page.html");
+            wait(() => source.IsVisible && source.Text == "<h1>Page</h1>" && toggle.IsVisible, "HTML opens in source view with a render toggle");
+            check(toggle.IsChecked == false && AutomationProperties.GetName(toggle) == "Render HTML" &&
+                Equals(ToolTip.GetTip(toggle), "Show rendered HTML"), "HTML keeps its own mode and names its toggle");
             Select("Notes.MARKDOWN");
             wait(() => rendered.IsVisible && rendered.TableOfContents.SingleOrDefault()?.Text == "Notes" && HasClass("markdown-image-failed"),
                 "the next Markdown file uses the chosen mode and shows an image placeholder");

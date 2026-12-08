@@ -98,6 +98,7 @@ public partial class MainWindow
         LayoutPreview();
         if (expanded && HasFolderTree) FocusFolderTree();
         else if (expanded && MarkdownView.IsVisible) MarkdownView.Focus();
+        else if (expanded && HtmlHost.IsVisible) htmlView?.Focus();
         else if (expanded && CodeView.IsVisible) CodeView.TextArea.Focus();
         else if (!expanded) FocusSelectedRow();
     }
@@ -105,7 +106,7 @@ public partial class MainWindow
     void FocusPreviewClick(object? sender, RoutedEventArgs e) => FocusPreview();
     void FocusPreview()
     {
-        if (CodeView.IsKeyboardFocusWithin || MarkdownView.IsKeyboardFocusWithin || FolderContents.IsKeyboardFocusWithin) { FocusSelectedRow(); return; }
+        if (CodeView.IsKeyboardFocusWithin || MarkdownView.IsKeyboardFocusWithin || HtmlHost.IsKeyboardFocusWithin || FolderContents.IsKeyboardFocusWithin) { FocusSelectedRow(); return; }
         if (!Inspector.IsVisible && HasPreviewSelection)
         {
             InspectorToggle.IsChecked = true;
@@ -113,6 +114,7 @@ public partial class MainWindow
         }
         if (HasFolderTree) FocusFolderTree();
         else if (MarkdownView.IsVisible) MarkdownView.Focus();
+        else if (HtmlHost.IsVisible) htmlView?.Focus();
         else if (CodeView.IsVisible) CodeView.TextArea.Focus();
         else ExpandPreview.Focus();
     }
@@ -295,7 +297,7 @@ public partial class MainWindow
         image?.Dispose();
         image = null;
         ImageScroll.IsVisible = CodeView.IsVisible = WrapToggle.IsVisible = false;
-        MarkdownView.IsVisible = MarkdownToggle.IsVisible = false;
+        MarkdownView.IsVisible = HtmlHost.IsVisible = RenderToggle.IsVisible = false;
         PreviewText.IsVisible = !keepFolder;
         PreviewText.Text = "";
         PreviewStatus.Text = "";
@@ -408,11 +410,7 @@ public partial class MainWindow
             }, DispatcherPriority.Loaded);
             PreviewText.IsVisible = false;
             PreviewStatus.Text = $"{(entry.Line.HasValue ? $"Line {line}" : $"{CodeView.Document.LineCount:N0} {(CodeView.Document.LineCount == 1 ? "line" : "lines")}")}  ·  {sourceFormat}  ·  read-only{(truncated ? "  ·  first 256 KiB" : "")}";
-            if (extension.ToLowerInvariant() is ".md" or ".markdown")
-            {
-                MarkdownToggle.IsVisible = true;
-                ShowMarkdownPreview(preferRenderedMarkdown && !entry.Line.HasValue);
-            }
+            if (IsRenderable(extension, out _)) ShowRenderablePreview(extension, entry.Line.HasValue);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

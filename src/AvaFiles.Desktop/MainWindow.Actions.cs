@@ -59,7 +59,7 @@ public partial class MainWindow
         bool treeFocused = FolderContents.IsKeyboardFocusWithin;
         if (treeFocused && HandleFolderTreeShortcut(e, ctrl)) return;
         bool detachedPreviewFocused = detachedGitPreview != null && Inspector.IsKeyboardFocusWithin;
-        bool editing = detachedPreviewFocused || treeFocused || CodeView.IsKeyboardFocusWithin || MarkdownView.IsKeyboardFocusWithin ||
+        bool editing = detachedPreviewFocused || treeFocused || CodeView.IsKeyboardFocusWithin || MarkdownView.IsKeyboardFocusWithin || HtmlHost.IsKeyboardFocusWithin ||
             e.Source is TextBox || (e.Source as Visual)?.GetVisualAncestors().OfType<TextBox>().Any() == true;
         // Enter and Space on a focused group heading toggle the group instead of opening or previewing a file.
         if (e.Key is Key.Enter or Key.Space && e.KeyModifiers == KeyModifiers.None && e.Source is Button { Classes: var classes } && classes.Contains("section-heading")) return;

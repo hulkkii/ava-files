@@ -252,8 +252,8 @@
         <TextBlock Grid.Column="1" Name="InlinePreviewInfo" IsVisible="{Binding !#GitPreviewModes.IsVisible}" Text="{Binding #PreviewInfo.Text}" Margin="7,0" VerticalAlignment="Center" Classes="muted" FontSize="11"/>
        </Grid>
        <ToggleButton Grid.Column="1" Name="WrapToggle" Classes="preview-wrap" Content="Wrap" FontSize="11" MinHeight="26" Padding="8,3" ToolTip.Tip="Wrap long lines" Click="ToggleWrap"/>
-       <ToggleButton Grid.Column="2" Name="MarkdownToggle" Classes="preview-wrap icon" IsVisible="False" MinHeight="26" Padding="5,4"
-                     AutomationProperties.Name="Render Markdown" ToolTip.Tip="Show rendered Markdown" Click="ToggleMarkdownPreview"><Path Classes="icon" Data="{StaticResource IconPreview}"/></ToggleButton>
+       <ToggleButton Grid.Column="2" Name="RenderToggle" Classes="preview-wrap icon" IsVisible="False" MinHeight="26" Padding="5,4"
+                     AutomationProperties.Name="Render Markdown" ToolTip.Tip="Show rendered Markdown" Click="ToggleRenderedPreview"><Path Classes="icon" Data="{StaticResource IconPreview}"/></ToggleButton>
        <Button Name="ExpandPreview" Grid.Column="3" Classes="quiet icon" MinHeight="26" Padding="5,4" AutomationProperties.Name="Expand preview" Click="ToggleExpanded" ToolTip.Tip="Expand preview (F4)"><Path Name="ExpandIcon" Classes="icon" Data="{StaticResource IconExpand}"/></Button>
        <ToggleButton Grid.Column="4" Name="PinPreview" Classes="icon" MinHeight="26" Padding="5,4" AutomationProperties.Name="Pin preview" ToolTip.Tip="Pin preview: keep it open when the window narrows" IsCheckedChanged="PinPreviewChanged"><Path Classes="icon fills" Data="{StaticResource IconPin}"/></ToggleButton>
       </Grid>
@@ -285,6 +285,7 @@
          <Style Selector="Border.markdown-code-header"><Setter Property="Background" Value="{DynamicResource RiverSurface}"/></Style>
         </markdown:MarkdownViewer.Styles>
        </markdown:MarkdownViewer>
+       <Panel Name="HtmlHost" IsVisible="False" Background="White" AutomationProperties.Name="Rendered HTML preview"/>
        <ScrollViewer Name="ImageScroll" IsVisible="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"><Image Name="ImageView" Stretch="Uniform"/></ScrollViewer>
        <TextBlock Name="PreviewText" Margin="12" Classes="muted" TextWrapping="Wrap"/>
        <ScrollViewer Name="FolderPreview" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
