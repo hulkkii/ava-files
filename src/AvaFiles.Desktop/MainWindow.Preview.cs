@@ -338,6 +338,7 @@ public partial class MainWindow
         image = null;
         ImageScroll.IsVisible = CodeView.IsVisible = WrapToggle.IsVisible = false;
         MarkdownView.IsVisible = HtmlHost.IsVisible = RenderToggle.IsVisible = false;
+        if (entry == null || !CanPreviewPdf(entry)) ReleasePdf();
         FileDetails.IsVisible = false;
         PreviewText.IsVisible = !keepFolder;
         PreviewText.Text = "";
@@ -408,6 +409,11 @@ public partial class MainWindow
             ".pdf" => "PDF document",
             _ => null
         };
+        if (CanPreviewPdf(entry))
+        {
+            try { ShowPdf(entry); return; }
+            catch (PlatformNotSupportedException) { }
+        }
         if (detailsType != null) { ShowFileDetails(entry, detailsType); return; }
         PreviewText.Text = "Loading preview…";
         using var request = entry.IsArchiveMember ? new CancellationTokenSource() : null;

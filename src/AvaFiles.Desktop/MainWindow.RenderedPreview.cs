@@ -17,6 +17,8 @@ public partial class MainWindow
     bool preferRenderedMarkdown, preferRenderedHtml, htmlPreview;
     NativeWebView? htmlView;
     string? htmlShown;
+    Uri? pdfShown;
+    (string, long, DateTime) pdfKey;
 
     void InitializeMarkdownPreview()
     {
@@ -57,7 +59,7 @@ public partial class MainWindow
         string kind = htmlPreview ? "HTML" : "Markdown";
         try
         {
-            if (rendered && htmlPreview) ShowHtml(CodeView.Document.Text);
+            if (rendered && htmlPreview) { ReleasePdf(); ShowHtml(CodeView.Document.Text); }
             else if (rendered && MarkdownView.Markdown != CodeView.Document.Text)
                 MarkdownView.Markdown = CodeView.Document.Text;
         }
@@ -74,6 +76,44 @@ public partial class MainWindow
     }
 
     void ShowHtml(string text)
+    {
+        var view = EnsureWebView();
+        if (htmlShown == text) return;
+        htmlShown = text;
+        view.NavigateToString(SandboxedHtml(text), new Uri("about:blank"));
+    }
+
+    // WebKitGTK has no PDF viewer, so Linux keeps the binary-file message.
+    static bool CanPreviewPdf(Entry entry) => !OperatingSystem.IsLinux() && !entry.IsArchiveMember &&
+        Path.GetExtension(entry.Name).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+
+    void ShowPdf(Entry entry)
+    {
+        var view = EnsureWebView();
+        // A rewritten file reloads; reselecting the same version keeps the page and zoom.
+        var key = (entry.FullPath, entry.Bytes, entry.WriteTime);
+        if (pdfShown == null || pdfKey != key)
+        {
+            htmlShown = null;
+            pdfKey = key;
+            view.Navigate(pdfShown = new Uri(entry.FullPath));
+        }
+        HtmlHost.IsVisible = true;
+        PreviewText.IsVisible = false;
+        PreviewStatus.Text = "PDF  ·  read-only";
+    }
+
+    // Unload the PDF when the preview moves on, so the viewer holds no handle to a file the user may delete or move.
+    void ReleasePdf()
+    {
+        if (pdfShown == null || htmlView == null) return;
+        pdfShown = null;
+        htmlView.NavigateToString("", new Uri("about:blank"));
+    }
+
+    static string WithoutFragment(Uri uri) => uri.GetComponents(UriComponents.AbsoluteUri & ~UriComponents.Fragment, UriFormat.UriEscaped);
+
+    NativeWebView EnsureWebView()
     {
         if (htmlView == null)
         {
@@ -95,8 +135,11 @@ public partial class MainWindow
                 if (args is AppleWKWebViewEnvironmentRequestedEventArgs apple) apple.NonPersistentDataStore = true;
             };
             view.NewWindowRequested += (_, args) => args.Handled = true;
+            // Only the wrapper document and the previewed PDF load. Links inside a PDF stay inert: the viewer
+            // can navigate without a click, and a preview should not open a browser on its own.
             view.NavigationStarted += (_, args) =>
-                args.Cancel = args.Request is { IsAbsoluteUri: true, Scheme: not ("about" or "data") };
+                args.Cancel = args.Request is { IsAbsoluteUri: true, Scheme: not ("about" or "data") } request &&
+                    (pdfShown == null || WithoutFragment(request) != WithoutFragment(pdfShown));
             // The wrapper script reports clicked links. Like Markdown, only web links open, in the default browser.
             view.WebMessageReceived += (_, args) =>
             {
@@ -105,9 +148,7 @@ public partial class MainWindow
             };
             HtmlHost.Children.Add(view);
         }
-        if (htmlShown == text) return;
-        htmlShown = text;
-        htmlView.NavigateToString(SandboxedHtml(text), new Uri("about:blank"));
+        return htmlView;
     }
 
     // The page runs in a sandboxed frame without scripts, forms, or network access. Like the
