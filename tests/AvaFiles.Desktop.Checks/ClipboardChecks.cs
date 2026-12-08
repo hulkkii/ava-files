@@ -278,6 +278,24 @@ static class ClipboardChecks
                 Choose(sameFile, "Skip");
                 wait(() => status.Text == "Skipped 1 item.", "same-folder conflict can be skipped");
                 check(File.ReadAllBytes(leftFile).SequenceEqual(new byte[] { 4, 5, 6 }), "same-folder conflict keeps the file");
+
+                // A cut from another Ava Files process has a marker but no matching local cut state.
+                string foreignSource = Path.Combine(secondary, "Cut in another process.txt");
+                string foreignTarget = Path.Combine(primary, Path.GetFileName(foreignSource));
+                File.WriteAllText(foreignSource, "cut in another process");
+                var foreignFile = window.StorageProvider.TryGetFileFromPathAsync(foreignSource);
+                wait(() => foreignFile.IsCompleted, "foreign cut source retrieved");
+                var foreignCut = new DataTransfer();
+                var foreignItem = DataTransferItem.CreateFile(foreignFile.GetAwaiter().GetResult()!);
+                foreignItem.Set(DataFormat.CreateStringApplicationFormat("avafiles-cut"), Guid.NewGuid().ToString("N"));
+                foreignCut.Add(foreignItem);
+                var foreignSet = window.Clipboard!.SetDataAsync(foreignCut);
+                wait(() => foreignSet.IsCompleted, "foreign cut placed on the clipboard");
+                foreignSet.GetAwaiter().GetResult();
+                CtrlV(files);
+                wait(() => File.Exists(foreignTarget) && !File.Exists(foreignSource), "paste moves a file cut in another process");
+                wait(() => !pasteButton.IsEnabled, "a completed cut consumes the clipboard contents");
+                check(File.ReadAllText(foreignTarget) == "cut in another process", "paste preserves the moved file contents");
             }
             finally { window.Close(); }
         }

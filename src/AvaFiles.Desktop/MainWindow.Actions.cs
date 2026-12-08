@@ -100,7 +100,7 @@ public partial class MainWindow
             (Key.Up, _, KeyModifiers.Alt) => () => Up(this, new()),
             (Key.F5, _, _) => () => Refresh(this, new()),
             (Key.Escape, _, _) when searching || searchDelay is { IsCancellationRequested: false } => StopSearch,
-            (Key.Escape, _, _) when pendingCut.Count > 0 && !editing => ClearCut,
+            (Key.Escape, _, _) when pendingCut.Count > 0 && !editing => CancelCut,
             (Key.Escape, _, _) when results => () => Refresh(this, new()),
             (Key.N, _, KeyModifiers.Control | KeyModifiers.Shift) => () => NewFolder(this, new()),
             (Key.N, _, KeyModifiers.Control or KeyModifiers.Meta) => NewWindow,
@@ -364,6 +364,7 @@ public partial class MainWindow
     }
 
     static readonly DataFormat<string> CutFormat = DataFormat.CreateStringApplicationFormat("avafiles-cut");
+    static readonly StringComparer clipboardPathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     static string? cutToken;
     static HashSet<string> pendingCut = [];
     void Copy(object? sender, RoutedEventArgs e) => PutFiles(PrimaryActionSelection, false);
@@ -372,32 +373,39 @@ public partial class MainWindow
     async void PutFiles(Entry[] selected, bool cut)
     {
         if (ArchiveActionsBlocked(selected)) return;
-        if (selected.Length == 0 || Clipboard == null) { Status.Text = "Select files or folders to copy."; return; }
+        if (selected.Length == 0 || Clipboard is not { } clipboard) { Status.Text = "Select files or folders to copy."; return; }
         try
         {
-            List<IStorageItem> items = [];
-            foreach (var entry in selected)
-            {
-                IStorageItem? storage = entry.Folder ? await StorageProvider.TryGetFolderFromPathAsync(entry.FullPath) : await StorageProvider.TryGetFileFromPathAsync(entry.FullPath);
-                if (storage == null) throw new IOException($"Could not access {entry.Name}.");
-                items.Add(storage);
-            }
-            var transfer = new DataTransfer();
-            string token = Guid.NewGuid().ToString("N");
-            foreach (var storage in items)
-            {
-                var item = DataTransferItem.CreateFile(storage);
-                if (cut) item.Set(CutFormat, token);
-                transfer.Add(item);
-            }
-            await Clipboard.SetDataAsync(transfer);
-            cutToken = cut ? token : null;
-            pendingCut = cut ? FileActions.TopLevel(selected.Select(e => e.FullPath)).ToHashSet() : [];
+            string[] paths = cut ? FileActions.TopLevel(selected.Select(e => e.FullPath)) : selected.Select(e => e.FullPath).ToArray();
+            string? token = cut ? Guid.NewGuid().ToString("N") : null;
+            await WriteClipboardFiles(clipboard, paths, token);
+            cutToken = token;
+            pendingCut = cut ? paths.ToHashSet(clipboardPathComparer) : [];
             RefreshCutMarks();
-            Status.Text = cut ? $"Cut {items.Count} items. Paste in the destination folder." : $"Copied {items.Count} items to the clipboard.";
+            Status.Text = cut ? $"Cut {paths.Length} items. Paste in the destination folder." : $"Copied {paths.Length} items to the clipboard.";
             UpdatePasteState();
         }
         catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
+    async Task WriteClipboardFiles(IClipboard clipboard, IEnumerable<string> paths, string? token, string? replaceToken = null)
+    {
+        var transfer = new DataTransfer();
+        foreach (var path in paths)
+        {
+            var storage = Directory.Exists(path) ? (IStorageItem?)await StorageProvider.TryGetFolderFromPathAsync(path) : await StorageProvider.TryGetFileFromPathAsync(path);
+            if (storage == null) throw new IOException($"Could not access {Path.GetFileName(path)}.");
+            var item = DataTransferItem.CreateFile(storage);
+            if (token != null) item.Set(CutFormat, token);
+            transfer.Add(item);
+        }
+        if (replaceToken != null)
+        {
+            using var current = await clipboard.TryGetDataAsync();
+            if (current == null || await current.TryGetValueAsync(CutFormat) != replaceToken) return;
+        }
+        if (transfer.Items.Count == 0) await clipboard.ClearAsync();
+        else await clipboard.SetDataAsync(transfer);
     }
 
     bool PrimaryDestinationReady()
@@ -409,12 +417,18 @@ public partial class MainWindow
 
     int pasteProbe;
 
-    /// <summary>
-    /// Enables the Paste button only while the clipboard offers files. Avalonia has no clipboard change event, so this
-    /// runs when the window activates, after the app copies, and when the pointer reaches the command bar.
-    /// Ctrl+V always runs and reports an empty clipboard in the status bar.
-    /// </summary>
-    /// <summary>Ends a cut without moving anything, as Esc does in Explorer.</summary>
+    async void CancelCut()
+    {
+        if (cutToken is not { } token || Clipboard is not { } clipboard) return;
+        try
+        {
+            await WriteClipboardFiles(clipboard, pendingCut.ToArray(), token: null, replaceToken: token);
+            if (cutToken == token) ClearCut();
+            UpdatePasteState();
+        }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
     void ClearCut()
     {
         cutToken = null;
@@ -425,7 +439,7 @@ public partial class MainWindow
     /// <summary>Dims the rows of cut items in every window and clears the dimming of the rest.</summary>
     void RefreshCutMarks()
     {
-        Entry.CutPaths = pendingCut.ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        Entry.CutPaths = pendingCut.ToHashSet(clipboardPathComparer);
         var windows = (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
             ?.Windows.OfType<MainWindow>().ToList() ?? [];
         if (!windows.Contains(this)) windows.Add(this);
@@ -435,6 +449,10 @@ public partial class MainWindow
                 entry.RefreshCut();
     }
 
+    /// <summary>
+    /// Enables Paste when the clipboard offers files. The clipboard is checked when the window activates,
+    /// after writing to it, and when the pointer reaches the command bar.
+    /// </summary>
     async void UpdatePasteState()
     {
         int probe = ++pasteProbe;
@@ -489,15 +507,25 @@ public partial class MainWindow
                     else throw new IOException("This clipboard folder has no filesystem path. Copy it to a folder in Explorer first.");
                 }
                 string? marker = await data.TryGetValueAsync(CutFormat);
-                bool move = marker != null && marker == cutToken && transfers.All(transfer => transfer.Source != null);
-                var remaining = pendingCut;
+                bool move = Guid.TryParseExact(marker, "N", out _) && transfers.All(transfer => transfer.Source != null);
                 if (busy) { Status.Text = "A file operation is already running."; return; }
                 var sources = FileActions.TopLevel(transfers.Select(transfer => transfer.Source).OfType<string>())
-                    .Where(path => !move || remaining.Contains(path))
-                    .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                    .Where(path => !move || marker != cutToken || pendingCut.Contains(path))
+                    .ToHashSet(clipboardPathComparer);
                 if (move && sources.Count == 0) { Status.Text = "These items have already been moved."; return; }
+                var remaining = new HashSet<string>(sources, clipboardPathComparer);
+                int count = remaining.Count;
                 await TransferInto(folder, transfers, sources, move, refocusOther, "Paste", done: null, moved: source => remaining.Remove(source));
-                if (move) RefreshCutMarks();
+                if (move && remaining.Count != count)
+                {
+                    if (marker == cutToken)
+                    {
+                        pendingCut.IntersectWith(remaining);
+                        RefreshCutMarks();
+                    }
+                    await WriteClipboardFiles(clipboard, remaining, marker, replaceToken: marker);
+                    UpdatePasteState();
+                }
             }
             finally
             {
