@@ -29,14 +29,15 @@ public partial class MainWindow
 
     void SetSplitPane(bool open)
     {
-        if (!open && detachedGitPreview?.Source == OtherFiles) DismissDetachedGitPreview(close: true);
         OtherPane.IsVisible = open;
+        previewHiddenInSplit = open;
         Workspace.ColumnDefinitions[2].Width = open ? new GridLength(0.78, GridUnitType.Star) : new GridLength(0);
         SplitLabel.Text = open ? "Close split" : "Split";
         AutomationProperties.SetName(SplitButton, SplitLabel.Text);
         ToolTip.SetTip(SplitButton, open ? "Close the second folder pane" : "Show a second folder pane");
-        LayoutPreview();
-        if (open && Inspector.IsVisible) { InspectorToggle.IsChecked = false; UpdateInspector(); }
+        if (open && explicitPreviewPath != null || !open && detachedGitPreview?.Source == OtherFiles)
+            DismissExplicitPreview();
+        else UpdateInspector();
     }
 
     /// <summary>

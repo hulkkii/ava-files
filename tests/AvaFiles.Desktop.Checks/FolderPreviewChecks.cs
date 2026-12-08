@@ -55,6 +55,7 @@ static class FolderPreviewChecks
                 var contents = Find<TreeView>("FolderContents");
                 var menu = contents.ContextMenu!;
                 wait(() => files.ItemCount == 4, "folder preview fixture loaded");
+                ViewChecks.SetPreview(window, true);
                 void Select(string name)
                 {
                     files.SelectedItems?.Clear();
@@ -190,7 +191,6 @@ static class FolderPreviewChecks
                 Click(subArrow);
                 wait(() => subfolder.IsExpanded && Names(subfolder).SequenceEqual(["Helper.cs"]), "a second level expands using its chevron");
                 if (capture != null) ViewChecks.Save(window, capture, "folder-preview");
-                Find<ToggleButton>("PinPreview").IsChecked = true;
                 window.Width = window.MinWidth;
                 window.Height = window.MinHeight;
                 Find<MenuItem>("LightTheme").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));

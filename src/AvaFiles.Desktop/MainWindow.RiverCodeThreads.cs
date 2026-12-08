@@ -74,6 +74,7 @@ public partial class MainWindow
         catch (Exception) { return; }
         if (found == null || riverClosing.IsCancellationRequested) return;
         riverCode = found;
+        UpdatePreviewRiverCode();
         // The tick does nothing while the window is inactive. Otherwise it compares times unless a reply is due.
         riverTimer = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, (_, _) =>
         {

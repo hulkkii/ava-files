@@ -60,7 +60,7 @@ public partial class MainWindow
         if (treeFocused && HandleFolderTreeShortcut(e, ctrl)) return;
         bool detachedPreviewFocused = detachedGitPreview != null && Inspector.IsKeyboardFocusWithin;
         bool editing = detachedPreviewFocused || treeFocused || CodeView.IsKeyboardFocusWithin || MarkdownView.IsKeyboardFocusWithin || HtmlHost.IsKeyboardFocusWithin ||
-            e.Source is TextBox || (e.Source as Visual)?.GetVisualAncestors().OfType<TextBox>().Any() == true;
+            e.Source is TextBox or SelectableTextBlock || (e.Source as Visual)?.GetVisualAncestors().Any(ancestor => ancestor is TextBox or SelectableTextBlock) == true;
         // Enter and Space on a focused group heading toggle the group instead of opening or previewing a file.
         if (e.Key is Key.Enter or Key.Space && e.KeyModifiers == KeyModifiers.None && e.Source is Button { Classes: var classes } && classes.Contains("section-heading")) return;
         Action? action = (e.Key, ctrl, e.KeyModifiers) switch
@@ -79,17 +79,15 @@ public partial class MainWindow
             (Key.Enter, true, _) when Files.SelectedItem != null => OpenSelected,
             (Key.Escape, _, _) when Query.IsKeyboardFocusWithin && (searching || searchDelay is { IsCancellationRequested: false }) => StopSearch,
             (Key.Escape, _, _) when !expanded && Inspector.IsKeyboardFocusWithin => LeavePreview,
-            (Key.Escape, _, _) when !expanded && compactLayout && Inspector.IsVisible => () => { InspectorToggle.IsChecked = false; InspectorToggled(this, new()); FocusSelectedRow(); }
-            ,
+            (Key.Escape, _, _) when !expanded && compactLayout && Inspector.IsVisible => DismissCompactPreview,
             (Key.Down, _, KeyModifiers.None) when compactLayout && Inspector.IsVisible && Files.IsKeyboardFocusWithin => () => StepPreview(1),
             (Key.Up, _, KeyModifiers.None) when compactLayout && Inspector.IsVisible && Files.IsKeyboardFocusWithin => () => StepPreview(-1),
-            (Key.F6, _, _) when HasPreviewSelection => FocusPreview,
+            (Key.F6, _, _) when Inspector.IsVisible && HasPreviewSelection => FocusPreview,
             (Key.F3, _, _) when results => () => NextMatch(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1),
-            (Key.F4, _, _) when HasPreviewSelection => () => ToggleExpanded(this, new()),
+            (Key.F4, _, _) when Inspector.IsVisible && HasPreviewSelection => () => ToggleExpanded(this, new()),
             (Key.G, true, _) when CodeView.IsVisible => GoToPreviewLine,
             (Key.Escape, _, _) when expanded => () => ToggleExpanded(this, new()),
-            (Key.Space, _, KeyModifiers.None) when Files.IsKeyboardFocusWithin => () => { InspectorToggle.IsChecked = InspectorToggle.IsChecked != true; InspectorToggled(this, new()); }
-            ,
+            (Key.Space, _, KeyModifiers.None) when Files.IsKeyboardFocusWithin => TogglePreview,
             (Key.L, true, _) => () => { Address.Focus(); Address.SelectAll(); }
             ,
             (Key.T, true, _) => () => NewTab(this, new()),
@@ -206,7 +204,7 @@ public partial class MainWindow
     void OtherSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (DropHeadings(OtherFiles, e)) return;
-        if (detachedGitPreview?.Source == OtherFiles) DismissDetachedGitPreview(close: true);
+        if (detachedGitPreview?.Source == OtherFiles) DismissDetachedGitPreview();
     }
 
     async Task<string?> Prompt(string title, string message, string? initial, string confirm, bool confirmByDefault = false)

@@ -49,6 +49,7 @@ static class MarkdownPreviewChecks
         try
         {
             window.Show();
+            ViewChecks.SetPreview(window, true);
             T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
             var list = Find<ListBox>("Files");
             var toggle = Find<ToggleButton>("RenderToggle");
@@ -94,7 +95,6 @@ static class MarkdownPreviewChecks
 
             Select("Release notes.md");
             wait(() => rendered.IsVisible && rendered.TableOfContents.Any(entry => entry.Text == "Release notes"), "return to rendered release notes");
-            Find<ToggleButton>("PinPreview").IsChecked = true;
             window.Width = window.MinWidth;
             window.Height = window.MinHeight;
             Find<MenuItem>("LightTheme").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));

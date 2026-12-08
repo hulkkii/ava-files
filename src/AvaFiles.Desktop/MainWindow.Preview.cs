@@ -30,12 +30,19 @@ public partial class MainWindow
     bool sourceTruncated;
     string sourceFormat = "";
     string ThemeFile => Path.Combine(Path.GetDirectoryName(settings)!, "theme.txt");
+    string PreviewPreferenceFile => Path.Combine(Path.GetDirectoryName(settings)!, "preview-pane.txt");
+    bool previewEnabled;
+    bool previewHiddenInSplit, compactPreviewDismissed;
+    bool ShowRememberedPreview => previewEnabled && !previewHiddenInSplit && !compactPreviewDismissed;
+    string? explicitPreviewPath;
 
     sealed record DetachedGitPreview(string Root, GitChange Change, ListBox Source, Entry? File);
     DetachedGitPreview? detachedGitPreview;
     GitDiffKind? diffMode;
     string? previewPath;
     bool HasPreviewSelection => detachedGitPreview != null || Files.SelectedItems?.Count == 1;
+    Entry? PreviewEntry => detachedGitPreview is { } detached ? detached.File :
+        Files.SelectedItems?.Count == 1 ? Files.SelectedItem as Entry : null;
     static Entry? GitDiffEntry(ListBox source) => source.SelectedItems?.Count == 1 &&
         source.SelectedItem is Entry { Folder: false, GitRoot: not null, Git: not null } entry ? entry : null;
 
@@ -55,19 +62,23 @@ public partial class MainWindow
             new(root, change, source ?? (OtherPane.IsKeyboardFocusWithin ? OtherFiles : Files), file);
         previewPath = change.Path;
         diffMode = DefaultDiffMode(change);
-        InspectorToggle.IsChecked = true;
+        explicitPreviewPath = change.Path;
         UpdateInspector();
         if (DiffPreviewMode.IsEffectivelyVisible) DiffPreviewMode.Focus();
         else if (GitDiffKinds.IsEffectivelyVisible) (diffMode == GitDiffKind.Staged ? StagedDiffMode : UnstagedDiffMode).Focus();
         else ExpandPreview.Focus();
     }
 
-    void DismissDetachedGitPreview(bool close = false)
+    void DismissDetachedGitPreview()
     {
-        if (detachedGitPreview == null) return;
+        if (detachedGitPreview != null) DismissExplicitPreview();
+    }
+
+    void DismissExplicitPreview()
+    {
         detachedGitPreview = null;
         diffMode = null;
-        if (close) InspectorToggle.IsChecked = false;
+        explicitPreviewPath = null;
         UpdateInspector();
     }
 
@@ -88,34 +99,29 @@ public partial class MainWindow
     bool expanded;
     void ToggleExpanded(object? sender, RoutedEventArgs e)
     {
-        if (!HasPreviewSelection) return;
+        if (!Inspector.IsVisible || !HasPreviewSelection) return;
         expanded = !expanded;
-        if (expanded && !Inspector.IsVisible)
-        {
-            InspectorToggle.IsChecked = true;
-            UpdateInspector();
-        }
         LayoutPreview();
         if (expanded && HasFolderTree) FocusFolderTree();
         else if (expanded && MarkdownView.IsVisible) MarkdownView.Focus();
         else if (expanded && HtmlHost.IsVisible) htmlView?.Focus();
         else if (expanded && CodeView.IsVisible) CodeView.TextArea.Focus();
-        else if (!expanded) FocusSelectedRow();
+        else if (expanded && FileDetails.IsVisible) DetailsType.Focus();
+        else if (expanded) ExpandPreview.Focus();
+        else FocusSelectedRow();
     }
 
     void FocusPreviewClick(object? sender, RoutedEventArgs e) => FocusPreview();
     void FocusPreview()
     {
-        if (CodeView.IsKeyboardFocusWithin || MarkdownView.IsKeyboardFocusWithin || HtmlHost.IsKeyboardFocusWithin || FolderContents.IsKeyboardFocusWithin) { FocusSelectedRow(); return; }
-        if (!Inspector.IsVisible && HasPreviewSelection)
-        {
-            InspectorToggle.IsChecked = true;
-            UpdateInspector();
-        }
+        if (!Inspector.IsVisible || !HasPreviewSelection) return;
+        if (CodeView.IsKeyboardFocusWithin || MarkdownView.IsKeyboardFocusWithin || HtmlHost.IsKeyboardFocusWithin ||
+            FolderContents.IsKeyboardFocusWithin || FileDetails.IsKeyboardFocusWithin || ExpandPreview.IsFocused) { FocusSelectedRow(); return; }
         if (HasFolderTree) FocusFolderTree();
         else if (MarkdownView.IsVisible) MarkdownView.Focus();
         else if (HtmlHost.IsVisible) htmlView?.Focus();
         else if (CodeView.IsVisible) CodeView.TextArea.Focus();
+        else if (FileDetails.IsVisible) DetailsType.Focus();
         else ExpandPreview.Focus();
     }
 
@@ -123,12 +129,19 @@ public partial class MainWindow
     {
         if (CodeView.IsKeyboardFocusWithin && CodeView.SelectionLength > 0) { CodeView.Select(CodeView.CaretOffset,0); return; }
         FocusSelectedRow();
-        DismissDetachedGitPreview(close: true);
+        if (detachedGitPreview != null || !ShowRememberedPreview && explicitPreviewPath != null)
+            DismissExplicitPreview();
     }
 
-    void FocusSelectedRow()
+    void DismissCompactPreview()
     {
-        var source = detachedGitPreview?.Source ?? Files;
+        compactPreviewDismissed = true;
+        DismissExplicitPreview();
+    }
+
+    void FocusSelectedRow(ListBox? source = null)
+    {
+        source ??= detachedGitPreview?.Source ?? Files;
         if (source.SelectedIndex >= 0 && source.ContainerFromIndex(source.SelectedIndex) is Control row) row.Focus();
         else source.Focus();
     }
@@ -153,9 +166,8 @@ public partial class MainWindow
         Listing.IsVisible = !expanded;
         Grid.SetColumnSpan(AddressHost, expanded ? 2 : 1);
         Sidebar.IsVisible = !expanded && !(OtherPane.IsVisible && Bounds.Width < 1100);
-        ToolTip.SetTip(InspectorToggle, "F6: focus preview or list · Space in list: preview · ↑/↓: next item · Esc: return to row · Pin: keep open on resize · F4: expand");
         bool overlay = (compactLayout || OtherPane.IsVisible) && !expanded;
-        DrawerNav.IsVisible = compactLayout && Inspector.IsVisible && detachedGitPreview == null;
+        DrawerNav.IsVisible = compactLayout && Inspector.IsVisible && Files.SelectedItems?.Count == 1 && detachedGitPreview == null;
         var (position, total) = FilePosition();
         DrawerPosition.Text = $"{position + 1:N0} of {total:N0}";
         PrevItem.IsEnabled = position > 0;
@@ -209,11 +221,35 @@ public partial class MainWindow
         else CodeView.WordWrap = wrapCode = WrapToggle.IsChecked == true;
     }
 
-    void PinPreviewChanged(object? sender, RoutedEventArgs e)
+    void LoadPreviewPreference()
     {
-        bool pinned = PinPreview.IsChecked == true;
-        AutomationProperties.SetName(PinPreview, pinned ? "Unpin preview" : "Pin preview");
-        ToolTip.SetTip(PinPreview, pinned ? "Pinned: the preview stays open when the window narrows. Click to unpin." : "Pin preview: keep it open when the window narrows");
+        try { previewEnabled = File.Exists(PreviewPreferenceFile) && File.ReadAllText(PreviewPreferenceFile).Trim() == "open"; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        InspectorToggle.IsChecked = previewEnabled;
+    }
+
+    void TogglePreview()
+    {
+        InspectorToggle.IsChecked = !Inspector.IsVisible;
+        InspectorToggled(this, new());
+    }
+
+    void InspectorToggled(object? sender, RoutedEventArgs e)
+    {
+        bool returnToSelection = compactLayout || Inspector.IsKeyboardFocusWithin;
+        var source = detachedGitPreview?.Source ?? Files;
+        previewEnabled = InspectorToggle.IsChecked == true;
+        previewHiddenInSplit = compactPreviewDismissed = false;
+        explicitPreviewPath = null;
+        if (!previewEnabled && detachedGitPreview != null) DismissDetachedGitPreview();
+        else UpdateInspector();
+        if (returnToSelection) FocusSelectedRow(source);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+            File.WriteAllText(PreviewPreferenceFile, previewEnabled ? "open" : "closed");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = ex.Message; }
     }
 
     void ChooseTheme(object? sender, RoutedEventArgs e)
@@ -279,13 +315,17 @@ public partial class MainWindow
         previewRequest?.Cancel();
         previewRequest = null;
         var detached = detachedGitPreview;
-        var entry = detached == null ? Files.SelectedItem as Entry : detached.File;
+        int selected = Files.SelectedItems?.Count ?? 0;
+        var entry = PreviewEntry;
         var change = detached?.Change ?? entry?.Git;
         string? gitRoot = detached?.Root ?? entry?.GitRoot;
         string? path = detached?.Change.Path ?? entry?.FullPath;
-        int selected = Files.SelectedItems?.Count ?? 0;
-        InspectorToggle.IsEnabled = detached != null || (entry != null && selected == 1);
-        Inspector.IsVisible = InspectorToggle.IsEnabled && InspectorToggle.IsChecked == true;
+        if (explicitPreviewPath != path) explicitPreviewPath = null;
+        Inspector.IsVisible = ShowRememberedPreview || explicitPreviewPath != null;
+        InspectorToggle.IsChecked = Inspector.IsVisible;
+        UpdatePreviewRiverCode();
+        ExpandPreview.IsVisible = path != null;
+        if (path == null) expanded = false;
         bool zipFile = entry is { Folder: false, IsArchiveMember: false } && ArchiveLocation.IsZipFile(entry.FullPath);
         bool keepFolder = detached == null && diffMode == null && Inspector.IsVisible && (entry?.Folder == true || zipFile) &&
             folderPreviewEntry != null && entry?.FullPath == folderPreviewEntry.FullPath;
@@ -298,10 +338,22 @@ public partial class MainWindow
         image = null;
         ImageScroll.IsVisible = CodeView.IsVisible = WrapToggle.IsVisible = false;
         MarkdownView.IsVisible = HtmlHost.IsVisible = RenderToggle.IsVisible = false;
+        FileDetails.IsVisible = false;
         PreviewText.IsVisible = !keepFolder;
         PreviewText.Text = "";
         PreviewStatus.Text = "";
-        if (!Inspector.IsVisible || path == null) { GitPreviewModes.IsVisible = false; return; }
+        if (!Inspector.IsVisible || path == null)
+        {
+            GitPreviewModes.IsVisible = PreviewFooter.IsVisible = false;
+            if (Inspector.IsVisible)
+            {
+                PreviewName.Text = selected > 1 ? $"{selected:N0} items selected" : results ? "Search results" : ArchiveAwareName(tab.Folder);
+                PreviewInfo.Text = "";
+                ToolTip.SetTip(PreviewName, null);
+                PreviewText.Text = "Select one item to preview.";
+            }
+            return;
+        }
 
         bool diffAvailable = change != null && gitRoot != null && entry is not ({ Folder: true } or { IsArchiveMember: true });
         if (path != previewPath || !diffAvailable) diffMode = null;
@@ -344,6 +396,19 @@ public partial class MainWindow
             PreviewText.Text = "Open the file to read the document. Everything reports file-level matches.";
             return;
         }
+        string extension = Path.GetExtension(entry.Name);
+        string? detailsType = extension.ToLowerInvariant() switch
+        {
+            ".exe" => "Application",
+            ".dll" => "Dynamic-link library",
+            ".msi" or ".msix" or ".msixbundle" => "Windows installer",
+            ".7z" => "7-Zip archive",
+            ".rar" => "RAR archive",
+            ".gz" => "Gzip archive",
+            ".pdf" => "PDF document",
+            _ => null
+        };
+        if (detailsType != null) { ShowFileDetails(entry, detailsType); return; }
         PreviewText.Text = "Loading preview…";
         using var request = entry.IsArchiveMember ? new CancellationTokenSource() : null;
         previewRequest = request;
@@ -351,7 +416,6 @@ public partial class MainWindow
         try
         {
             if (entry.Bytes == 0) { PreviewText.Text = "Empty file"; return; }
-            var extension = Path.GetExtension(entry.Name);
             bool raster = extension.ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp" or ".bmp";
             if (raster && entry.Bytes <= ImagePreviewLimit)
             {
@@ -374,7 +438,7 @@ public partial class MainWindow
                 var (text, clipped, format) = await Task.Run(() => entry.IsArchiveMember ? ReadArchiveTextPreview(entry.FullPath, token) :
                     ReadPreview(entry.FullPath), token);
                 if (version != previewVersion) return;
-                if (text == null) { PreviewText.Text = "Binary file · No text preview"; return; }
+                if (text == null) { ShowFileDetails(entry, entry.FileType); return; }
                 CodeView.Document = new AvaloniaEdit.Document.TextDocument(text);
                 ConfigureGrammar(extension, text);
                 loadedSource = key;
@@ -417,6 +481,17 @@ public partial class MainWindow
             if (version == previewVersion) { CodeView.IsVisible = WrapToggle.IsVisible = false; PreviewText.IsVisible = true; PreviewText.Text = ex.Message; }
         }
         finally { if (previewRequest == request) previewRequest = null; }
+    }
+
+    void ShowFileDetails(Entry entry, string type)
+    {
+        PreviewInfo.Text = "";
+        PreviewText.IsVisible = false;
+        DetailsType.Text = type;
+        DetailsSize.Text = entry.Size;
+        DetailsLocation.Text = ArchiveAwareParent(entry.FullPath);
+        DetailsModified.Text = entry.Modified.Length > 0 ? entry.Modified : "—";
+        FileDetails.IsVisible = true;
     }
 
     async Task LoadGitPreview(string root, GitChange change, GitDiffKind kind, int version)

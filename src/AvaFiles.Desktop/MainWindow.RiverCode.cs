@@ -1,10 +1,15 @@
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 
 namespace AvaFiles.Desktop;
 
 public partial class MainWindow
 {
     internal Func<Uri, Task<bool>> OpenRiverCode { get; set; }
+
+    void UpdatePreviewRiverCode() => PreviewAskRiverCode.IsVisible = riverCode != null && Inspector.IsVisible && PreviewEntry != null;
+
+    void AskAboutPreview(object? sender, RoutedEventArgs e) => AskInRiverCode(PreviewEntry);
 
     void AskInRiverCode(bool other) => AskInRiverCode((other ? OtherFiles.SelectedItem : Files.SelectedItem) as Entry);
 

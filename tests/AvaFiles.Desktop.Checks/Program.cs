@@ -111,6 +111,7 @@ try
     Find<Button>("SearchButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     Wait(() => list.ItemCount == 2 && status.Text!.StartsWith("2 matching line") && Equals(Find<Button>("SearchButton").Content, "Search"));
     list.SelectedIndex = 0;
+    ViewChecks.SetPreview(window, true);
     Wait(() => Find<TextBlock>("PreviewStatus").Text!.Contains("Line 2"));
     var code = Find<AvaloniaEdit.TextEditor>("CodeView");
     Check(code.IsReadOnly && code.ShowLineNumbers && code.SelectedText == "renewal", "matching range in read-only editor");
@@ -153,6 +154,7 @@ try
     Find<Button>("ExpandPreview").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     Check(!Find<Grid>("Listing").IsVisible, "expanded source preview");
     Find<Button>("ExpandPreview").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    ViewChecks.SetPreview(window, false);
     window.Width = 860; window.Height = 540;
     Wait(() => !Find<Border>("Inspector").IsVisible && Find<Grid>("Listing").IsVisible);
     if (args.Length == 1) ViewChecks.Save(window, args[0], "compact-search");
@@ -242,6 +244,7 @@ try
     FileUsersChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     TerminalChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     FolderPreviewChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
+    ViewChecks.CheckPreviewPreference(Wait, Check, args.Length == 1 ? args[0] : null);
     MarkdownPreviewChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     PaneChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     BreadcrumbChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);

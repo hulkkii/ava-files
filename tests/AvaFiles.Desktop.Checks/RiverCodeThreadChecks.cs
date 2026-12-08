@@ -59,6 +59,36 @@ static class RiverCodeThreadChecks
             var status = Find<TextBlock>("Status");
             wait(() => status.Text == "3 items" && window.RiverReady.IsCompleted, "river fixture loads and looks for t3 off the UI thread");
 
+            ViewChecks.SetPreview(window, true);
+            var ask = Find<Button>("PreviewAskRiverCode");
+            check(!ask.IsVisible, "Ask is hidden without a preview selection");
+            var files = Find<ListBox>("Files");
+            files.SelectedItem = files.Items.OfType<Entry>().Single(entry => entry.Name == "readme.md");
+            wait(() => ask.IsEffectivelyVisible && ask.Bounds.Width > 0, "Ask appears for the previewed file");
+            if (capture != null) ViewChecks.Save(window, capture, "preview-river-code");
+            window.UpdateLayout();
+            using (window.CaptureRenderedFrame())
+            {
+                var point = ask.TranslatePoint(new Point(ask.Bounds.Width / 2, ask.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+            }
+            wait(() => opened.Count == 1, "clicking Ask opens a River Code draft");
+            check(opened[0].Host == "new" && Uri.UnescapeDataString(opened[0].Query).Contains(Path.Combine(project, "readme.md")),
+                "the draft references the previewed file");
+            window.Width = 860;
+            wait(() => Equals(ask.Content, "Ask") && ask.IsEffectivelyVisible, "Ask fits the compact preview");
+            check(AutomationProperties.GetName(ask) == "Ask in River Code" && ToolTip.GetTip(ask) is string,
+                "the compact Ask control names its action and has a tooltip");
+            if (capture != null) ViewChecks.Save(window, capture, "preview-river-code-compact");
+            ask.Focus(NavigationMethod.Tab);
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            wait(() => opened.Count == 2 && opened[1] == opened[0], "keyboard Ask opens the same draft");
+            ViewChecks.SetPreview(window, false);
+            files.SelectedIndex = -1;
+            window.Width = 1280;
+            wait(() => window.Bounds.Width == 1280, "window returns to normal width");
+
             _ = window.RefreshRiverThreads(true);
             wait(() => button.IsVisible, "the project's threads appear in the status bar");
             check(Find<TextBlock>("RiverThreadTitle").Text == "Approve the migration" && Find<TextBlock>("RiverThreadStatus").Text == "needs input" &&

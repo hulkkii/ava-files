@@ -93,8 +93,7 @@ static class ColumnChecks
             wait(() => WidthNear(0, name - 116) && Aligned(), "Name divider can shrink the column");
             var firstRow = files.ContainerFromIndex(0)!;
             // The preview pane covers the right edge of the list in this window, so the check hides it.
-            var previewToggle = Find<Avalonia.Controls.Primitives.ToggleButton>("InspectorToggle");
-            previewToggle.IsChecked = false;
+            ViewChecks.SetPreview(window, false);
             var inspector = Find<Border>("Inspector");
             double RowEnd() => firstRow.TranslatePoint(new Point(firstRow.Bounds.Width, 0), window)!.Value.X;
             double VisibleEnd() => inspector.IsEffectivelyVisible ? inspector.TranslatePoint(default, window)!.Value.X
@@ -107,7 +106,6 @@ static class ColumnChecks
             wait(() => window.PrimaryFolderMenu.IsOpen, "right-click beside a row opens the folder menu");
             check(files.SelectedItems!.Count == 0, "right-click beside a row clears the selection instead of picking the row");
             window.PrimaryFolderMenu.Close();
-            previewToggle.IsChecked = true;
             double modified = Width(3);
             double modifiedGripX = Centre(grips[3]).X;
             Drag(grips[3], 12);

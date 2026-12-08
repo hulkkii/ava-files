@@ -102,9 +102,9 @@ public partial class MainWindow
 
     void OpenArchiveMemberPreview()
     {
-        if (InspectorToggle.IsChecked == true) return;
-        InspectorToggle.IsChecked = true;
-        InspectorToggled(this, new());
+        if (Inspector.IsVisible || Files.SelectedItem is not Entry entry) return;
+        explicitPreviewPath = entry.FullPath;
+        UpdateInspector();
     }
 
     bool ArchiveActionsBlocked(IEnumerable<Entry> entries)

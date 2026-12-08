@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
@@ -49,12 +50,6 @@ static class ViewChecks
         expand.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         check(Name(expand) == "Expand preview" && Find<Grid>("Listing").IsVisible, "expand state restored");
 
-        var pin = Find<ToggleButton>("PinPreview");
-        pin.IsChecked = true;
-        check(Name(pin) == "Unpin preview" && (ToolTip.GetTip(pin) as string)!.StartsWith("Pinned"), "pinned state");
-        pin.IsChecked = false;
-        check(Name(pin) == "Pin preview", "unpinned state");
-
         // The View menu opens from the keyboard and holds both theme and row height.
         var view = Find<Button>("ViewButton");
         view.Focus();
@@ -99,6 +94,125 @@ static class ViewChecks
         // Reset the fixture for the remaining desktop checks.
         (wasLight ? light : dark).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Find<MenuItem>("Rows" + originalRows).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+    }
+
+    public static void SetPreview(Window window, bool open)
+    {
+        var toggle = window.FindControl<ToggleButton>("InspectorToggle")!;
+        toggle.IsChecked = open;
+        toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    public static void CheckPreviewPreference(Action<Func<bool>, string?> wait, Action<bool, string> check, string? capture)
+    {
+        var fixture = Directory.CreateTempSubdirectory("ava-preview-preference-");
+        try
+        {
+            string folder = fixture.CreateSubdirectory("Downloads").FullName;
+            string profile = fixture.CreateSubdirectory("Settings").FullName;
+            string installer = Path.Combine(folder, "AvaFiles-Setup-1.4.0-x64.exe");
+            File.WriteAllBytes(installer, [(byte)'M', (byte)'Z', 0, 0]);
+            File.WriteAllBytes(Path.Combine(folder, "data.bin"), [0, 1, 2]);
+            File.WriteAllText(Path.Combine(folder, "Notes.txt"), "Preview only when enabled.");
+            File.WriteAllText(Path.Combine(folder, "example.com"), "server_name example.com;");
+
+            var window = new MainWindow(folder, profile) { Width = 1280, Height = 720 };
+            T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+            void Select(string name)
+            {
+                var files = Find<ListBox>("Files");
+                files.SelectedItem = files.Items.OfType<Entry>().Single(entry => entry.Name == name);
+                files.ContainerFromItem(files.SelectedItem!)!.Focus();
+            }
+            try
+            {
+                window.Show();
+                wait(() => Find<ListBox>("Files").ItemCount == 4 && Find<ToggleButton>("InspectorToggle").Bounds.Width > 0, "preview fixture is ready");
+                var inspector = Find<Border>("Inspector");
+                var toggle = Find<ToggleButton>("InspectorToggle");
+                Select("Notes.txt");
+                window.KeyPressQwerty(PhysicalKey.F6, RawInputModifiers.None);
+                check(!inspector.IsVisible && toggle.IsChecked != true, "selection and F6 leave the preview closed by default");
+                Find<ListBox>("Files").SelectedIndex = -1;
+
+                window.UpdateLayout();
+                using var frame = window.CaptureRenderedFrame();
+                var center = toggle.TranslatePoint(new Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(center, MouseButton.Left);
+                window.MouseUp(center, MouseButton.Left);
+                wait(() => inspector.IsVisible && Find<TextBlock>("PreviewName").Text == "Downloads", "the toggle opens the pane without a selection");
+                if (capture != null) Save(window, capture, "preview-no-selection");
+                Select(Path.GetFileName(installer));
+                wait(() => Find<ScrollViewer>("FileDetails").IsVisible, "installer opens its file details");
+                check(!Find<Button>("PreviewAskRiverCode").IsVisible, "the preview hides Ask when River Code is unavailable");
+                check(Find<TextBlock>("DetailsType").Text == "Application" && Find<TextBlock>("DetailsSize").Text == "4 B" &&
+                    Find<SelectableTextBlock>("DetailsLocation").Text == folder && !string.IsNullOrEmpty(Find<TextBlock>("DetailsModified").Text),
+                    "details show the file type, size, location, and modified time");
+                if (capture != null) Save(window, capture, "file-details");
+                window.KeyPressQwerty(PhysicalKey.F6, RawInputModifiers.None);
+                wait(() => Find<SelectableTextBlock>("DetailsType").IsFocused, "F6 focuses the first file detail");
+                foreach (string name in new[] { "DetailsType", "DetailsSize", "DetailsLocation", "DetailsModified" })
+                {
+                    var value = Find<SelectableTextBlock>(name);
+                    wait(() => value.IsFocused, $"{name} is reachable using the keyboard");
+                    window.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.Control);
+                    window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.Control);
+                    var copied = window.Clipboard!.TryGetTextAsync();
+                    wait(() => copied.IsCompleted, "clipboard text available");
+                    check(copied.GetAwaiter().GetResult() == value.Text, $"Ctrl+C copies {name} as text");
+                    if (name != "DetailsModified") window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+                }
+                window.KeyPressQwerty(PhysicalKey.F6, RawInputModifiers.None);
+                wait(() => Find<ListBox>("Files").IsKeyboardFocusWithin, "F6 returns focus from the details to the file list");
+                window.Width = 860;
+                wait(() => window.Bounds.Width == 860 && Find<ScrollViewer>("FileDetails").IsVisible, "details remain open on resize");
+                if (capture != null) Save(window, capture, "file-details-compact");
+                var location = Find<SelectableTextBlock>("DetailsLocation");
+                window.UpdateLayout();
+                using var detailsFrame = window.CaptureRenderedFrame();
+                var locationPoint = location.TranslatePoint(new Point(5, 6), window)!.Value;
+                window.MouseDown(locationPoint, MouseButton.Left);
+                window.MouseUp(locationPoint, MouseButton.Left);
+                wait(() => location.IsFocused, "clicking the compact location field focuses the text");
+                window.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.Control);
+                check(location.SelectedText == folder, "the full location can be selected in the compact drawer");
+                if (capture != null) Save(window, capture, "file-details-selected");
+                Select("data.bin");
+                wait(() => Find<ScrollViewer>("FileDetails").IsVisible && Find<TextBlock>("DetailsType").Text == "BIN", "unrecognized binary also shows details");
+                Select("Notes.txt");
+                wait(() => Find<AvaloniaEdit.TextEditor>("CodeView").IsVisible && !Find<ScrollViewer>("FileDetails").IsVisible, "open pane follows a switch to text");
+                Select("example.com");
+                var editor = Find<AvaloniaEdit.TextEditor>("CodeView");
+                wait(() => editor.IsVisible && editor.Text == "server_name example.com;", "a text file named after a domain previews as text");
+                window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+                wait(() => !inspector.IsVisible, "Escape dismisses the compact drawer");
+                window.Width = 1280;
+                wait(() => inspector.IsVisible && editor.IsVisible, "widening restores the remembered preview after Escape");
+            }
+            finally { window.Close(); }
+
+            window = new MainWindow(folder, profile);
+            try
+            {
+                window.Show();
+                wait(() => Find<Border>("Inspector").IsVisible && Find<ListBox>("Files").ItemCount == 4, "a new window restores the open preference");
+                Select("Notes.txt");
+                window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+                wait(() => !Find<Border>("Inspector").IsVisible && Find<ListBox>("Files").IsKeyboardFocusWithin, "Space closes the pane and preserves focus");
+            }
+            finally { window.Close(); }
+
+            window = new MainWindow(folder, profile);
+            try
+            {
+                window.Show();
+                wait(() => Find<ListBox>("Files").ItemCount == 4, "closed preference window loads");
+                Select(Path.GetFileName(installer));
+                check(!Find<Border>("Inspector").IsVisible && Find<ToggleButton>("InspectorToggle").IsChecked != true, "a new window restores the closed preference");
+            }
+            finally { window.Close(); }
+        }
+        finally { fixture.Delete(true); }
     }
 
     public static void Save(Window window, string path, string suffix)

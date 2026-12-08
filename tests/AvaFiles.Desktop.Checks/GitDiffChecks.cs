@@ -33,6 +33,7 @@ static class GitDiffChecks
             // A tooltip opened by hovering one preview button can cover the next one in the headless overlay.
             ToolTip.SetServiceEnabled(window, false);
             window.Show();
+            ViewChecks.SetPreview(window, true);
             try
             {
                 T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
@@ -148,7 +149,6 @@ static class GitDiffChecks
                 wait(() => window.ActualThemeVariant == ThemeVariant.Light && code.IsVisible, "light diff preview");
                 if (capture != null) ViewChecks.Save(window, capture, "git-diff-light");
                 Find<MenuItem>("DarkTheme").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-                Find<ToggleButton>("PinPreview").IsChecked = true;
                 window.Width = 860;
                 wait(() => code.IsVisible && Find<StackPanel>("DrawerNav").IsEffectivelyVisible, "compact diff drawer");
                 check(unstaged.Bounds.Width > 0 &&
@@ -161,6 +161,12 @@ static class GitDiffChecks
                 wait(() => code.IsVisible && code.ShowLineNumbers && code.Text.StartsWith("class Example"), "return to source");
 
                 window.Width = 1280;
+                ViewChecks.SetPreview(window, false);
+                files.Focus();
+                Key(PhysicalKey.D, RawInputModifiers.Control);
+                wait(() => code.IsVisible && diff.IsChecked == true, "Ctrl+D temporarily opens a main-pane diff");
+                Key(PhysicalKey.Escape);
+                wait(() => files.IsKeyboardFocusWithin && !code.IsVisible, "Escape closes the temporary main-pane diff");
                 Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var other = Find<ListBox>("OtherFiles");
                 var otherAddress = Find<TextBox>("OtherAddress");

@@ -32,6 +32,7 @@ static class PaneChecks
             var sidebar = Find<Border>("Sidebar");
             var preview = Find<Border>("Inspector");
             wait(() => files.ItemCount == 5 && sidebar.Bounds.Width > 0, "loaded pane fixture");
+            ViewChecks.SetPreview(window, true);
             Drag("SidebarGrip", 40);
             wait(() => sidebar.Bounds.Width == 220, "drag sidebar edge");
             files.Focus();
@@ -61,10 +62,8 @@ static class PaneChecks
             if (capture != null) ViewChecks.Save(window, capture, "resized");
 
             window.Width = 860;
-            wait(() => !preview.IsVisible, "compact preview closed");
-            files.Focus();
-            window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
-            wait(() => preview.IsVisible && Math.Abs(preview.Bounds.Width - preview.Width) < 1, "open preview drawer");
+            wait(() => window.Bounds.Width == 860 && preview.IsVisible && Math.Abs(preview.Bounds.Width - preview.Width) < 1,
+                "the open preview becomes a drawer at compact width");
             check(Find<TextBox>("Query").Parent == Find<Grid>("NavigationBar"), "search stays beside the address at compact widths");
             double drawerWidth = preview.Width;
             Drag("PreviewGrip", 30);
@@ -73,7 +72,8 @@ static class PaneChecks
             if (capture != null) ViewChecks.Save(window, capture, "resized-compact");
             Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var other = Find<ListBox>("OtherFiles");
-            wait(() => other.ItemCount == 5 && other.IsEnabled, "split ready");
+            wait(() => other.ItemCount == 5 && other.IsEnabled && !preview.IsVisible, "split opens without the preview overlay");
+            if (capture != null) ViewChecks.Save(window, capture, "split-preview-hidden");
             other.Focus();
             window.KeyTextInput("my");
             window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
@@ -85,6 +85,8 @@ static class PaneChecks
             address.SelectAll();
             window.KeyTextInput("z");
             check(address.Text == "z" && other.SelectedItem is Entry { Name: "my notes.txt" }, "typing in address edits the field");
+            Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            wait(() => preview.IsVisible, "closing split restores the remembered preview");
         }
         finally { window.Close(); }
         var reopened = new MainWindow(folder, settings);

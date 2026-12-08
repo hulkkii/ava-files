@@ -77,6 +77,7 @@ public partial class MainWindow : Window
         LoadDensity();
         LoadMaterial();
         InitializePaneSizing();
+        LoadPreviewPreference();
         LoadFolderViews();
         InitializeFileColumns();
         InitializeGitStatus();
@@ -115,8 +116,12 @@ public partial class MainWindow : Window
             {
                 compactLayout = compact;
                 UpdateSortButton();
-                InspectorToggle.IsChecked = PinPreview.IsChecked == true || (!compact && preferPreview);
-                UpdateInspector();
+                if (!compact && compactPreviewDismissed)
+                {
+                    compactPreviewDismissed = false;
+                    UpdateInspector();
+                }
+                else LayoutPreview();
             }
             else LayoutPreview();
         };
@@ -816,14 +821,7 @@ public partial class MainWindow : Window
     void HiddenChanged(object? s, RoutedEventArgs e) { if (results) _ = Search(); else Refresh(s, e); }
     // A typed address reads like File Explorer's: %LOCALAPPDATA%, ~ and shell:Downloads expand.
     async void AddressKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter && Address.Text is { } path) { e.Handled = true; await Browse(TypedPath.Expand(path, home, SystemFolders.Downloads)); Files.Focus(); } }
-    bool compactLayout, preferPreview = true;
-    void InspectorToggled(object? s, RoutedEventArgs e)
-    {
-        if (!compactLayout) preferPreview = InspectorToggle.IsChecked == true;
-        if (InspectorToggle.IsChecked != true && detachedGitPreview != null) DismissDetachedGitPreview();
-        else UpdateInspector();
-        if (compactLayout) FocusSelectedRow();
-    }
+    bool compactLayout;
     void QueryKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; _ = Search(); } }
     void StartSearch(object? s, RoutedEventArgs e) { if (searching) StopSearch(); else _ = Search(); }
 

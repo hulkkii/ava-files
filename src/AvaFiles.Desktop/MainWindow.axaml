@@ -56,7 +56,7 @@
      <Button DockPanel.Dock="Right" Name="GoToButton" Classes="quiet" AutomationProperties.Name="Go to" ToolTip.Tip="Files (Ctrl+P) and commands (Ctrl+Shift+P)" Click="PickerClick">
       <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconGoTo}"/><TextBlock Name="GoToLabel" Text="Go to…"/>
        <Border Name="GoToShortcut" Classes="kbd" Margin="1,0,0,0"><TextBlock Text="Ctrl+P"/></Border></StackPanel></Button>
-     <ToggleButton DockPanel.Dock="Right" Name="InspectorToggle" IsChecked="True" AutomationProperties.Name="Preview" ToolTip.Tip="Preview the selected file (Space)" Click="InspectorToggled">
+     <ToggleButton DockPanel.Dock="Right" Name="InspectorToggle" AutomationProperties.Name="Preview" ToolTip.Tip="Toggle preview and file details (Space)" Click="InspectorToggled">
       <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconPreview}"/><TextBlock Name="PreviewLabel" Text="Preview"/></StackPanel></ToggleButton>
       <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="2" Name="FolderActions">
        <Button Name="PasteButton" Classes="quiet" AutomationProperties.Name="Paste" ToolTip.Tip="Paste files (Ctrl+V)" ToolTip.ShowOnDisabled="True" Click="Paste">
@@ -246,7 +246,7 @@
     </Border>
     <Border ZIndex="2" Name="Inspector" Grid.Column="1" Width="410" IsVisible="False" Background="{DynamicResource RiverSurface}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="1,0,0,0">
      <Grid RowDefinitions="Auto,Auto,*,Auto">
-      <Grid Name="PreviewHeader" Height="32" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="12,0,7,0" VerticalAlignment="Center">
+      <Grid Name="PreviewHeader" Height="32" ColumnDefinitions="*,Auto,Auto,Auto" Margin="12,0,7,0" VerticalAlignment="Center">
        <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
         <TextBlock Name="PreviewName" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         <TextBlock Grid.Column="1" Name="InlinePreviewInfo" IsVisible="{Binding !#GitPreviewModes.IsVisible}" Text="{Binding #PreviewInfo.Text}" Margin="7,0" VerticalAlignment="Center" Classes="muted" FontSize="11"/>
@@ -255,7 +255,6 @@
        <ToggleButton Grid.Column="2" Name="RenderToggle" Classes="preview-wrap icon" IsVisible="False" MinHeight="26" Padding="5,4"
                      AutomationProperties.Name="Render Markdown" ToolTip.Tip="Show rendered Markdown" Click="ToggleRenderedPreview"><Path Classes="icon" Data="{StaticResource IconPreview}"/></ToggleButton>
        <Button Name="ExpandPreview" Grid.Column="3" Classes="quiet icon" MinHeight="26" Padding="5,4" AutomationProperties.Name="Expand preview" Click="ToggleExpanded" ToolTip.Tip="Expand preview (F4)"><Path Name="ExpandIcon" Classes="icon" Data="{StaticResource IconExpand}"/></Button>
-       <ToggleButton Grid.Column="4" Name="PinPreview" Classes="icon" MinHeight="26" Padding="5,4" AutomationProperties.Name="Pin preview" ToolTip.Tip="Pin preview: keep it open when the window narrows" IsCheckedChanged="PinPreviewChanged"><Path Classes="icon fills" Data="{StaticResource IconPin}"/></ToggleButton>
       </Grid>
       <StackPanel Grid.Row="1">
        <Grid Name="GitPreviewModes" Height="26" Margin="9,0,12,0" ColumnDefinitions="*,Auto" IsVisible="False">
@@ -288,6 +287,22 @@
        <Panel Name="HtmlHost" IsVisible="False" Background="White" AutomationProperties.Name="Rendered HTML preview"/>
        <ScrollViewer Name="ImageScroll" IsVisible="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"><Image Name="ImageView" Stretch="Uniform"/></ScrollViewer>
        <TextBlock Name="PreviewText" Margin="12" Classes="muted" TextWrapping="Wrap"/>
+       <ScrollViewer Name="FileDetails" IsVisible="False" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="File details">
+        <Grid Margin="12,10,12,12" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="6">
+         <Grid.Styles><Style Selector="SelectableTextBlock">
+          <Setter Property="TextWrapping" Value="Wrap"/>
+          <Setter Property="SelectionBrush" Value="{DynamicResource RiverTextSelection}"/>
+         </Style></Grid.Styles>
+         <TextBlock Text="Type" Classes="muted"/>
+         <SelectableTextBlock Name="DetailsType" Grid.Column="1"/>
+         <TextBlock Grid.Row="1" Text="Size" Classes="muted"/>
+         <SelectableTextBlock Name="DetailsSize" Grid.Row="1" Grid.Column="1"/>
+         <TextBlock Grid.Row="2" Text="Location" Classes="muted"/>
+         <SelectableTextBlock Name="DetailsLocation" Grid.Row="2" Grid.Column="1"/>
+         <TextBlock Grid.Row="3" Text="Modified" Classes="muted"/>
+         <SelectableTextBlock Name="DetailsModified" Grid.Row="3" Grid.Column="1"/>
+        </Grid>
+       </ScrollViewer>
        <ScrollViewer Name="FolderPreview" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="12,10,12,12" Spacing="8">
          <StackPanel Spacing="3">
@@ -325,8 +340,13 @@
         </StackPanel>
        </ScrollViewer>
       </Panel>
-      <Grid Name="PreviewFooter" Grid.Row="3" ColumnDefinitions="*,Auto,Auto" Margin="8,4"><Button Name="ExternalOpen" Grid.Column="1" Classes="quiet" Content="Open file" ToolTip.Tip="Open in the system-associated application (Ctrl+Enter)" Click="OpenExternal"/><TextBlock Name="PreviewStatus" VerticalAlignment="Center" FontSize="11" Classes="muted" TextTrimming="CharacterEllipsis"/>
-       <Button Name="RevealButton" Grid.Column="2" Classes="quiet" Content="Show in folder" IsVisible="False" Click="Reveal"/></Grid>
+      <Grid Name="PreviewFooter" Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" Margin="8,4">
+       <TextBlock Name="PreviewStatus" VerticalAlignment="Center" FontSize="11" Classes="muted" TextTrimming="CharacterEllipsis"/>
+       <Button Name="PreviewAskRiverCode" Grid.Column="1" Classes="quiet" Content="Ask in River Code" IsVisible="False"
+               AutomationProperties.Name="Ask in River Code" ToolTip.Tip="Open an editable draft about this item in River Code" Click="AskAboutPreview"/>
+       <Button Name="ExternalOpen" Grid.Column="2" Classes="quiet" Content="Open file" ToolTip.Tip="Open in the system-associated application (Ctrl+Enter)" Click="OpenExternal"/>
+       <Button Name="RevealButton" Grid.Column="3" Classes="quiet" Content="Show in folder" IsVisible="False" Click="Reveal"/>
+      </Grid>
       <Border Name="PreviewGrip" Classes="resize-grip" BorderThickness="2,0,0,0" Grid.RowSpan="4" HorizontalAlignment="Left"
               AutomationProperties.Name="Resize preview" ToolTip.Tip="Resize preview · drag or use Left/Right"/>
      </Grid>

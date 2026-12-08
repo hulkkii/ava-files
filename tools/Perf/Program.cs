@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -59,11 +60,14 @@ try
     string code = string.Concat(Enumerable.Repeat(line, 600));
     File.WriteAllText(Path.Combine(preview, "A.cs"), "// A\n" + code);
     File.WriteAllText(Path.Combine(preview, "B.cs"), "// B\n" + code);
-    window = new MainWindow(preview);
+    window = new MainWindow(preview, root.CreateSubdirectory("settings").FullName);
     window.Show();
     files = window.FindControl<ListBox>("Files")!;
     var editor = window.FindControl<AvaloniaEdit.TextEditor>("CodeView")!;
     Wait(() => files.ItemCount == 2);
+    var toggle = window.FindControl<ToggleButton>("InspectorToggle")!;
+    toggle.IsChecked = true;
+    toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     // RunJobs can drain unrelated layout and asynchronous tokenization callbacks. Timestamp
     // the actual preview-ready notification, then verify the editor contains the requested file.
     var previewTimer = new Stopwatch();

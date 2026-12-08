@@ -51,6 +51,7 @@ internal static class ArchiveChecks
             if (inspector.IsChecked != true) Key(PhysicalKey.Enter, RawInputModifiers.Control);
             wait(() => Find<TextBlock>("PreviewStatus").Text!.Contains("3 × 2"));
             check(!Find<Button>("ExternalOpen").IsVisible, "ZIP members have no external open action");
+            ViewChecks.SetPreview(window, true);
 
             Find<TextBox>("Query").Text = "preview marker";
             Click("SearchButton");

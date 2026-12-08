@@ -34,6 +34,7 @@ public partial class MainWindow
         double maxPreview = Math.Max(240, available - (overlay ? 100 : 340));
         Inspector.Width = expanded ? double.NaN :
             Math.Clamp(widths.Preview ?? Math.Clamp(width * .35, 310, 640), 240, maxPreview);
+        PreviewAskRiverCode.Content = Inspector.Width < 330 ? "Ask" : "Ask in River Code";
         PreviewGrip.IsVisible = !expanded;
     }
 
