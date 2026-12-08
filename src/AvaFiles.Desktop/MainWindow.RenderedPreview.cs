@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -96,6 +97,12 @@ public partial class MainWindow
             view.NewWindowRequested += (_, args) => args.Handled = true;
             view.NavigationStarted += (_, args) =>
                 args.Cancel = args.Request is { IsAbsoluteUri: true, Scheme: not ("about" or "data") };
+            // The wrapper script reports clicked links. Like Markdown, only web links open, in the default browser.
+            view.WebMessageReceived += (_, args) =>
+            {
+                if (Uri.TryCreate(args.Body, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+                    _ = Launcher.LaunchUriAsync(uri);
+            };
             HtmlHost.Children.Add(view);
         }
         if (htmlShown == text) return;
@@ -104,12 +111,20 @@ public partial class MainWindow
     }
 
     // The page runs in a sandboxed frame without scripts, forms, or network access. Like the
-    // Markdown preview, it shows the document itself and fetches nothing it references.
-    static string SandboxedHtml(string html) =>
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\">" +
-        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline' data:; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">" +
-        "<style>html,body{margin:0;height:100%;overflow:hidden;background:#fff}iframe{display:block;border:0;width:100%;height:100%}</style></head>" +
-        "<body><iframe sandbox title=\"Rendered HTML\" srcdoc=\"" + WebUtility.HtmlEncode(html) + "\"></iframe></body></html>";
+    // Markdown preview, it shows the document itself and fetches nothing it references. Same-origin
+    // access lets only the wrapper's script see link clicks; the page's own scripts still never run.
+    static string SandboxedHtml(string html)
+    {
+        string nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        return "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\">" +
+            $"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline' data:; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">" +
+            "<style>html,body{margin:0;height:100%;overflow:hidden;background:#fff}iframe{display:block;border:0;width:100%;height:100%}</style></head>" +
+            "<body><iframe id=\"page\" sandbox=\"allow-same-origin\" title=\"Rendered HTML\" srcdoc=\"" + WebUtility.HtmlEncode(html) + "\"></iframe>" +
+            $"<script nonce=\"{nonce}\">const page=document.getElementById('page');page.addEventListener('load',()=>{{" +
+            "const open=e=>{const link=e.target.closest?.('a[href]');if(!link||link.getAttribute('href').startsWith('#'))return;e.preventDefault();" +
+            "if((e.type==='click'&&e.button===0)||(e.type==='auxclick'&&e.button===1))window.invokeCSharpAction?.(link.href);};" +
+            "page.contentDocument.addEventListener('click',open,true);page.contentDocument.addEventListener('auxclick',open,true);});</script></body></html>";
+    }
 
     sealed class TextOnlyMarkdown : IMarkViewExtension
     {
