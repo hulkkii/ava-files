@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -134,6 +135,12 @@ public partial class MainWindow
                 if (args is GtkWebViewEnvironmentRequestedEventArgs gtk) { gtk.ExperimentalOffscreen = true; gtk.EphemeralDataManager = true; }
                 if (args is AppleWKWebViewEnvironmentRequestedEventArgs apple) apple.NonPersistentDataStore = true;
             };
+            // Offscreen WebView2 draws its link-URL status bubble at the window's corner instead of the view's.
+            view.AdapterCreated += (_, args) =>
+            {
+                if (args.TryGetPlatformHandle() is IWindowsWebView2PlatformHandle { CoreWebView2: var core } && core != IntPtr.Zero)
+                    DisableWebView2StatusBar(core);
+            };
             view.NewWindowRequested += (_, args) => args.Handled = true;
             // Only the wrapper document and the previewed PDF load. Links inside a PDF stay inert: the viewer
             // can navigate without a click, and a preview should not open a browser on its own.
@@ -151,6 +158,18 @@ public partial class MainWindow
         return htmlView;
     }
 
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int ComGetPointer(IntPtr self, out IntPtr value);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int ComPutBool(IntPtr self, int value);
+
+    // ICoreWebView2::get_Settings is vtable slot 3 and ICoreWebView2Settings::put_IsStatusBarEnabled slot 10.
+    static void DisableWebView2StatusBar(IntPtr coreWebView2)
+    {
+        static T Method<T>(IntPtr com, int slot) => Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(com), slot * IntPtr.Size));
+        if (Method<ComGetPointer>(coreWebView2, 3)(coreWebView2, out var settings) < 0 || settings == IntPtr.Zero) return;
+        try { Method<ComPutBool>(settings, 10)(settings, 0); }
+        finally { Marshal.Release(settings); }
+    }
+
     // The page runs in a sandboxed frame without scripts, forms, or network access. Like the
     // Markdown preview, it shows the document itself and fetches nothing it references. Same-origin
     // access lets only the wrapper's script see link clicks; the page's own scripts still never run.
@@ -162,9 +181,12 @@ public partial class MainWindow
             "<style>html,body{margin:0;height:100%;overflow:hidden;background:#fff}iframe{display:block;border:0;width:100%;height:100%}</style></head>" +
             "<body><iframe id=\"page\" sandbox=\"allow-same-origin\" title=\"Rendered HTML\" srcdoc=\"" + WebUtility.HtmlEncode(html) + "\"></iframe>" +
             $"<script nonce=\"{nonce}\">const page=document.getElementById('page');page.addEventListener('load',()=>{{" +
-            "const open=e=>{const link=e.target.closest?.('a[href]');if(!link||link.getAttribute('href').startsWith('#'))return;e.preventDefault();" +
+            // A '#section' link would resolve against the wrapper's about:blank, so the script scrolls to its target.
+            "const doc=page.contentDocument;const open=e=>{const link=e.target.closest?.('a[href]');if(!link)return;e.preventDefault();" +
+            "const href=link.getAttribute('href');if(href.startsWith('#')){if(e.type!=='click'||e.button!==0)return;let id=href.slice(1);try{id=decodeURIComponent(id)}catch{}" +
+            "const target=id?doc.getElementById(id)||doc.getElementsByName(id)[0]:null;if(target)target.scrollIntoView();else if(!id||id==='top')doc.scrollingElement?.scrollTo(0,0);return;}" +
             "if((e.type==='click'&&e.button===0)||(e.type==='auxclick'&&e.button===1))window.invokeCSharpAction?.(link.href);};" +
-            "page.contentDocument.addEventListener('click',open,true);page.contentDocument.addEventListener('auxclick',open,true);});</script></body></html>";
+            "doc.addEventListener('click',open,true);doc.addEventListener('auxclick',open,true);});</script></body></html>";
     }
 
     sealed class TextOnlyMarkdown : IMarkViewExtension
