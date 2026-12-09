@@ -296,6 +296,36 @@ static class ClipboardChecks
                 wait(() => File.Exists(foreignTarget) && !File.Exists(foreignSource), "paste moves a file cut in another process");
                 wait(() => !pasteButton.IsEnabled, "a completed cut consumes the clipboard contents");
                 check(File.ReadAllText(foreignTarget) == "cut in another process", "paste preserves the moved file contents");
+
+                if (OperatingSystem.IsWindows())
+                {
+                    // Explorer publishes the operation as a DWORD in Preferred DropEffect.
+                    var dropEffect = DataFormat.CreateBytesPlatformFormat("Preferred DropEffect");
+                    foreach (var (name, effect, move) in new[]
+                    {
+                        ("Explorer cut.txt", new byte[] { 2, 0, 0, 0 }, true),
+                        ("Explorer copy.txt", new byte[] { 1, 0, 0, 0 }, false),
+                        ("Incomplete effect.txt", new byte[] { 2 }, false)
+                    })
+                    {
+                        string original = Path.Combine(fixture.FullName, name);
+                        string target = Path.Combine(move ? secondary : primary, name);
+                        File.WriteAllText(original, name);
+                        var storage = window.StorageProvider.TryGetFileFromPathAsync(original);
+                        wait(() => storage.IsCompleted, "Explorer clipboard source retrieved");
+                        var item = DataTransferItem.CreateFile(storage.GetAwaiter().GetResult()!);
+                        item.Set(dropEffect, effect);
+                        var payload = new DataTransfer();
+                        payload.Add(item);
+                        var set = window.Clipboard!.SetDataAsync(payload);
+                        wait(() => set.IsCompleted, "Explorer clipboard payload set");
+                        set.GetAwaiter().GetResult();
+                        if (move) CtrlV(other); else ClickPaste();
+                        WaitForFile(move ? other : files, name);
+                        check(File.ReadAllText(target) == name && File.Exists(original) != move,
+                            $"{name} reaches the chosen pane and removes the source only for a valid cut");
+                    }
+                }
             }
             finally { window.Close(); }
         }

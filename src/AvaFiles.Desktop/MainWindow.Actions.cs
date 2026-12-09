@@ -486,6 +486,8 @@ public partial class MainWindow
         if (ArchiveDestinationBlocked(folder)) return;
         if (Clipboard is not { } clipboard) { Status.Text = "Clipboard unavailable."; return; }
         bool refocusOther = OtherFiles.IsKeyboardFocusWithin;
+        uint clipboardSequence = OperatingSystem.IsWindows() && TryGetPlatformHandle()?.HandleDescriptor == "HWND"
+            ? WindowsClipboardFiles.SequenceNumber() : 0;
         try
         {
             using var data = await clipboard.TryGetDataAsync();
@@ -505,16 +507,18 @@ public partial class MainWindow
                     else throw new IOException("This clipboard folder has no filesystem path. Copy it to a folder in Explorer first.");
                 }
                 string? marker = await data.TryGetValueAsync(CutFormat);
-                bool move = Guid.TryParseExact(marker, "N", out _) && transfers.All(transfer => transfer.Source != null);
+                bool avaCut = Guid.TryParseExact(marker, "N", out _);
+                bool move = transfers.All(transfer => transfer.Source != null) &&
+                    (avaCut || OperatingSystem.IsWindows() && await WindowsClipboardFiles.IsCutAsync(data));
                 if (busy) { Status.Text = "A file operation is already running."; return; }
                 var sources = FileActions.TopLevel(transfers.Select(transfer => transfer.Source).OfType<string>())
-                    .Where(path => !move || marker != cutToken || pendingCut.Contains(path))
+                    .Where(path => !move || !avaCut || marker != cutToken || pendingCut.Contains(path))
                     .ToHashSet(clipboardPathComparer);
                 if (move && sources.Count == 0) { Status.Text = "These items have already been moved."; return; }
                 var remaining = new HashSet<string>(sources, clipboardPathComparer);
                 int count = remaining.Count;
                 await TransferInto(folder, transfers, sources, move, refocusOther, "Paste", done: null, moved: source => remaining.Remove(source));
-                if (move && remaining.Count != count)
+                if (move && avaCut && remaining.Count != count)
                 {
                     if (marker == cutToken)
                     {
@@ -522,6 +526,11 @@ public partial class MainWindow
                         RefreshCutMarks();
                     }
                     await WriteClipboardFiles(clipboard, remaining, marker, replaceToken: marker);
+                    UpdatePasteState();
+                }
+                else if (move && remaining.Count == 0 && clipboardSequence != 0 && OperatingSystem.IsWindows())
+                {
+                    WindowsClipboardFiles.ClearIfCurrent(clipboardSequence);
                     UpdatePasteState();
                 }
             }
