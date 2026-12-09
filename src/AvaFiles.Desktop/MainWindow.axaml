@@ -284,7 +284,12 @@
          <Style Selector="Border.markdown-code-header"><Setter Property="Background" Value="{DynamicResource RiverSurface}"/></Style>
         </markdown:MarkdownViewer.Styles>
        </markdown:MarkdownViewer>
-       <Panel Name="HtmlHost" IsVisible="False" Background="White" AutomationProperties.Name="Rendered HTML preview"/>
+       <Panel Name="HtmlHost" IsVisible="False" Background="White" AutomationProperties.Name="Rendered HTML preview">
+        <Border Name="LinkTarget" IsVisible="False" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,24,0" Padding="7,3"
+                Background="{DynamicResource RiverSurface}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="0,1,1,0" CornerRadius="0,4,0,0">
+         <TextBlock Name="LinkTargetText" FontSize="11" TextTrimming="CharacterEllipsis"/>
+        </Border>
+       </Panel>
        <ScrollViewer Name="ImageScroll" IsVisible="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"><Image Name="ImageView" Stretch="Uniform"/></ScrollViewer>
        <TextBlock Name="PreviewText" Margin="12" Classes="muted" TextWrapping="Wrap"/>
        <ScrollViewer Name="FileDetails" IsVisible="False" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="File details">

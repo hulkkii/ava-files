@@ -79,6 +79,7 @@ public partial class MainWindow
     void ShowHtml(string text)
     {
         var view = EnsureWebView();
+        ShowLinkTarget("");
         if (htmlShown == text) return;
         htmlShown = text;
         view.NavigateToString(SandboxedHtml(text), new Uri("about:blank"));
@@ -97,6 +98,7 @@ public partial class MainWindow
         {
             htmlShown = null;
             pdfKey = key;
+            ShowLinkTarget("");
             view.Navigate(pdfShown = new Uri(entry.FullPath));
         }
         HtmlHost.IsVisible = true;
@@ -150,12 +152,25 @@ public partial class MainWindow
             // The wrapper script reports clicked links. Like Markdown, only web links open, in the default browser.
             view.WebMessageReceived += (_, args) =>
             {
-                if (Uri.TryCreate(args.Body, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-                    _ = Launcher.LaunchUriAsync(uri);
+                if (args.Body is not { } body) return;
+                if (body.StartsWith("hover:", StringComparison.Ordinal)) ShowLinkTarget(body[6..]);
+                else if (body.StartsWith("open:", StringComparison.Ordinal) && WebLink(body[5..]) is { } uri) _ = Launcher.LaunchUriAsync(uri);
             };
-            HtmlHost.Children.Add(view);
+            // The page sits below the link-target bubble.
+            HtmlHost.Children.Insert(0, view);
         }
         return htmlView;
+    }
+
+    static Uri? WebLink(string href) =>
+        Uri.TryCreate(href, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri : null;
+
+    // Like a browser's status bubble: where a hovered link goes, or that it goes nowhere.
+    void ShowLinkTarget(string href)
+    {
+        LinkTargetText.Text = href.Length == 0 || href.StartsWith('#') || WebLink(href) != null ? href : $"Link does not open: {href}";
+        LinkTarget.IsVisible = href.Length > 0;
+        if (LinkTarget.IsVisible) LinkTarget.MaxWidth = Math.Max(120, HtmlHost.Bounds.Width * 0.8);
     }
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int ComGetPointer(IntPtr self, out IntPtr value);
@@ -185,8 +200,12 @@ public partial class MainWindow
             "const doc=page.contentDocument;const open=e=>{const link=e.target.closest?.('a[href]');if(!link)return;e.preventDefault();" +
             "const href=link.getAttribute('href');if(href.startsWith('#')){if(e.type!=='click'||e.button!==0)return;let id=href.slice(1);try{id=decodeURIComponent(id)}catch{}" +
             "const target=id?doc.getElementById(id)||doc.getElementsByName(id)[0]:null;if(target)target.scrollIntoView();else if(!id||id==='top')doc.scrollingElement?.scrollTo(0,0);return;}" +
-            "if((e.type==='click'&&e.button===0)||(e.type==='auxclick'&&e.button===1))window.invokeCSharpAction?.(link.href);};" +
-            "doc.addEventListener('click',open,true);doc.addEventListener('auxclick',open,true);});</script></body></html>";
+            "if((e.type==='click'&&e.button===0)||(e.type==='auxclick'&&e.button===1))window.invokeCSharpAction?.('open:'+link.href);};" +
+            "let shown='';const hover=e=>{const link=e.target.closest?.('a[href]');if(e.type==='mouseout'&&link&&link.contains(e.relatedTarget))return;" +
+            "const href=!link||e.type==='mouseout'?'':link.getAttribute('href').startsWith('#')?link.getAttribute('href'):link.href;" +
+            "if(href!==shown){shown=href;window.invokeCSharpAction?.('hover:'+href);}};" +
+            "doc.addEventListener('click',open,true);doc.addEventListener('auxclick',open,true);" +
+            "doc.addEventListener('mouseover',hover);doc.addEventListener('mouseout',hover);});</script></body></html>";
     }
 
     sealed class TextOnlyMarkdown : IMarkViewExtension
