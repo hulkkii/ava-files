@@ -52,7 +52,9 @@ public static class RepositoryFiles
         catch (Win32Exception ex) { throw new GitIgnoreRulesException("Git is unavailable.", ex); }
         using var cancel = token.Register(() =>
         {
-            try { if (!git.HasExited) git.Kill(); } catch (InvalidOperationException) { }
+            // Git for Windows' git.exe on PATH is a launcher. Killing only it would leave the real git holding the
+            // output pipe, so the read below would wait for the whole listing.
+            try { if (!git.HasExited) git.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
         });
         var error = git.StandardError.ReadToEndAsync();
         string output = git.StandardOutput.ReadToEnd();
