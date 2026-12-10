@@ -1,4 +1,3 @@
-using Microsoft.VisualBasic.FileIO;
 using System.Diagnostics;
 using System.Text;
 using Avalonia;
@@ -344,22 +343,22 @@ public partial class MainWindow
             : $"Permanently delete {what}? This can't be undone, and it includes all contents of selected folders.";
         if (await Prompt(recycle ? "Delete items" : "Delete permanently", message, null,
             recycle ? "Move to Recycle Bin" : "Delete permanently", confirmByDefault: true) == null) return;
-        await ChangeFiles("Deleting…", () =>
+        var paths = FileActions.TopLevel(items.Select(item => item.FullPath));
+        bool aborted = false;
+        nint owner = TryGetPlatformHandle() is { HandleDescriptor: "HWND" } handle ? handle.Handle : 0;
+        bool completed = await ChangeFiles("Deleting…", async () =>
         {
-            foreach (var path in FileActions.TopLevel(items.Select(item => item.FullPath)))
+            // The Windows engine asks before deleting an item it can't recycle, such as one on a network drive.
+            if (OperatingSystem.IsWindows()) aborted = await WindowsFileOperation.DeleteAsync(paths, !recycle, owner);
+            else await Task.Run(() =>
             {
-                bool directory = File.GetAttributes(path).HasFlag(FileAttributes.Directory);
-                if (OperatingSystem.IsWindows())
-                {
-                    var option = recycle ? RecycleOption.SendToRecycleBin : RecycleOption.DeletePermanently;
-                    if (directory) FileSystem.DeleteDirectory(path, UIOption.OnlyErrorDialogs, option, UICancelOption.ThrowException);
-                    else FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, option, UICancelOption.ThrowException);
-                }
-                else if (directory) Directory.Delete(path, true);
-                else File.Delete(path);
-            }
-        }, DiskPaths(items));
+                foreach (var path in paths)
+                    if (File.GetAttributes(path).HasFlag(FileAttributes.Directory)) Directory.Delete(path, true);
+                    else File.Delete(path);
+            });
+        }, paths);
         if (other) await RefreshOther();
+        if (completed && aborted) Status.Text = "Delete canceled.";
     }
 
     static readonly DataFormat<string> CutFormat = DataFormat.CreateStringApplicationFormat("avafiles-cut");

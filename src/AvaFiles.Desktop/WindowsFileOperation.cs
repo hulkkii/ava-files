@@ -4,8 +4,8 @@ using System.Runtime.Versioning;
 namespace AvaFiles.Desktop;
 
 /// <summary>
-/// Copies and moves through the Windows copy engine, which shows Explorer's progress window with pause and cancel,
-/// asks about name conflicts, offers elevation, and records the operation for Explorer's undo.
+/// Copies, moves and deletes through the Windows copy engine, which shows Explorer's progress window with pause and
+/// cancel, asks about name conflicts, offers elevation, and records the operation for Explorer's undo.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static class WindowsFileOperation
@@ -13,17 +13,29 @@ internal static class WindowsFileOperation
     // FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR | FOF_NO_CONNECTED_ELEMENTS | FOFX_SHOWELEVATIONPROMPT | FOFX_ADDUNDORECORD.
     // FOF_NO_CONNECTED_ELEMENTS keeps a page's "_files" folder out of a transfer that did not select it.
     const uint Flags = 0x40 | 0x200 | 0x2000 | 0x40000 | 0x20000000;
+    // Deletes were confirmed in the app: FOF_NOCONFIRMATION | FOF_NO_CONNECTED_ELEMENTS | FOFX_SHOWELEVATIONPROMPT.
+    const uint DeleteFlags = 0x10 | 0x2000 | 0x40000;
+    // FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE | FOFX_ADDUNDORECORD. FOF_WANTNUKEWARNING overrides FOF_NOCONFIRMATION for
+    // items that can't be recycled, such as those on network drives, so Windows asks before deleting them permanently.
+    const uint RecycleFlags = DeleteFlags | 0x40 | 0x80000 | 0x20000000 | 0x4000;
     const int UserCanceled = unchecked((int)0x80270000); // COPYENGINE_E_USER_CANCELLED
     const int Canceled = unchecked((int)0x800704C7); // HRESULT_FROM_WIN32(ERROR_CANCELLED)
     static readonly Guid FileOperationClass = new("3AD05575-8857-4850-9277-11B85BDB8E09");
 
     /// <summary>Runs the operation on its own STA thread. Returns true when the person canceled any part of it.</summary>
-    internal static Task<bool> RunAsync(IReadOnlyList<string> sources, string destination, bool move, nint owner)
+    internal static Task<bool> RunAsync(IReadOnlyList<string> sources, string destination, bool move, nint owner) =>
+        OnStaThread(() => Run(sources, destination, move, owner));
+
+    /// <summary>Deletes the items, to the Recycle Bin unless <paramref name="permanent"/>. Returns true when the person canceled any part of it.</summary>
+    internal static Task<bool> DeleteAsync(IReadOnlyList<string> paths, bool permanent, nint owner) =>
+        OnStaThread(() => Delete(paths, permanent, owner));
+
+    static Task<bool> OnStaThread(Func<bool> run)
     {
         var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            try { result.SetResult(Run(sources, destination, move, owner)); }
+            try { result.SetResult(run()); }
             catch (Exception ex) { result.SetException(ex); }
         }) { Name = "Windows file operation", IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
@@ -60,6 +72,27 @@ internal static class WindowsFileOperation
             if (target != null) Marshal.ReleaseComObject(target);
             Marshal.ReleaseComObject(operation);
         }
+    }
+
+    static bool Delete(IReadOnlyList<string> paths, bool permanent, nint owner)
+    {
+        var operation = (IFileOperation)Activator.CreateInstance(Type.GetTypeFromCLSID(FileOperationClass, true)!)!;
+        try
+        {
+            operation.SetOperationFlags(permanent ? DeleteFlags : RecycleFlags);
+            if (owner != 0) operation.SetOwnerWindow(owner);
+            foreach (string path in paths)
+            {
+                var item = Item(path);
+                try { operation.DeleteItem(item, 0); }
+                finally { Marshal.ReleaseComObject(item); }
+            }
+            int hr = operation.PerformOperations();
+            if (hr is UserCanceled or Canceled) return true;
+            Marshal.ThrowExceptionForHR(hr);
+            return operation.GetAnyOperationsAborted();
+        }
+        finally { Marshal.ReleaseComObject(operation); }
     }
 
     static IShellItem Item(string path)
