@@ -83,7 +83,8 @@ public partial class MainWindow
         if (!File.Exists(FolderViewsFile)) return;
         if (JsonSerializer.Deserialize<Dictionary<string, FolderView>>(File.ReadAllText(FolderViewsFile)) is not { } saved) return;
         folderViews.Clear();
-        foreach (var (folder, stored) in saved)
+        // Skip entries a hand edit left empty, so one bad entry can't stop the app from starting.
+        foreach (var (folder, stored) in saved.Where(pair => pair.Value is not null))
             folderViews[folder] = stored with
             {
                 Order = Math.Clamp(stored.Order, 0, SortNames.Length - 1),

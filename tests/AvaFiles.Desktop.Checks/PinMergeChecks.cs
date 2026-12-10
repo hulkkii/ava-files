@@ -30,6 +30,18 @@ static class PinMergeChecks
         {
             a.Close();
             b.Close();
+        }
+        // A hand-edited view file with an empty entry still opens.
+        File.WriteAllText(Path.Combine(settings, "folder-views.json"), $"{{{JsonSerializer.Serialize(first)}:null}}");
+        var c = new MainWindow(first, settings);
+        try
+        {
+            c.Show();
+            wait(() => c.FindControl<TextBlock>("Status")!.Text == "0 items", "a window opens with an empty saved folder view");
+        }
+        finally
+        {
+            c.Close();
             fixture.Delete(true);
         }
     }
