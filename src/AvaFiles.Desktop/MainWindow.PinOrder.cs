@@ -108,6 +108,13 @@ public partial class MainWindow
         var moved = PinButtons[to];
         if (focus) moved.Focus(NavigationMethod.Directional);
         Status.Text = $"Moved {new DirectoryInfo(path).Name} to position {to + 1} of {pins.Count} pins.";
-        await SavePins();
+        string? next = to + 1 < pins.Count ? pins[to + 1] : null;
+        // Another window may have changed the saved list, so place the pin before the same neighbor there.
+        await SavePins(saved =>
+        {
+            if (!saved.Remove(path)) return;
+            int before = next == null ? -1 : saved.IndexOf(next);
+            saved.Insert(before < 0 ? saved.Count : before, path);
+        });
     }
 }

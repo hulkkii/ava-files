@@ -551,22 +551,48 @@ public partial class MainWindow : Window
         BuildSidebar();
         // The unpinned row is gone. Keep keyboard focus in the sidebar.
         if (focusPinButton) PinButton.Focus();
-        await SavePins();
+        await SavePins(saved =>
+        {
+            saved.Remove(path);
+            if (pinned) saved.Add(path);
+        });
     }
 
     readonly SemaphoreSlim pinSave = new(1, 1);
 
-    /// <summary>Saves the current pin order. Saves run one at a time, so a later order is never replaced by an earlier one.</summary>
-    async Task SavePins()
+    /// <summary>
+    /// Saves a pin change. Other windows and processes write the same file, so the change is applied again to the list on
+    /// disk now, under a lock file, and the file is replaced in one step. Saves run one at a time.
+    /// </summary>
+    async Task SavePins(Action<List<string>> change)
     {
         PinButton.IsEnabled = false;
         await pinSave.WaitAsync();
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
-            var temp = PinsFile + "." + Guid.NewGuid().ToString("N");
-            await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(pins));
-            File.Move(temp, PinsFile, true);
+            using (LockFile(PinsFile + ".lock"))
+            {
+                var saved = pins.ToList();
+                try
+                {
+                    if (File.Exists(PinsFile) && JsonSerializer.Deserialize<string[]>(File.ReadAllText(PinsFile)) is { } stored)
+                    {
+                        saved = stored.Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
+                        change(saved);
+                    }
+                }
+                catch (JsonException) { }
+                var temp = PinsFile + "." + Guid.NewGuid().ToString("N");
+                File.WriteAllText(temp, JsonSerializer.Serialize(saved));
+                File.Move(temp, PinsFile, true);
+                if (!saved.SequenceEqual(pins))
+                {
+                    pins.Clear();
+                    pins.AddRange(saved);
+                    BuildSidebar();
+                }
+            }
             UpdateJumpList();
         }
         catch (Exception ex) { Status.Text = ex.Message; }
