@@ -824,6 +824,7 @@ public partial class MainWindow : Window
     bool compactLayout;
     void QueryKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; _ = Search(); } }
     void StartSearch(object? s, RoutedEventArgs e) { if (searching) StopSearch(); else _ = Search(); }
+    void ClearSearch(object? s, RoutedEventArgs e) { Query.Text = ""; Query.Focus(); }
 
     void StopSearch()
     {

@@ -46,6 +46,7 @@
 <StreamGeometry x:Key="IconRestore">M13.75,2.25 L9.5,6.5 M9.5,2.75 L9.5,6.5 L13.25,6.5 M2.25,13.75 L6.5,9.5 M2.75,9.5 L6.5,9.5 L6.5,13.25</StreamGeometry>
 <StreamGeometry x:Key="IconGrip">M5,3 h2 v2 h-2 Z M9,3 h2 v2 h-2 Z M5,7 h2 v2 h-2 Z M9,7 h2 v2 h-2 Z M5,11 h2 v2 h-2 Z M9,11 h2 v2 h-2 Z</StreamGeometry>
     <StreamGeometry x:Key="IconPin">M5.5,1.75 L10.5,1.75 M6.5,1.75 L6.5,6.25 L4,8.75 L4,9.75 L12,9.75 L12,8.75 L9.5,6.25 L9.5,1.75 M8,9.75 L8,14.25</StreamGeometry>
+<StreamGeometry x:Key="IconClear">M4.5,4.5 L11.5,11.5 M11.5,4.5 L4.5,11.5</StreamGeometry>
 <StreamGeometry x:Key="IconSearch">M6.75,1.75 A5,5 0 1 1 6.75,11.75 A5,5 0 1 1 6.75,1.75 Z M10.5,10.5 L14.25,14.25</StreamGeometry>
 <StreamGeometry x:Key="IconView">M1.75,3.25 L14.25,3.25 L14.25,12.75 L1.75,12.75 Z M1.75,6.25 L14.25,6.25 M1.75,9.5 L14.25,9.5</StreamGeometry>
 <StreamGeometry x:Key="IconPaste">M5.25,2.75 L3.25,2.75 L3.25,14.25 L12.75,14.25 L12.75,2.75 L10.75,2.75 M5.75,1.75 L10.25,1.75 L10.25,4 L5.75,4 Z M6,8 L10,8 M6,11 L9,11</StreamGeometry>

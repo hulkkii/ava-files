@@ -86,6 +86,15 @@ try
     window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
     Check(Find<Button>("ExitSearch").IsVisible, "Enter starts the search immediately");
     Wait(() => status.Text!.StartsWith("1 matching line"));
+    var clearQuery = Find<Button>("ClearQuery");
+    Check(clearQuery.IsVisible && Avalonia.Automation.AutomationProperties.GetName(clearQuery) == "Clear search", "a query shows the clear button");
+    clearQuery.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    Wait(() => status.Text == "2 items" && query.Text == "" && !clearQuery.IsVisible && query.IsKeyboardFocusWithin);
+    query.Text = "Amount";
+    window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+    Wait(() => status.Text!.StartsWith("1 matching line") && Equals(Find<Button>("SearchButton").Content, "Search"));
+    window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+    Wait(() => status.Text == "2 items" && query.Text == "");
     query.Text = "missing";
     Find<TextBox>("Address").Text = notes;
     Find<TextBox>("Address").Focus();

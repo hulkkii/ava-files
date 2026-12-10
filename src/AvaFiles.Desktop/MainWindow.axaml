@@ -33,10 +33,11 @@
      <local:BreadcrumbBar Name="Breadcrumbs" Classes="breadcrumbs"/></Grid>
      <TextBox Grid.Column="2" Margin="8,0,0,0" Name="Query" IsVisible="{Binding #Listing.IsVisible}" MinWidth="90" VerticalContentAlignment="Center" AutomationProperties.Name="Search query" PlaceholderText="Search this folder…" ToolTip.Tip="Search this folder (Ctrl+F)" KeyDown="QueryKey">
       <TextBox.InnerLeftContent><Path Classes="icon" Stroke="{DynamicResource RiverMuted}" Margin="9,0,-2,0" Data="{StaticResource IconSearch}" IsHitTestVisible="False"/></TextBox.InnerLeftContent>
-      <TextBox.InnerRightContent><Panel>
+      <TextBox.InnerRightContent><StackPanel Orientation="Horizontal">
        <Border Classes="kbd" Margin="0,0,7,0" IsVisible="{Binding !#SearchButton.IsVisible}"><TextBlock Text="Ctrl+F"/></Border>
+       <Button Name="ClearQuery" Classes="quiet" MinHeight="24" Margin="2,2,0,2" Padding="5,1" AutomationProperties.Name="Clear search" ToolTip.Tip="Clear search (Esc)" Click="ClearSearch" IsVisible="{Binding #Query.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><Path Classes="icon" Data="{StaticResource IconClear}"/></Button>
        <Button Name="SearchButton" Classes="quiet" MinHeight="24" Margin="2,2,3,2" Padding="6,1" VerticalContentAlignment="Center" Content="Search" AutomationProperties.Name="Search" ToolTip.Tip="Search (Enter)" Click="StartSearch" IsVisible="False"/>
-      </Panel></TextBox.InnerRightContent>
+      </StackPanel></TextBox.InnerRightContent>
      </TextBox>
   </Grid>
   <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{DynamicResource RiverSurface}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="0,1,0,1" Padding="14,2" PointerEntered="CommandBarEntered">

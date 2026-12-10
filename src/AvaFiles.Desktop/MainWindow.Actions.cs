@@ -78,6 +78,7 @@ public partial class MainWindow
             (Key.Enter, true, _) when detachedPreviewFocused => () => OpenExternal(this, new()),
             (Key.Enter, true, _) when Files.SelectedItem != null => OpenSelected,
             (Key.Escape, _, _) when Query.IsKeyboardFocusWithin && (searching || searchDelay is { IsCancellationRequested: false }) => StopSearch,
+            (Key.Escape, _, _) when Query.IsKeyboardFocusWithin && !string.IsNullOrEmpty(Query.Text) => () => ClearSearch(this, new()),
             (Key.Escape, _, _) when !expanded && Inspector.IsKeyboardFocusWithin => LeavePreview,
             (Key.Escape, _, _) when !expanded && compactLayout && Inspector.IsVisible => DismissCompactPreview,
             (Key.Down, _, KeyModifiers.None) when compactLayout && Inspector.IsVisible && Files.IsKeyboardFocusWithin => () => StepPreview(1),
