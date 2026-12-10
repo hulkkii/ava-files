@@ -79,7 +79,9 @@ public static partial class SearchService
             .Where(c => char.IsControl(c) && c is not ('\t' or '\r' or '\n' or '\f'))));
 
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(50);
-    private static readonly Encoding Utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
+    // Invalid bytes decode to U+FFFD, as in the preview, so a legacy-encoded file such as Windows-1252 is still searched
+    // past its first non-ASCII byte. Binary files are caught by their control characters instead.
+    private static readonly Encoding Utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: false);
 
     // Test UTF-32 before UTF-16 because their little-endian BOMs share a prefix.
     private static readonly Encoding[] BomEncodings =

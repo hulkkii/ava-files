@@ -151,15 +151,24 @@ public sealed class SearchServiceTests : IDisposable
     }
 
     [Fact]
-    public void InvalidEncodingsAndBinaryControlsAreSkipped()
+    public void InvalidUtf16AndBinaryControlsAreSkipped()
     {
         File.WriteAllBytes(Path.Combine(_root.FullName, "binary.txt"), [.. "needle\n"u8, 0x00]);
-        File.WriteAllBytes(Path.Combine(_root.FullName, "legacy.txt"), [.. "needle\n"u8, 0xFF]);
         File.WriteAllBytes(Path.Combine(_root.FullName, "broken-utf16.txt"),
             [0xFF, 0xFE, .. Encoding.Unicode.GetBytes("needle\n"), 0x61]);
         var valid = Write("valid.txt", "needle\ttext");
 
         Assert.Equal(valid, Assert.Single(Search(Options("needle", contents: true))).Path);
+    }
+
+    [Fact]
+    public void LegacyEncodedTextIsSearchedPastInvalidUtf8()
+    {
+        // "café" in Windows-1252 is not valid UTF-8.
+        var file = Path.Combine(_root.FullName, "legacy.txt");
+        File.WriteAllBytes(file, [.. "caf"u8, 0xE9, .. "\nneedle\n"u8, 0xFF, .. "\nneedle again\n"u8]);
+
+        Assert.Equal<(string, int)>([(file, 2), (file, 4)], Search(Options("needle", contents: true)).Select(hit => (hit.Path, hit.Line ?? 0)));
     }
 
     [Fact]
