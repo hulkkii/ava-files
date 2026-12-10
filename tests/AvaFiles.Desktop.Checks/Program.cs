@@ -27,6 +27,12 @@ try
     var root = sandbox.FullName;
     FileActions.CreateFolder(root, "Meeting notes");
     string notes = Path.Combine(root, "Meeting notes");
+    if (!OperatingSystem.IsWindows())
+    {
+        var reference = Directory.CreateDirectory(Path.Combine(root, "umask reference"));
+        Check(File.GetUnixFileMode(notes) == reference.UnixFileMode, "a new folder gets the default permissions");
+        reference.Delete();
+    }
     string report = Path.Combine(notes, "Planning.txt");
     File.WriteAllText(report, "December planning\nThe renewal deadline is Friday.");
     File.WriteAllText(Path.Combine(root, "Budget.csv"), "Name,Amount");
@@ -251,6 +257,8 @@ try
     TypedAddressChecks.Run(Wait, Check);
     PickerCommandsChecks.Run(Wait, Check);
     FileUsersChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
+    DeleteChecks.Run(Wait, Check);
+    PinMergeChecks.Run(Wait, Check);
     TerminalChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     FolderPreviewChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     ViewChecks.CheckPreviewPreference(Wait, Check, args.Length == 1 ? args[0] : null);

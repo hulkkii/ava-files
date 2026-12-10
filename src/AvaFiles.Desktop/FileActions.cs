@@ -5,10 +5,12 @@ namespace AvaFiles.Desktop;
 
 internal static class FileActions
 {
-    private static DirectoryInfo Stage(string parent)
+    /// <param name="owned">Whether only the owner may open the folder on Linux and macOS, as for partial copies.
+    /// Otherwise it gets the default permissions from the umask, as a new folder should.</param>
+    private static DirectoryInfo Stage(string parent, bool owned = true)
     {
         string path = Path.Combine(parent, ".ava-" + Guid.NewGuid().ToString("N"));
-        return OperatingSystem.IsWindows() ? Directory.CreateDirectory(path)
+        return OperatingSystem.IsWindows() || !owned ? Directory.CreateDirectory(path)
             : Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
@@ -35,7 +37,7 @@ internal static class FileActions
     internal static void CreateFolder(string parent, string name)
     {
         var target = Child(parent, name);
-        var stage = Stage(parent);
+        var stage = Stage(parent, owned: false);
         try { Directory.Move(stage.FullName, target); }
         finally { if (Directory.Exists(stage.FullName)) stage.Delete(); }
     }
