@@ -20,6 +20,9 @@ static class TerminalChecks
               MainWindow.ClearLineKeys(new TerminalCommandSpec("/bin/bash", [])) == "\u0005\u0015" &&
               MainWindow.ChangeDirectoryCommand(new TerminalCommandSpec("/bin/bash", []), "/tmp/it's") == "cd '/tmp/it'\\''s'",
             "cd commands quote folders for each shell");
+        check(MainWindow.ChangeDirectoryCommand(new TerminalCommandSpec("pwsh.exe", []), "C:\\a\u2019;b\u2018c") == "Set-Location -LiteralPath 'C:\\a\u2019\u2019;b\u2018\u2018c'" &&
+              MainWindow.ChangeDirectoryCommand(new TerminalCommandSpec("/bin/bash", []), "/tmp/a\rb") == null,
+            "cd commands double typographic quotes for PowerShell and refuse control characters");
 
         var fixture = Directory.CreateTempSubdirectory("ava-terminal-");
         var shell = MainWindow.TerminalShell;

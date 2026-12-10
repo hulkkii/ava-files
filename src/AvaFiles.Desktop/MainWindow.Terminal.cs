@@ -86,8 +86,10 @@ public partial class MainWindow
     void TerminalCdClick(object? sender, RoutedEventArgs e)
     {
         if (terminal is not { HasActiveSession: true }) { ShowTerminal(); return; }
+        // A folder name that can't be typed safely gets a new shell that starts there instead.
+        if (ChangeDirectoryCommand(terminalCommand, TerminalFolder()) is not { } command) { TerminalRestartClick(sender, e); return; }
         // Clear what the user had typed so far, so it doesn't run together with the cd command.
-        terminal.SendInput(ClearLineKeys(terminalCommand) + ChangeDirectoryCommand(terminalCommand, TerminalFolder()) + "\r");
+        terminal.SendInput(ClearLineKeys(terminalCommand) + command + "\r");
         terminal.Focus();
     }
 
@@ -271,12 +273,17 @@ public partial class MainWindow
     static string ShellName(TerminalCommandSpec? shell) =>
         Path.GetFileNameWithoutExtension((shell?.FileName ?? "").Replace('\\', '/').Split('/')[^1]).ToLowerInvariant();
 
-    /// <summary>The command that changes the shell's folder, quoted for that shell.</summary>
-    internal static string ChangeDirectoryCommand(TerminalCommandSpec? shell, string folder)
+    /// <summary>
+    /// The command that changes the shell's folder, quoted for that shell, or null when the folder name holds control
+    /// characters. Typed into the shell, those would act as keystrokes such as Enter or Ctrl+C.
+    /// </summary>
+    internal static string? ChangeDirectoryCommand(TerminalCommandSpec? shell, string folder)
     {
+        if (folder.Any(char.IsControl)) return null;
         return ShellName(shell) switch
         {
-            "pwsh" or "powershell" => $"Set-Location -LiteralPath '{folder.Replace("'", "''")}'",
+            // PowerShell also reads the typographic single quotes ‘ ’ ‚ ‛ as quote marks, so each one is doubled too.
+            "pwsh" or "powershell" => $"Set-Location -LiteralPath '{System.Text.RegularExpressions.Regex.Replace(folder, "['‘’‚‛]", "$0$0")}'",
             "cmd" => $"cd /d \"{folder}\"",
             _ => $"cd '{folder.Replace("'", "'\\''")}'"
         };
