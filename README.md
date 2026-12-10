@@ -1,5 +1,7 @@
 # Ava Files
 
+![Ava Files searching a repository for a symbol, with matching lines grouped by file and the selected hit open in a syntax-highlighted preview](docs/screenshot.png)
+
 Ava Files is an Avalonia desktop file explorer with recursive text search. Open a folder, press **Ctrl+F** and type a phrase. Search starts after a 350 ms pause, or immediately if you press **Enter** or click **Search**. Editing the query cancels the previous scan. Clear the query to return to the folder. While a scan runs the button reads **Stop**. Each result shows the file name, its parent folder relative to the search root (for example `Archive/Meeting notes/`), the line number and the matching text. Select a result to inspect it, or use **Show in folder** to reveal the file.
 
 ## Run Ava Files
