@@ -103,6 +103,8 @@ ZIP content search has a 256 MiB read budget. **Over 16 MiB** raises the per-mem
 
 With either file list focused, type the beginning of a file or folder name to select it. Press the same letter again to cycle through matches. After a one-second pause, the next letter starts a new prefix.
 
+To rename a file or folder in either pane, select it, pause, then click its name again or press **F2**. A quick double-click still opens it. The editor selects the name without the last file extension, or the whole name for a folder. Press **Enter** or click elsewhere to save. **Esc** cancels the edit. ZIP members stay read-only.
+
 Drag the sidebar’s right edge or the preview’s left edge to resize it. You can also tab to a divider and press Left or Right. Ava Files remembers the widths and fits them to the available window space, including the compact preview drawer.
 
 On Windows, folder tabs share the title bar with the window buttons. Use a tab’s **×** to close it. Closing the last tab also closes the window. When tabs overflow, the dropdown beside **+** lists all open tabs. The second row contains navigation, the address and the search field. File commands and search options sit directly below.

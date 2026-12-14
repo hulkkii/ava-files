@@ -51,12 +51,14 @@ public partial class MainWindow
 
     void SetActivePane(bool other, bool? folderTree = null)
     {
+        bool changed = otherPaneActive != other;
         otherPaneActive = other;
-        if (!other && folderTree is { } tree && folderTreeActive != tree)
+        if (folderTree is { } tree && folderTreeActive != tree)
         {
             folderTreeActive = tree;
-            UpdateSelectionActions();
+            changed = true;
         }
+        if (changed) UpdateSelectionActions();
         UpdateGitSummary();
         QueueRiverThreads();
     }

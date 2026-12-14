@@ -241,8 +241,18 @@ static class ClipboardChecks
 
                 string rightFile = Path.Combine(secondary, "Right pane.txt");
                 string leftFile = Path.Combine(primary, "Right pane.txt");
-                File.WriteAllText(leftFile, "existing");
+                other.SelectedIndex = 0;
+                other.Focus();
+                Key(PhysicalKey.X, RawInputModifiers.Control);
+                wait(() => other.SelectedItem is Entry { IsCut: true }, "cut in the split pane");
+                Key(PhysicalKey.Escape);
+                wait(() => other.SelectedItem is Entry { IsCut: false }, "Esc ends the split pane cut");
+                CtrlV(files);
                 WaitForFile(files, "Right pane.txt");
+                wait(() => other.IsEnabled, "split pane refreshed after paste");
+                check(File.Exists(rightFile) && File.ReadAllBytes(leftFile).SequenceEqual(File.ReadAllBytes(rightFile)),
+                    "pasting after Esc in the split pane copies the file and keeps the original");
+                File.WriteAllText(leftFile, "existing");
                 other.SelectedIndex = 0;
                 other.Focus();
                 Key(PhysicalKey.X, RawInputModifiers.Control);
@@ -320,7 +330,8 @@ static class ClipboardChecks
                         var set = window.Clipboard!.SetDataAsync(payload);
                         wait(() => set.IsCompleted, "Explorer clipboard payload set");
                         set.GetAwaiter().GetResult();
-                        if (move) CtrlV(other); else ClickPaste();
+                        (move ? other : files).Focus();
+                        ClickPaste();
                         WaitForFile(move ? other : files, name);
                         check(File.ReadAllText(target) == name && File.Exists(original) != move,
                             $"{name} reaches the chosen pane and removes the source only for a valid cut");

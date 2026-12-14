@@ -26,7 +26,7 @@ public static partial class SearchService
 
             if (!options.Contents || options.AlsoNames)
             {
-                if (pattern.TryFindMatch(item.Location.Name, out int index) && index >= 0)
+                if (pattern.MatchesName(item.Location.Name))
                     yield return (new SearchHit(item.Location.ToString(), item.IsDirectory, null, null) { IsNameMatch = options.Contents }, item);
                 if (!options.Contents) continue;
             }

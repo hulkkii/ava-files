@@ -47,6 +47,7 @@ public partial class MainWindow
 
     void InitializeSearchFilters()
     {
+        Hidden.IsCheckedChanged += (_, _) => _ = RefreshOther();
         foreach (var filter in new[] { MatchCase, UseRegex, Hidden, LargeFiles, IncludeIgnored })
             filter.IsCheckedChanged += (_, _) => UpdateFilterLabels();
         RepoScope.IsCheckedChanged += (_, _) =>

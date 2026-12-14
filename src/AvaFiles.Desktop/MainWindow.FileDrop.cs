@@ -21,8 +21,8 @@ public partial class MainWindow
 
     void InitializeFileDrag()
     {
-        PrimaryDrag = new(Files, PackageDrag);
-        OtherDrag = new(OtherFiles, PackageDrag);
+        PrimaryDrag = new(Files, PackageDrag, QueueRename);
+        OtherDrag = new(OtherFiles, PackageDrag, QueueRename);
         AcceptDrops(Files, e => PaneDropTarget(Files, e), e => ScrollNearEdge(Files, e));
         AcceptDrops(OtherFiles, e => PaneDropTarget(OtherFiles, e), e => ScrollNearEdge(OtherFiles, e));
         dragScroll.Tick += (_, _) => ScrollDrag();

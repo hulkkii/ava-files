@@ -157,7 +157,13 @@ public partial class MainWindow
         UpdateFileSortIndicator();
         if (!results) await Browse(tab.Folder);
         // Names-and-contents results keep their File names and Contents order.
-        else if (!searching && nameResults == null) Files.ItemsSource = SortEntries(rows, view);
+        else if (!searching && nameResults == null)
+        {
+            // Keep collapsed matches hidden and the list used by folding and F3 bound to the view.
+            var sorted = SortEntries(visibleHits, view);
+            visibleHits.Clear();
+            visibleHits.AddRange(sorted);
+        }
     }
 
     void SortBy(bool other, int field)

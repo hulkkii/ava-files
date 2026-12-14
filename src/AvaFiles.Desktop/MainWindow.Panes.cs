@@ -121,7 +121,7 @@ public partial class MainWindow
         }, RoutingStrategies.Tunnel);
         list.AddHandler(TextInputEvent, (_, e) =>
         {
-            if (!list.IsKeyboardFocusWithin || string.IsNullOrEmpty(e.Text) || e.Text.Any(char.IsControl)) return;
+            if (renameEditor != null || !list.IsKeyboardFocusWithin || string.IsNullOrEmpty(e.Text) || e.Text.Any(char.IsControl)) return;
             SelectByPrefix(list, e.Text);
             e.Handled = true;
         }, RoutingStrategies.Tunnel);

@@ -24,12 +24,13 @@ public partial class MainWindow
         bool open = !OtherPane.IsVisible;
         SetSplitPane(open);
         if (open) await BrowseOther(otherFolder ?? tab.Folder);
-        else { ClearGitPane(true); SetActivePane(false); otherVersion++; otherArchiveLoading?.Cancel(); Files.Focus(); }
+        else { StopOtherWatcher(); ClearGitPane(true); SetActivePane(false); otherVersion++; otherArchiveLoading?.Cancel(); Files.Focus(); }
     }
 
     void SetSplitPane(bool open)
     {
         OtherPane.IsVisible = open;
+        UpdateSelectionActions();
         previewHiddenInSplit = open;
         Workspace.ColumnDefinitions[2].Width = open ? new GridLength(0.78, GridUnitType.Star) : new GridLength(0);
         SplitLabel.Text = open ? "Close split" : "Split";
@@ -67,20 +68,20 @@ public partial class MainWindow
         otherArchiveLoading?.Cancel();
         using var request = new CancellationTokenSource();
         otherArchiveLoading = request;
+        bool hidden = Hidden.IsChecked == true;
         try
         {
             string target = ArchiveAwareAddress(path, otherFolder ?? home, home);
-            bool hidden = Hidden.IsChecked == true;
             var (folderView, collapsed) = (ViewFor(target), CollapsedSections(true, target));
             var entries = await Task.Run(() => GroupEntries(SortEntries(ArchiveLocation.IsArchiveLocation(target)
                 ? ReadArchiveFolder(target, hidden, request.Token)
-                : new DirectoryInfo(target).EnumerateFileSystemInfos()
-                    .Where(e => hidden || !HiddenItems.IsHidden(e.Name, e.Attributes)).Select(Entry.Read), folderView),
+                : ReadPhysicalFolder(target, hidden, request.Token), folderView),
                 folderView, collapsed), request.Token);
             if (version != otherVersion) return;
             otherView = folderView;
             var selected = OtherSelection.Select(e => e.FullPath).ToHashSet();
             bool navigated = otherFolder != target;
+            StopOtherWatcher();
             if (navigated)
             {
                 if (otherFolder != null) UpdateFolderHistory(otherFolder, history, otherBack, otherForward);
@@ -88,6 +89,7 @@ public partial class MainWindow
                 OtherFiles.ItemsSource = null;
             }
             OtherAddress.Text = otherFolder = target;
+            if (!ArchiveLocation.IsArchiveLocation(target)) otherWatcher = WatchFolder(target, other: true);
             OtherBreadcrumbs.SetLocation(target);
             OtherFiles.ItemsSource = entries;
             RefreshGitPane(target, true);
@@ -110,13 +112,15 @@ public partial class MainWindow
                 otherLoading = false;
                 OtherFiles.IsEnabled = true;
                 UpdateAcrossButtons();
+                UpdateSelectionActions();
                 // The pane counts as ready only now, so the status bar can follow it to River Code threads.
                 QueueRiverThreads();
                 if (OtherPane.IsFocused) OtherFiles.Focus();
             }
         }
         // The view changed while this read ran, for example a second sort change. Read again with the newest one.
-        if (version == otherVersion && otherFolder != null && ViewFor(otherFolder) != otherView) await BrowseOther(otherFolder);
+        if (version == otherVersion && otherFolder != null && (ViewFor(otherFolder) != otherView || hidden != (Hidden.IsChecked == true)))
+            await BrowseOther(otherFolder);
     }
 
     Task RefreshOther() => OtherReady ? BrowseOther(otherFolder!) : Task.CompletedTask;
@@ -133,7 +137,7 @@ public partial class MainWindow
     async void OtherAddressKey(object? sender, KeyEventArgs e)
     { if (e.Key == Key.Enter && OtherAddress.Text is { } path) { e.Handled = true; await BrowseOther(TypedPath.Expand(path, home, SystemFolders.Downloads)); OtherFiles.Focus(); } }
     void OtherDoubleTap(object? sender, TappedEventArgs e)
-    { if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true) != null) OpenOther(); }
+    { if (renameEditor == null && (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true) != null) OpenOther(); }
     async void OpenOther()
     {
         if (OtherFiles.SelectedItem is not Entry entry) return;
@@ -167,21 +171,19 @@ public partial class MainWindow
     bool HandleOtherShortcut(KeyEventArgs e)
     {
         bool ctrl = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
-        if (ctrl && e.Key is Key.P or Key.W || IsCommandsShortcut(e)) return false;
+        if (ctrl && e.Key is Key.P or Key.W or Key.N || IsCommandsShortcut(e)) return false;
         if (ctrl && e.Key == Key.L) { OtherAddress.Focus(); OtherAddress.SelectAll(); e.Handled = true; return true; }
-        // Never dispatch a secondary-pane key to a primary-pane selection.
+        // Only pass through commands that use the active pane's selection or destination.
         if (!OtherFiles.IsKeyboardFocusWithin) return true;
+        if (ctrl && e.Key is Key.C or Key.X or Key.V ||
+            e.Key == Key.F2 && e.KeyModifiers == KeyModifiers.None ||
+            e.Key == Key.N && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) ||
+            e.Key == Key.Delete && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift) return false;
         Action? action = e.Key switch
         {
             Key.Enter => OpenOther,
             Key.D when ctrl => () => OpenSelectedGitDiff(true),
-            Key.C when ctrl => () => PutFiles(OtherSelection, false),
-            Key.X when ctrl => () => PutFiles(OtherSelection, true),
-            Key.V when ctrl && OtherReady && otherFolder != null => () => PasteInto(otherFolder),
-            Key.N when e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && OtherReady && otherFolder != null =>
-                () => NewFolderIn(otherFolder, other: true),
-            Key.Delete when e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift =>
-                () => DeleteItems(OtherSelection, permanent: e.KeyModifiers == KeyModifiers.Shift, other: true),
+            Key.Escape when pendingCut.Count > 0 => CancelCut,
             Key.F5 => () => _ = RefreshOther(),
             Key.Back when e.KeyModifiers == KeyModifiers.None => OtherBack,
             Key.Left when e.KeyModifiers == KeyModifiers.Alt => OtherBack,

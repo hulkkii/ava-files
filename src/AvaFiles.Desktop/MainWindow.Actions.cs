@@ -18,6 +18,8 @@ public partial class MainWindow
 
     void Shortcut(object? sender, KeyEventArgs e)
     {
+        renameVersion++;
+        if (renameEditor != null) return;
         bool ctrl = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
         if (Picker.IsVisible) { PickerShortcut(e); return; }
         if (TerminalShortcut(e)) return;
@@ -105,7 +107,7 @@ public partial class MainWindow
             (Key.C, true, _) when !editing => () => Copy(this, new()),
             (Key.V, true, _) when !editing => () => Paste(this, new()),
             (Key.F2, _, _) when !editing => () => Rename(this, new()),
-            (Key.Delete, _, _) when !editing => () => DeleteItems(PrimaryActionSelection, permanent: e.KeyModifiers.HasFlag(KeyModifiers.Shift), other: false),
+            (Key.Delete, _, _) when !editing => () => DeleteItems(ActionSelection, permanent: e.KeyModifiers.HasFlag(KeyModifiers.Shift)),
             (Key.Enter, _, _) when Files.IsKeyboardFocusWithin => OpenSelected,
             _ => null
         };
@@ -136,6 +138,7 @@ public partial class MainWindow
     // Mouse back and forward buttons navigate the pane under the pointer.
     void MouseNavigate(object? sender, PointerPressedEventArgs e)
     {
+        renameVersion++;
         var kind = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
         if (kind is not (PointerUpdateKind.XButton1Pressed or PointerUpdateKind.XButton2Pressed) || Picker.IsVisible) return;
         e.Handled = true;
@@ -156,7 +159,7 @@ public partial class MainWindow
 
     void ActivateItem(object? sender, TappedEventArgs e)
     {
-        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true) != null) OpenSelected();
+        if (renameEditor == null && (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true) != null) OpenSelected();
     }
 
     /// <summary>Opens a file with its default app. Checks replace it so they never launch real apps.</summary>
@@ -204,6 +207,7 @@ public partial class MainWindow
     void OtherSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (DropHeadings(OtherFiles, e)) return;
+        if (otherPaneActive) UpdateSelectionActions();
         if (detachedGitPreview?.Source == OtherFiles) DismissDetachedGitPreview();
     }
 
@@ -233,7 +237,7 @@ public partial class MainWindow
         return await dialog.ShowDialog<string?>(this);
     }
 
-    Task ChangeFiles(string label, Action operation, IEnumerable<string>? involved = null) =>
+    Task<bool> ChangeFiles(string label, Action operation, IEnumerable<string>? involved = null) =>
         ChangeFiles(label, () => Task.Run(operation), involved);
 
     /// <param name="involved">The files the operation touches, checked when it fails because one is in use. By default the primary selection as it was at the start.</param>
@@ -253,6 +257,7 @@ public partial class MainWindow
         {
             if (results) await Search(); else await Browse(tab.Folder);
         }
+        await RefreshOther();
         if (failure != null) Status.Text = failure;
         if (error != null) OfferFileUsers(error, inUseCandidates);
         return failure == null;
@@ -303,37 +308,51 @@ public partial class MainWindow
         return dialog.ShowDialog<(PasteChoice, bool)>(this);
     }
 
-    void NewFolder(object? sender, RoutedEventArgs e) => NewFolderIn(tab.Folder, other: false);
+    void NewFolder(object? sender, RoutedEventArgs e)
+    {
+        if (!otherPaneActive) NewFolderIn(tab.Folder);
+        else if (OtherReady) NewFolderIn(otherFolder!);
+    }
 
-    async void NewFolderIn(string folder, bool other)
+    async void NewFolderIn(string folder)
     {
         if (ArchiveDestinationBlocked(folder)) return;
         if (await Prompt("New folder", "Folder name", "New folder", "Create") is not { } name) return;
         await ChangeFiles("Creating folder…", () => FileActions.CreateFolder(folder, name));
-        if (other && otherFolder == folder) await RefreshOther();
     }
 
-    void Rename(object? sender, RoutedEventArgs e) => RenameEntries(PrimaryActionSelection);
+    void Rename(object? sender, RoutedEventArgs e) => RenameEntries(ActionSelection, otherPaneActive ? OtherFiles : folderTreeActive ? null : Files);
 
-    async void RenameEntries(Entry[] items)
+    async void RenameEntries(Entry[] items, ListBox? list = null)
     {
         if (items is not [var entry]) { Status.Text = "Select one item to rename."; return; }
         if (ArchiveActionsBlocked([entry])) return;
+        if (list != null && (list != Files || !results) && StartRename(list, entry)) return;
         if (await Prompt("Rename", "New name", entry.Name, "Rename") is not { } name || name == entry.Name) return;
-        await ChangeFiles("Renaming…", () =>
-        {
-            string dest = FileActions.Child(Path.GetDirectoryName(entry.FullPath)!, name);
-            if (entry.Folder) Directory.Move(entry.FullPath, dest); else File.Move(entry.FullPath, dest);
-        }, [entry.FullPath]);
+        await RenameEntry(entry, name);
     }
 
-    void Delete(object? sender, RoutedEventArgs e) => DeleteItems(PrimaryActionSelection, permanent: false, other: false);
+    async Task RenameEntry(Entry entry, string name, ListBox? list = null)
+    {
+        string? dest = null;
+        if (await ChangeFiles("Renaming…", () =>
+        {
+            dest = FileActions.Child(Path.GetDirectoryName(entry.FullPath)!, name);
+            if (entry.Folder) Directory.Move(entry.FullPath, dest); else File.Move(entry.FullPath, dest);
+        }, [entry.FullPath]) && list != null && list.IsKeyboardFocusWithin && list.SelectedItem == null && dest != null)
+        {
+            list.SelectedItem = RevealEntry(list, dest);
+            if (list.SelectedItem != null) FocusSelectedRow(list);
+        }
+    }
+
+    void Delete(object? sender, RoutedEventArgs e) => DeleteItems(ActionSelection, permanent: false);
 
     /// <summary>
     /// Deletes a selection. On Windows, Delete moves items to the Recycle Bin and Shift+Delete deletes them permanently,
     /// as in Explorer. Other systems always delete permanently.
     /// </summary>
-    async void DeleteItems(Entry[] items, bool permanent, bool other)
+    async void DeleteItems(Entry[] items, bool permanent)
     {
         if (ArchiveActionsBlocked(items)) return;
         if (items.Length == 0) { Status.Text = "Select an item to delete."; return; }
@@ -357,7 +376,6 @@ public partial class MainWindow
                     else File.Delete(path);
             });
         }, paths);
-        if (other) await RefreshOther();
         if (completed && aborted) Status.Text = "Delete canceled.";
     }
 
@@ -365,8 +383,8 @@ public partial class MainWindow
     static readonly StringComparer clipboardPathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     static string? cutToken;
     static HashSet<string> pendingCut = [];
-    void Copy(object? sender, RoutedEventArgs e) => PutFiles(PrimaryActionSelection, false);
-    void Cut(object? sender, RoutedEventArgs e) => PutFiles(PrimaryActionSelection, true);
+    void Copy(object? sender, RoutedEventArgs e) => PutFiles(ActionSelection, false);
+    void Cut(object? sender, RoutedEventArgs e) => PutFiles(ActionSelection, true);
 
     async void PutFiles(Entry[] selected, bool cut)
     {
@@ -478,7 +496,8 @@ public partial class MainWindow
 
     void Paste(object? sender, RoutedEventArgs e)
     {
-        if (PrimaryDestinationReady()) PasteInto(tab.Folder);
+        if (otherPaneActive) { if (OtherReady) PasteInto(otherFolder!); }
+        else if (PrimaryDestinationReady()) PasteInto(tab.Folder);
     }
 
     async void PasteInto(string folder)
@@ -542,7 +561,7 @@ public partial class MainWindow
         catch (Exception ex) { Status.Text = ex.Message; }
     }
 
-    void Move(object? sender, RoutedEventArgs e) => MoveEntries(PrimaryActionSelection);
+    void Move(object? sender, RoutedEventArgs e) => MoveEntries(ActionSelection);
 
     async void MoveEntries(Entry[] selected)
     {

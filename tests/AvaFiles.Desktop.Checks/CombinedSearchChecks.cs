@@ -80,6 +80,23 @@ static class CombinedSearchChecks
                 mode.SelectedIndex = 1;
                 wait(() => status.Text!.StartsWith("3 matching lines"), "Contents searches only the file contents");
                 check(Headings().Length == 0 && !Items().Any(e => e.IsNameMatch), "a contents search has no headings");
+
+                var sort = ((MenuFlyout)Find<Button>("SortButton").Flyout!).Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Sort by"));
+                void Sort(string label) => sort.Items.OfType<MenuItem>().Single(i => Equals(i.Header, label)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Sort("Size");
+                wait(() => Items().Select(e => e.FullPath).SequenceEqual([notes, notes, parser]), "sort line matches by size");
+                Button Fold() => files.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.DataContext is Entry { Group.Multiple: true });
+                Fold().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                check(files.ItemCount == 2, "collapse a file after sorting line matches");
+                Sort("Ascending");
+                wait(() => Items().Select(e => e.FullPath).SequenceEqual([parser, notes]), "sorting keeps folded matches hidden");
+                files.SelectedIndex = 0;
+                files.Focus();
+                window.KeyPressQwerty(PhysicalKey.F3, RawInputModifiers.None);
+                check(files.SelectedItem is Entry { Name: "notes.txt", Line: 1 }, "F3 follows the visible sort order");
+                Fold().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                check(Items().Select(e => e.Line).SequenceEqual([2, 1, 3]), "expand a sorted file in line order");
+
                 mode.SelectedIndex = 2;
                 wait(() => status.Text!.StartsWith("2 matching items"), "File names searches only the names");
 

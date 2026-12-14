@@ -69,7 +69,7 @@ public partial class MainWindow
         if (materialResources.TryGetValue(AppliedMaterial, out var previous)) Resources.MergedDictionaries.Remove(previous);
         AppliedMaterial = material;
         // Subpixel text needs an opaque surface; over a see-through one it smears into colour fringes.
-        if (material == WindowTransparencyLevel.None) { ClearValue(BackgroundProperty); RenderOptions.SetTextRenderingMode(this, TextRenderingMode.Unspecified); }
+        if (material == WindowTransparencyLevel.None) { ClearValue(BackgroundProperty); TextOptions.SetTextRenderingMode(this, TextRenderingMode.Unspecified); }
         else
         {
             if (!materialResources.TryGetValue(material, out var brushes))
@@ -78,7 +78,7 @@ public partial class MainWindow
                 materialResources[material] = brushes = (ResourceDictionary)AvaloniaXamlLoader.Load(new Uri($"avares://AvaFiles.Desktop/{file}.axaml"));
             }
             Background = Brushes.Transparent;
-            RenderOptions.SetTextRenderingMode(this, TextRenderingMode.Antialias);
+            TextOptions.SetTextRenderingMode(this, TextRenderingMode.Antialias);
             Resources.MergedDictionaries.Add(brushes);
         }
         UpdateViewSummary();

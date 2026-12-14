@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using AvaFiles.Desktop;
 
 /// <summary>Confirmed permanent deletes from each pane remove only the selected items from disk.</summary>
@@ -44,7 +45,18 @@ static class DeleteChecks
             Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var other = Find<ListBox>("OtherFiles");
             wait(() => other.ItemCount == 2 && other.IsEnabled, "the split pane shows the same folder");
+            files.SelectedItem = files.Items.OfType<Entry>().Single(entry => entry.Name == "keep.txt");
             other.SelectedItem = other.Items.OfType<Entry>().Single(entry => entry.Name == "gone.txt");
+            other.Focus();
+            var delete = Find<StackPanel>("SelectionActions").Children.OfType<Button>().Single(b => Equals(b.Content, "Delete…"));
+            delete.Focus();
+            delete.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            wait(() => window.OwnedWindows.Any(w => w.IsVisible), "toolbar Delete asks for confirmation");
+            var dialog = window.OwnedWindows.Single(w => w.IsVisible);
+            check(dialog.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains(file) == true),
+                "toolbar Delete targets the active split pane even when the main pane has a selection");
+            dialog.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            wait(() => !dialog.IsVisible, "cancel toolbar Delete");
             other.Focus();
             window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.Shift);
             ConfirmWithEnter("split pane");

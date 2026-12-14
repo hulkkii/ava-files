@@ -1,6 +1,5 @@
 using Avalonia.Media;
 using System.ComponentModel;
-using System.Text.RegularExpressions;
 using AvaFiles.Core;
 
 namespace AvaFiles.Desktop;
@@ -82,6 +81,8 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
     public string Prefix { get; init; } = "";
     public string Match { get; init; } = "";
     public string Suffix { get; init; } = "";
+    internal int SnippetStart { get; init; }
+    internal int MatchLength { get; init; }
     public bool HasDetail => Detail.Length > 0;
     /// <summary>Folder of a result relative to the search root, with a trailing separator so it reads as a path rather than a name.</summary>
     public string ParentLabel => Detail is "" or "." ? "." + Separator : Detail.EndsWith(Separator) ? Detail : Detail + Separator;
@@ -109,27 +110,11 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
         return file with { Detail = directory };
     }
 
-    internal Entry WithMatch(SearchHit hit, SearchOptions options, Regex? regex, bool groupStart)
+    internal Entry WithMatch(SearchHit hit, bool groupStart)
     {
         string snippet = hit.Snippet ?? "";
-        int start = -1, length = 0;
-        if (hit.Line.HasValue)
-        {
-            if (regex == null)
-            {
-                start = snippet.IndexOf(options.Query, options.MatchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
-                length = options.Query.Length;
-            }
-            else
-            {
-                try
-                {
-                    var match = regex.Match(snippet);
-                    if (match.Success) { start = match.Index; length = match.Length; }
-                }
-                catch (RegexMatchTimeoutException) { }
-            }
-        }
+        int start = hit.MatchStart - hit.SnippetStart;
+        int length = Math.Min(hit.MatchLength, snippet.Length - start);
         return this with
         {
             Line = hit.Line,
@@ -137,9 +122,11 @@ public sealed record Entry(string FullPath, bool Folder, long Bytes, DateTime Wr
             IsNameMatch = hit.IsNameMatch,
             Snippet = hit.Snippet,
             GroupStart = groupStart,
-            Prefix = start < 0 ? snippet : snippet[..start],
-            Match = start < 0 ? "" : snippet.Substring(start, length),
-            Suffix = start < 0 ? "" : snippet[(start + length)..]
+            SnippetStart = hit.SnippetStart,
+            MatchLength = hit.MatchLength,
+            Prefix = snippet[..start],
+            Match = snippet.Substring(start, length),
+            Suffix = snippet[(start + length)..]
         };
     }
 }

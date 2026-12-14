@@ -60,7 +60,7 @@ internal sealed class FileSelectionRectangle
 
         // Keep ordinary clicks on file text, icons, and controls on Avalonia's selection path.
         if (source.GetVisualAncestors().Prepend(source).TakeWhile(visual => visual != list)
-            .Any(visual => visual is TextBlock or IconElement or Button or ScrollBar))
+            .Any(visual => visual is TextBlock or TextBox or IconElement or Button or ScrollBar))
             return;
         start = cursor = e.GetPosition(list);
         if (!Viewport(presenter).Contains(start)) return;

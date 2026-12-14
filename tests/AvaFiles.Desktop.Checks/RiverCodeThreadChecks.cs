@@ -251,11 +251,11 @@ static class RiverCodeThreadChecks
                 File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
             Environment.SetEnvironmentVariable("T3CODE_HOME", home.FullName);
-            var cli = RiverCodeCli.Find();
-            check(cli != null && cli.Command.StartsWith(bin, StringComparison.OrdinalIgnoreCase), "the t3 command is found in T3CODE_HOME");
+            var cli = RiverCodeCli.Find() ?? throw new Exception("The test t3 command was not found.");
+            check(cli.Command.StartsWith(bin, StringComparison.OrdinalIgnoreCase), "the t3 command is found in T3CODE_HOME");
 
             string folder = Directory.CreateDirectory(Path.Combine(home.FullName, "R&D 100% (x)")).FullName;
-            var none = Task.Run(() => cli!.List(folder, null, default)).GetAwaiter().GetResult();
+            var none = Task.Run(() => cli.List(folder, null, default)).GetAwaiter().GetResult();
             string cwd = File.ReadAllText(Path.Combine(bin, "cwd.txt")).Trim();
             check(none.Outcome == RiverListOutcome.NoProject && cwd.EndsWith("R&D 100% (x)", StringComparison.Ordinal),
                 $"the folder reaches t3 as its working folder ({cwd})");

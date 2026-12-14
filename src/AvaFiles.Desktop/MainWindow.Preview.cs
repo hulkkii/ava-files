@@ -465,9 +465,10 @@ public partial class MainWindow
             if (entry.Line.HasValue)
             {
                 string content = CodeView.Document.GetText(docLine);
-                int snippetStart = content.IndexOf(entry.Snippet ?? "", StringComparison.Ordinal);
-                if (snippetStart >= 0 && entry.Match.Length > 0)
-                { start += snippetStart + entry.Prefix.Length; length = entry.Match.Length; }
+                int matchStart = entry.SnippetStart + entry.Prefix.Length;
+                if (matchStart + entry.MatchLength <= content.Length &&
+                    content.AsSpan(entry.SnippetStart).StartsWith(entry.Snippet, StringComparison.Ordinal))
+                { start += matchStart; length = entry.MatchLength; }
                 else length = docLine.Length;
             }
             CodeView.Select(start, length);

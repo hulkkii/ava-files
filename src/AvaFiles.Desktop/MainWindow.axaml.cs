@@ -38,8 +38,7 @@ public partial class MainWindow : Window
     CancellationTokenSource? searchDelay;
     Task folderLoad = Task.CompletedTask;
     CancellationTokenSource? loading;
-    FileSystemWatcher? watcher;
-    bool refreshQueued;
+    FileSystemWatcher? watcher, otherWatcher;
     long viewVersion;
     bool searching, results, busy;
     public MainWindow() : this(null) { }
@@ -134,7 +133,8 @@ public partial class MainWindow : Window
         var otherPhysical = new[] {
             Menu("Copy to other pane", () => TransferAcross(true, false)), Menu("Move to other pane", () => TransferAcross(true, true)),
             Menu("Cut", () => PutFiles(OtherSelection, true)), Menu("Copy", () => PutFiles(OtherSelection, false)),
-            Menu("Delete…", () => DeleteItems(OtherSelection, permanent: false, other: true)) };
+            Menu("Rename", () => RenameEntries(OtherSelection, OtherFiles)),
+            Menu("Delete…", () => DeleteItems(OtherSelection, permanent: false)) };
         var otherContext = new ContextMenu { ItemsSource = (MenuItem[]) [
             Menu("Open", OpenOther), otherPreviewDiff, Menu("Compare files", () => CompareFiles(true)),
             Menu("Ask in River Code", () => AskInRiverCode(true)), .. FileUsersMenu(true), ..otherPhysical] };
@@ -161,7 +161,7 @@ public partial class MainWindow : Window
         Activated += (_, _) => { UpdatePasteState(); RefreshDriveSpace(); };
         UpdatePasteState();
         Closing += ClosingDuringTransfer;
-        Closed += (_, _) => { searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); CancelFolderTreeReads(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); loading?.Cancel(); };
+        Closed += (_, _) => { searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); CancelFolderTreeReads(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); StopOtherWatcher(); renameVersion++; loading?.Cancel(); };
         AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
         BuildSidebar();
         RefreshDriveSpace();
@@ -197,8 +197,8 @@ public partial class MainWindow : Window
     ContextMenu FolderMenu(bool other, out Action<string> update)
     {
         string Folder() => other ? otherFolder! : tab.Folder;
-        var paste = Menu("Paste   Ctrl+V", () => { if (other) PasteInto(Folder()); else Paste(this, new()); });
-        var newFolder = Menu("New folder   Ctrl+Shift+N", () => NewFolderIn(Folder(), other));
+        var paste = Menu("Paste   Ctrl+V", () => { if (other ? OtherReady : PrimaryDestinationReady()) PasteInto(Folder()); });
+        var newFolder = Menu("New folder   Ctrl+Shift+N", () => NewFolderIn(Folder()));
         var terminal = Menu("Open terminal here", () => OpenTerminal(Folder()));
         var refresh = Menu("Refresh   F5", () => { if (other) _ = RefreshOther(); else Refresh(this, new()); });
         var viewMenus = ListViewMenus(other);
@@ -617,38 +617,49 @@ public partial class MainWindow : Window
 
     void StopWatching()
     {
-        refreshQueued = false;
         watcher?.Dispose();
         watcher = null;
     }
 
-    void WatchFolder(string path)
+    void StopOtherWatcher()
     {
+        otherWatcher?.Dispose();
+        otherWatcher = null;
+    }
+
+    FileSystemWatcher? WatchFolder(string path, bool other = false)
+    {
+        bool queued = false;
+        FileSystemWatcher? monitor = null;
         try
         {
-            watcher = new FileSystemWatcher(path) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite };
-            watcher.Created += FolderChanged;
-            watcher.Deleted += FolderChanged;
-            watcher.Renamed += FolderChanged;
-            watcher.Changed += FolderChanged;
-            watcher.EnableRaisingEvents = true;
+            monitor = new FileSystemWatcher(path) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite };
+            monitor.Created += FolderChanged;
+            monitor.Deleted += FolderChanged;
+            monitor.Renamed += FolderChanged;
+            monitor.Changed += FolderChanged;
+            monitor.EnableRaisingEvents = true;
+            return monitor;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException or ArgumentException)
         {
-            StopWatching();
+            monitor?.Dispose();
+            return null;
         }
-    }
 
-    void FolderChanged(object sender, FileSystemEventArgs args)
-    {
-        Dispatcher.UIThread.Post(async () =>
+        void FolderChanged(object sender, FileSystemEventArgs args) => Dispatcher.UIThread.Post(async () =>
         {
-            if (sender != watcher || refreshQueued) return;
-            refreshQueued = true;
-            await Task.Delay(250);
-            if (sender != watcher) return;
-            refreshQueued = false;
-            if (loading == null && !busy && !results)
+            if (queued || sender != (other ? otherWatcher : watcher)) return;
+            queued = true;
+            do
+            {
+                await Task.Delay(250);
+                if (sender != (other ? otherWatcher : watcher)) return;
+            } while (renameEditor != null);
+            queued = false;
+            if (busy) return;
+            if (other) await RefreshOther();
+            else if (loading == null && !results)
                 await Browse(tab.Folder, backgroundRefresh: true);
         });
     }
@@ -747,7 +758,7 @@ public partial class MainWindow : Window
                 BuildSidebar();
             }
             if (!keepListing || (!backgroundRefresh && folderPreviewEntry != null)) UpdateInspector();
-            if (!archiveFolder) WatchFolder(path);
+            if (!archiveFolder) watcher = WatchFolder(path);
             if (navigated && !backgroundRefresh) RecordFolderVisit(path);
         }
         catch (OperationCanceledException) { }
@@ -918,7 +929,6 @@ public partial class MainWindow : Window
         var indexCoverage = new EverythingSearch.Coverage();
         int fileCount = 0;
         MatchGroup? group = null;
-        Regex? expression = null;
         try
         {
             var token = request.Token;
@@ -937,8 +947,6 @@ public partial class MainWindow : Window
                 options = options with { Root = changed.Root };
                 ResultsHeading.Text = $"Searching changed files in {ArchiveAwareName(options.Root)}…";
             }
-            if (options.Regex)
-                expression = new Regex(options.Query, RegexOptions.CultureInvariant | (options.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase), TimeSpan.FromMilliseconds(50));
             var capped = await Task.Run(async () =>
             {
                 const int maxBatch = 1024;
@@ -962,7 +970,7 @@ public partial class MainWindow : Window
                     // A file's first line hit after its name hit starts the file's group under Contents.
                     bool first = newPath || afterName;
                     afterName = logicalHit.IsNameMatch;
-                    batch.Add(resultFile!.WithMatch(logicalHit, options, expression, first)); count++;
+                    batch.Add(resultFile!.WithMatch(logicalHit, first)); count++;
                     if (batch.Count == maxBatch || count == 1 || timer.ElapsedMilliseconds >= 32 || count == limit)
                     {
                         await Flush(); timer.Restart();

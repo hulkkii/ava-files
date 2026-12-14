@@ -29,9 +29,13 @@ public record SearchOptions(
 /// <summary>A nested repository left out of a search because Git could not read its ignore rules.</summary>
 public sealed record SkippedRepository(string Path, string Reason);
 
-/// <summary>A match with an absolute path and, for content hits, a 1-based line and snippet.</summary>
+/// <summary>A match with an absolute path and, for content hits, a 1-based line and snippet.
+/// Match and snippet offsets are zero-based UTF-16 positions in the original line.</summary>
 public record SearchHit(string Path, bool IsDirectory, int? Line, string? Snippet)
 {
+    public int SnippetStart { get; init; }
+    public int MatchStart { get; init; }
+    public int MatchLength { get; init; }
     public bool IsDocumentMatch { get; init; }
     /// <summary>In a search of names and contents, the entry's name matched rather than a line in the file.</summary>
     public bool IsNameMatch { get; init; }
@@ -150,7 +154,7 @@ public static partial class SearchService
         var pattern = new SearchPattern(options, coverage);
         foreach (var entry in entries)
         {
-            if (pattern.TryFindMatch(entry.Name, out var index) && index >= 0)
+            if (pattern.MatchesName(entry.Name))
             {
                 token.ThrowIfCancellationRequested();
                 yield return new SearchHit(entry.FullName, entry is DirectoryInfo, null, null);
@@ -168,7 +172,7 @@ public static partial class SearchService
         foreach (var entry in entries)
         {
             token.ThrowIfCancellationRequested();
-            if (pattern.TryFindMatch(entry.Name, out var index) && index >= 0)
+            if (pattern.MatchesName(entry.Name))
                 yield return new SearchHit(entry.FullName, entry is DirectoryInfo, null, null) { IsNameMatch = true };
         }
     }
@@ -189,7 +193,7 @@ public static partial class SearchService
         ContentBuffers? buffers = null;
         foreach (var entry in entries)
         {
-            if (options.AlsoNames && pattern.TryFindMatch(entry.Name, out var index) && index >= 0)
+            if (options.AlsoNames && pattern.MatchesName(entry.Name))
             {
                 token.ThrowIfCancellationRequested();
                 yield return new SearchHit(entry.FullName, entry is DirectoryInfo, null, null) { IsNameMatch = true };
@@ -347,8 +351,8 @@ public static partial class SearchService
                 if (!lineTooLong)
                 {
                     var line = buffered ? buffers.Line.AsSpan(0, lineLength) : buffers.Chars.AsSpan(index, length);
-                    if (!pattern.TryFindMatch(line, out int match)) yield break;
-                    if (match >= 0)
+                    if (!pattern.TryFindMatch(line, out var match)) yield break;
+                    if (match.Index >= 0)
                     {
                         token.ThrowIfCancellationRequested();
                         yield return CreateContentHit(path, lineNumber, line, match);
@@ -364,7 +368,7 @@ public static partial class SearchService
 
         token.ThrowIfCancellationRequested();
         if (!lineTooLong && lineLength > 0 &&
-            pattern.TryFindMatch(buffers.Line.AsSpan(0, lineLength), out var lastMatch) && lastMatch >= 0)
+            pattern.TryFindMatch(buffers.Line.AsSpan(0, lineLength), out var lastMatch) && lastMatch.Index >= 0)
         {
             token.ThrowIfCancellationRequested();
             yield return CreateContentHit(path, lineNumber, buffers.Line.AsSpan(0, lineLength), lastMatch);
@@ -468,16 +472,19 @@ public static partial class SearchService
         return Utf8;
     }
 
-    private static SearchHit CreateContentHit(string path, int lineNumber, ReadOnlySpan<char> line, int match)
+    private static SearchHit CreateContentHit(string path, int lineNumber, ReadOnlySpan<char> line, (int Index, int Length) match)
     {
-        var start = Math.Clamp(match - MaxSnippetLength / 3, 0, Math.Max(0, line.Length - MaxSnippetLength));
+        var start = Math.Clamp(match.Index - MaxSnippetLength / 3, 0, Math.Max(0, line.Length - MaxSnippetLength));
         var end = Math.Min(start + MaxSnippetLength, line.Length);
         if (start > 0 && char.IsLowSurrogate(line[start]))
             start++;
         if (end < line.Length && char.IsLowSurrogate(line[end]))
             end--;
 
-        return new SearchHit(path, false, lineNumber, new string(line[start..end]));
+        return new SearchHit(path, false, lineNumber, new string(line[start..end]))
+        {
+            SnippetStart = start, MatchStart = match.Index, MatchLength = match.Length
+        };
     }
 
     private sealed class ContentBuffers
@@ -508,24 +515,26 @@ public static partial class SearchService
             }
         }
 
-        public bool TryFindMatch(ReadOnlySpan<char> text, out int index)
+        public bool MatchesName(string name) => TryFindMatch(name, out var match) && match.Index >= 0;
+
+        public bool TryFindMatch(ReadOnlySpan<char> text, out (int Index, int Length) match)
         {
             if (_regex is null)
             {
-                index = text.IndexOf(_query, _comparison);
+                match = (text.IndexOf(_query, _comparison), _query.Length);
                 return true;
             }
 
             try
             {
                 var matches = _regex.EnumerateMatches(text);
-                index = matches.MoveNext() ? matches.Current.Index : -1;
+                match = matches.MoveNext() ? (matches.Current.Index, matches.Current.Length) : (-1, 0);
                 return true;
             }
             catch (RegexMatchTimeoutException)
             {
                 coverage.RegexTimeouts++;
-                index = -1;
+                match = (-1, 0);
                 return false;
             }
         }

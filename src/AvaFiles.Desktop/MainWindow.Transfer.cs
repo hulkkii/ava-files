@@ -90,7 +90,6 @@ public partial class MainWindow
             transferCancel = null;
             TransferPanel.IsVisible = false;
         }
-        await RefreshOther();
         if (refocusOther && OtherReady && otherFolder == folder && FocusManager?.GetFocusedElement() is (null or Window))
             OtherFiles.Focus();
         if (completed && canceled) Status.Text = finished > 0 ? $"{action} canceled after {finished} of {count} items." : $"{action} canceled.";
@@ -98,10 +97,10 @@ public partial class MainWindow
         else if (completed && done != null) Status.Text = done;
     }
 
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     async Task TransferWithWindows(string folder, IReadOnlyList<(string? Source, IStorageFile? File, string Target)> transfers,
         HashSet<string> sources, bool move, bool refocusOther, string action, string? done, Action<string>? moved, nint owner)
     {
-        if (!OperatingSystem.IsWindows()) return;
         var paths = transfers.Select(t => t.Source!).Where(sources.Remove).ToArray();
         if (paths.Length == 0) return;
         bool aborted = false;
@@ -115,7 +114,6 @@ public partial class MainWindow
         finally { windowsTransferRunning = false; }
         if (move && moved != null)
             foreach (var path in paths.Where(path => !File.Exists(path) && !Directory.Exists(path))) moved(path);
-        await RefreshOther();
         if (refocusOther && OtherReady && otherFolder == folder && FocusManager?.GetFocusedElement() is (null or Window))
             OtherFiles.Focus();
         if (completed && aborted) Status.Text = $"{action} canceled.";

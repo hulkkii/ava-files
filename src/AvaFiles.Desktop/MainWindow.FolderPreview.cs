@@ -326,7 +326,7 @@ public partial class MainWindow
             Key.E when ctrl => () => EditEntry(entry),
             Key.F2 when e.KeyModifiers == KeyModifiers.None => () => RenameEntries(FolderTreeSelection),
             Key.Delete when e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift =>
-                () => DeleteItems(FolderTreeSelection, permanent: e.KeyModifiers == KeyModifiers.Shift, other: false),
+                () => DeleteItems(FolderTreeSelection, permanent: e.KeyModifiers == KeyModifiers.Shift),
             _ => null
         };
         if (action == null && !(ctrl && e.Key == Key.Enter)) return false;

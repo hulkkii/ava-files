@@ -93,8 +93,8 @@ public sealed class SearchServiceTests : IDisposable
 
         Assert.Equal(new[]
         {
-            new SearchHit(file, false, 2, "Needle needle"),
-            new SearchHit(file, false, 4, "needle at EOF"),
+            new SearchHit(file, false, 2, "Needle needle") { MatchLength = 6 },
+            new SearchHit(file, false, 4, "needle at EOF") { MatchLength = 6 },
         }, Search(options));
 
         options = options with { Query = "NEEDLE", MatchCase = true };
@@ -146,7 +146,7 @@ public sealed class SearchServiceTests : IDisposable
         var encoding = Encoding.GetEncoding(encodingName);
         File.WriteAllBytes(path, [.. encoding.GetPreamble(), .. encoding.GetBytes("note\nÅngström 💡")]);
 
-        Assert.Equal(new SearchHit(path, false, 2, "Ångström 💡"),
+        Assert.Equal(new SearchHit(path, false, 2, "Ångström 💡") { MatchLength = "Ångström 💡".Length },
             Assert.Single(Search(Options("ångström 💡", contents: true))));
     }
 
@@ -176,7 +176,7 @@ public sealed class SearchServiceTests : IDisposable
     {
         var file = Write("mixed.txt", "needle\n" + new string('a', 4089) + "\0\nneedle\n");
 
-        Assert.Equal(new SearchHit(file, false, 1, "needle"),
+        Assert.Equal(new SearchHit(file, false, 1, "needle") { MatchLength = 6 },
             Assert.Single(Search(Options("needle", contents: true))));
     }
 
@@ -200,8 +200,10 @@ public sealed class SearchServiceTests : IDisposable
                 var snippet = Assert.IsType<string>(hit.Snippet);
                 Assert.Equal(240, snippet.Length);
                 Assert.Contains("needle", snippet);
+                Assert.Equal(16_000, hit.MatchStart);
+                Assert.Equal("needle", snippet.Substring(hit.MatchStart - hit.SnippetStart, hit.MatchLength));
             },
-            hit => Assert.Equal(new SearchHit(bounded, false, 3, "needle"), hit));
+            hit => Assert.Equal(new SearchHit(bounded, false, 3, "needle") { MatchLength = 6 }, hit));
     }
 
     [Fact]
@@ -223,7 +225,7 @@ public sealed class SearchServiceTests : IDisposable
         var file = Write("nested/Code42.txt", "ignore\ncodes: Code42 Code43");
 
         Assert.Equal(file, Assert.Single(Search(Options(@"^code\d+\.txt$") with { Regex = true })).Path);
-        Assert.Equal(new SearchHit(file, false, 2, "codes: Code42 Code43"),
+        Assert.Equal(new SearchHit(file, false, 2, "codes: Code42 Code43") { MatchStart = 7, MatchLength = 6 },
             Assert.Single(Search(Options(@"\bCode(\d+)\b", contents: true) with { Regex = true })));
         Assert.Throws<RegexParseException>(() => Search(Options("[") with { Regex = true }));
     }
@@ -235,7 +237,7 @@ public sealed class SearchServiceTests : IDisposable
         var fast = Write("fast.txt", "ok");
         var options = Options("(a+)+$|^ok$", contents: true) with { Regex = true };
 
-        Assert.Equal(new SearchHit(fast, false, 1, "ok"), Assert.Single(Search(options)));
+        Assert.Equal(new SearchHit(fast, false, 1, "ok") { MatchLength = 2 }, Assert.Single(Search(options)));
     }
 
     [Fact]
@@ -247,7 +249,7 @@ public sealed class SearchServiceTests : IDisposable
         using var hits = results.GetEnumerator();
 
         Assert.True(hits.MoveNext());
-        Assert.Equal(new SearchHit(file, false, 1, "needle"), hits.Current);
+        Assert.Equal(new SearchHit(file, false, 1, "needle") { MatchLength = 6 }, hits.Current);
         cancellation.Cancel();
 
         Assert.Throws<OperationCanceledException>(() => hits.MoveNext());

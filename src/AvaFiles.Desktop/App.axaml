@@ -94,6 +94,12 @@
      <Setter Property="BorderBrush" Value="{DynamicResource RiverAccentBorder}"/>
     </Style>
     <Style Selector="TextBox#Address, TextBox#OtherAddress"><Setter Property="CornerRadius" Value="4"/></Style>
+    <Style Selector="TextBox.rename">
+     <Setter Property="MinHeight" Value="0"/><Setter Property="Padding" Value="3,0"/>
+     <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="CornerRadius" Value="2"/>
+     <Setter Property="Background" Value="{DynamicResource RiverCanvas}"/><Setter Property="Foreground" Value="{DynamicResource RiverForeground}"/>
+     <Setter Property="BorderBrush" Value="{DynamicResource RiverAccent}"/><Setter Property="SelectionBrush" Value="{DynamicResource RiverTextSelection}"/>
+    </Style>
     <Style Selector=":is(Border).breadcrumbs">
      <Setter Property="Background" Value="{DynamicResource RiverCanvas}"/><Setter Property="BorderBrush" Value="{DynamicResource RiverBorder}"/>
      <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="4"/><Setter Property="Padding" Value="3,0"/>

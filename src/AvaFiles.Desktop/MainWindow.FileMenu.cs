@@ -81,7 +81,7 @@ public partial class MainWindow
                     string? label = shell.Verb(id)?.ToLowerInvariant() switch
                     {
                         "open" when items is [var item] && (item.Folder || ArchiveLocation.IsZipFile(item.FullPath)) => "Open",
-                        "cut" => "Cut", "copy" => "Copy", _ => null
+                        "cut" => "Cut", "copy" => "Copy", "rename" => "Rename", _ => null
                     };
                     index = Array.FindIndex(commands, command => Equals(command.Header, label));
                     if (index < 0)
@@ -124,8 +124,8 @@ public partial class MainWindow
             Command("Copy to other pane", () => TransferAcross(false, false, Items())),
             Command("Move to other pane", () => TransferAcross(false, true, Items())),
             Command("Cut", () => PutFiles(Items(), true)), Command("Copy", () => PutFiles(Items(), false)),
-            Command("Move to…", () => MoveEntries(Items())), Command("Rename", () => RenameEntries(Items())),
-            Command("Delete…", () => DeleteItems(Items(), permanent: false, other: false))
+            Command("Move to…", () => MoveEntries(Items())), Command("Rename", () => RenameEntries(Items(), folderTree ? null : Files)),
+            Command("Delete…", () => DeleteItems(Items(), permanent: false))
         };
         var diff = Command("Preview Git diff   Ctrl+D", () => { if (folderTree) OpenFolderTreeDiff(); else OpenSelectedGitDiff(false); });
         update = () =>

@@ -19,7 +19,11 @@ internal static class ArchiveChecks
         using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
         {
             using (var writer = new StreamWriter(archive.CreateEntry("docs/note.txt").Open()))
-                writer.Write("first line\nZIP preview marker");
+            {
+                writer.Write("first line\nZIP preview marker\n");
+                // The clipped snippet begins with "for", but the original line does not.
+                writer.Write(new string('x', 240) + "for" + new string('x', 77) + "Regex" + new string('x', 200));
+            }
             using var png = archive.CreateEntry("pixel.png").Open();
             png.Write(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEUlEQVR4nGP8f4YBApgYYAAAIYEBz5ZbABEAAAAASUVORK5CYII="));
         }
@@ -59,6 +63,13 @@ internal static class ArchiveChecks
             check(list.Items.OfType<Entry>().Single().Detail == "docs", "ZIP search result detail");
             Select("note.txt");
             wait(() => code.IsVisible && code.SelectedText == "preview marker");
+            Find<CheckBox>("UseRegex").IsChecked = true;
+            Find<TextBox>("Query").Text = "^for|Regex";
+            Click("SearchButton");
+            wait(() => list.Items.OfType<Entry>().Any(e => e.Line == 3) && status.Text!.StartsWith("1 matching line"));
+            check(list.Items.OfType<Entry>().Single().Match == "Regex", "regex anchors apply to the original line, not the snippet");
+            Select("note.txt");
+            wait(() => code.IsVisible && code.SelectedText == "Regex");
             Click("RevealButton");
             wait(() => address.Text == (location with { MemberPath = "docs" }).ToString() &&
                 list.SelectedItem is Entry { Name: "note.txt", Line: null });

@@ -66,6 +66,7 @@ try
     MainWindow.DefaultEverythingIndex = () => null;
     // River Code threads come from a real t3 command when one is installed. Checks use a fake.
     MainWindow.DefaultRiverCodeThreads = () => null;
+    RenameChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     FileMenuChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     ArchiveChecks.Run(root, settingsHome.FullName, Wait, Check);
     Console.WriteLine("Passed ZIP browsing, search, preview and read-only checks.");

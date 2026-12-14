@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using AvaFiles.Core;
 
 namespace AvaFiles.Desktop;
 
@@ -10,12 +11,16 @@ public partial class MainWindow
 {
     bool fitQueued, fitting;
     Entry[] PrimaryActionSelection => folderTreeActive ? FolderTreeSelection : Selected;
+    Entry[] ActionSelection => otherPaneActive ? OtherSelection : PrimaryActionSelection;
 
     void UpdateSelectionActions()
     {
-        var entries = PrimaryActionSelection;
-        int count = folderTreeActive ? entries.Length : Files.SelectedItems?.Count ?? 0;
-        string label = folderTreeActive ? $"Preview · {count} selected" : $"{count} selected";
+        var entries = ActionSelection;
+        int count = entries.Length;
+        string prefix = otherPaneActive ? "Right · " : folderTreeActive ? "Preview · " : OtherPane.IsVisible ? "Left · " : "";
+        string label = $"{prefix}{count} selected";
+        FolderActions.IsVisible = otherPaneActive ? OtherReady && !ArchiveLocation.IsArchiveLocation(otherFolder)
+            : !results && !ArchiveLocation.IsArchiveLocation(tab.Folder);
         SelectionBar.IsVisible = count > 0 && !entries.Any(entry => entry.IsArchiveMember);
         SelectionCount.Text = label;
         SelectedMenu.Content = $"{label} ▾";

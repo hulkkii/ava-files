@@ -63,7 +63,7 @@ static class GroupingChecks
                 list.SelectAll();
                 wait(() => list.SelectedItems!.Count == 4, "Select All selects the files");
                 check(list.SelectedItems!.OfType<Entry>().All(e => !e.IsHeading), "Select All leaves headings out");
-                list.SelectedItems.Clear();
+                list.UnselectAll();
 
                 // Today holds notes.md and today.txt, sorted by name.
                 list.SelectedItem = Rows(list).Single(e => e.Name == "today.txt");

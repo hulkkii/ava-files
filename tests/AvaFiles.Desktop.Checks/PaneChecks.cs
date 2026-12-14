@@ -11,7 +11,10 @@ static class PaneChecks
         Action<bool, string> check, string? capture)
     {
         string folder = Directory.CreateDirectory(Path.Combine(root, "navigation")).FullName;
-        Directory.CreateDirectory(Path.Combine(folder, "Alpine"));
+        string alpine = Directory.CreateDirectory(Path.Combine(folder, "Alpine")).FullName;
+        string hidden = Path.Combine(folder, ".hidden");
+        File.WriteAllText(hidden, "");
+        if (OperatingSystem.IsWindows()) File.SetAttributes(hidden, FileAttributes.Hidden);
         foreach (var name in new[] { "apple.cs", "my file.txt", "my notes.txt", "zebra.txt" })
             File.WriteAllText(Path.Combine(folder, name), "preview");
         var window = new MainWindow(folder, settings);
@@ -74,6 +77,13 @@ static class PaneChecks
             var other = Find<ListBox>("OtherFiles");
             wait(() => other.ItemCount == 5 && other.IsEnabled && !preview.IsVisible, "split opens without the preview overlay");
             if (capture != null) ViewChecks.Save(window, capture, "split-preview-hidden");
+            files.Focus();
+            window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control | RawInputModifiers.Shift);
+            var showHidden = Find<CheckBox>("Hidden");
+            check(showHidden.Focus(), "focus Hidden files");
+            window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+            window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
+            wait(() => files.ItemCount == 6 && other.ItemCount == 6 && other.IsEnabled, "Hidden files updates both panes");
             other.Focus();
             window.KeyTextInput("my");
             window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
@@ -85,6 +95,19 @@ static class PaneChecks
             address.SelectAll();
             window.KeyTextInput("z");
             check(address.Text == "z" && other.SelectedItem is Entry { Name: "my notes.txt" }, "typing in address edits the field");
+            address.Text = alpine;
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            wait(() => other.ItemCount == 0 && other.IsEnabled, "split pane navigated to Alpine");
+            MainWindow? opened = null;
+            var showWindow = MainWindow.ShowNewWindow;
+            MainWindow.ShowNewWindow = child => { opened = child; child.Show(); };
+            try
+            {
+                other.Focus();
+                window.KeyPressQwerty(PhysicalKey.N, RawInputModifiers.Control);
+                wait(() => opened?.FindControl<TextBox>("Address")?.Text == alpine, "Ctrl+N opens the split pane folder");
+            }
+            finally { opened?.Close(); MainWindow.ShowNewWindow = showWindow; }
             Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             wait(() => preview.IsVisible, "closing split restores the remembered preview");
         }

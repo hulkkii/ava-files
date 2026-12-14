@@ -17,18 +17,20 @@ internal sealed class FileDrag
     const double Threshold = 4;
     readonly ListBox list;
     readonly Func<Entry[], Task<IDataTransfer?>> package;
+    readonly Action<ListBox, Entry> rename;
     PointerPressedEventArgs? press;
     Entry? pressed;
     Point start;
-    bool collapse, dragging;
+    bool collapse, dragging, renameOnRelease;
 
     /// <summary>Runs the platform drag. Desktop checks replace it because the headless platform has no drag source.</summary>
     internal Func<PointerPressedEventArgs, IDataTransfer, DragDropEffects, Task<DragDropEffects>> Run { get; set; } = DragDrop.DoDragDropAsync;
 
-    public FileDrag(ListBox list, Func<Entry[], Task<IDataTransfer?>> package)
+    public FileDrag(ListBox list, Func<Entry[], Task<IDataTransfer?>> package, Action<ListBox, Entry> rename)
     {
         this.list = list;
         this.package = package;
+        this.rename = rename;
         list.AddHandler(InputElement.PointerPressedEvent, Press, RoutingStrategies.Tunnel);
         list.AddHandler(InputElement.PointerMovedEvent, Move, RoutingStrategies.Tunnel);
         list.AddHandler(InputElement.PointerReleasedEvent, Release, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -50,6 +52,9 @@ internal sealed class FileDrag
         press = e;
         pressed = entry;
         start = e.GetPosition(list);
+        renameOnRelease = e.ClickCount == 1 && e.KeyModifiers == KeyModifiers.None &&
+            row.IsSelected && list.Selection.Count == 1 && !entry.IsArchiveMember &&
+            source is TextBlock label && label.Classes.Contains("file-name");
         // Explorer keeps a multiple selection on press so the whole selection can be dragged. A click without a drag
         // still selects only that row when the button is released.
         if (e.KeyModifiers == KeyModifiers.None && row.IsSelected && list.Selection.Count > 1)
@@ -74,6 +79,7 @@ internal sealed class FileDrag
     {
         if (press == null || dragging || e.Pointer != press.Pointer) return;
         if (collapse && pressed != null) list.SelectedItem = pressed;
+        if (renameOnRelease && pressed != null && e.InitialPressMouseButton == MouseButton.Left) rename(list, pressed);
         Reset();
     }
 
@@ -102,5 +108,6 @@ internal sealed class FileDrag
         press = null;
         pressed = null;
         collapse = false;
+        renameOnRelease = false;
     }
 }
