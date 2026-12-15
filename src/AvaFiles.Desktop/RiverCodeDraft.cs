@@ -7,7 +7,7 @@ namespace AvaFiles.Desktop;
 
 internal sealed record RiverCodeDraft(string Text, string? Repository)
 {
-    internal Uri Link => new("rivercode://new?prompt=" + Uri.EscapeDataString(Text) +
+    internal Uri Link(CodeAssistant app) => new(app.Scheme + "://new?prompt=" + Uri.EscapeDataString(Text) +
         (Repository == null ? "" : "&repo=" + Uri.EscapeDataString(Repository)));
 
     internal static async Task<RiverCodeDraft> Create(Entry entry)
@@ -58,12 +58,12 @@ internal sealed record RiverCodeDraft(string Text, string? Repository)
     internal static async Task<bool> Open(Uri link, Func<Uri, Task<bool>> launch)
     {
         if (OperatingSystem.IsLinux() &&
-            await Output("xdg-mime", null, "query", "default", "x-scheme-handler/rivercode") is { } handler &&
+            await Output("xdg-mime", null, "query", "default", "x-scheme-handler/" + link.Scheme) is { } handler &&
             string.IsNullOrWhiteSpace(handler)) return false;
         return await launch(link);
     }
 
-    static async Task<string?> Output(string command, string? folder, params string[] arguments)
+    internal static async Task<string?> Output(string command, string? folder, params string[] arguments)
     {
         var info = new ProcessStartInfo(command) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true };

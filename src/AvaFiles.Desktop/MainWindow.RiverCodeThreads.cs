@@ -8,13 +8,13 @@ using AvaFiles.Core;
 namespace AvaFiles.Desktop;
 
 /// <summary>
-/// Shows the River Code threads of the active pane's project in the middle of the status bar. Reading them starts River
-/// Code's CLI, a separate process, so it runs off the UI thread, one process at a time, only while this window is active,
+/// Shows the selected assistant's threads for the active pane. Its CLI runs off the UI thread,
+/// one process at a time, only while this window is active,
 /// and mostly from caches: which project a folder belongs to, and each project's threads.
 /// </summary>
 public partial class MainWindow
 {
-    internal static Func<IRiverCodeThreads?> DefaultRiverCodeThreads { get; set; } = () => RiverCodeCli.Find();
+    internal static Func<string, Task<(CodeAssistant? App, IRiverCodeThreads? Cli)>> ResolveAssistant { get; set; } = CodeAssistant.Resolve;
 
     /// <summary>How long a project's threads stay current: short while one works.</summary>
     internal static TimeSpan RiverMaxAge(RiverThreadList list) => list.Outcome switch
@@ -38,7 +38,7 @@ public partial class MainWindow
     IRiverCodeThreads? riverCode;
     readonly Dictionary<string, RiverPlace> riverPlaces = new(RiverPaths);
     readonly Dictionary<string, RiverProject> riverProjects = new(RiverPaths);
-    readonly CancellationTokenSource riverClosing = new();
+    CancellationTokenSource assistantSession = new();
     // List and message reads share one gate, so at most one River Code process runs.
     readonly SemaphoreSlim riverGate = new(1, 1);
     CancellationTokenSource? riverDelay, riverTip;
@@ -62,21 +62,45 @@ public partial class MainWindow
         RiverThreadsButton.GotFocus += (_, e) => LoadRiverTip(e.NavigationMethod is NavigationMethod.Tab or NavigationMethod.Directional);
         RiverThreadsButton.LostFocus += (_, _) => ToolTip.SetIsOpen(RiverThreadsButton, false);
         Activated += (_, _) => _ = RefreshRiverThreads(false, TimeSpan.FromSeconds(15));
-        Closed += (_, _) => { riverTimer?.Stop(); riverDelay?.Cancel(); riverTip?.Cancel(); riverClosing.Cancel(); };
-        RiverReady = StartRiverThreads();
+        Closed += (_, _) => { riverTimer?.Stop(); riverDelay?.Cancel(); assistantSession.Cancel(); };
+        LoadAssistant();
     }
 
     /// <summary>Looks for the t3 command on a worker: a PATH entry on a dead network share must not hold the window.</summary>
-    async Task StartRiverThreads()
+    async Task StartRiverThreads(string choice)
     {
-        IRiverCodeThreads? found;
-        try { found = await Task.Run(() => DefaultRiverCodeThreads()); }
-        catch (Exception) { return; }
-        if (found == null || riverClosing.IsCancellationRequested) return;
-        riverCode = found;
-        UpdatePreviewRiverCode();
+        assistantSession.Cancel();
+        assistantSession.Dispose();
+        assistantSession = new();
+        var token = assistantSession.Token;
+        riverTimer?.Stop();
+        riverDelay?.Cancel();
+        RiverMenu?.Hide();
+        RiverMenu = null;
+        ToolTip.SetIsOpen(RiverThreadsButton, false);
+        ToolTip.SetTip(RiverThreadsButton, null);
+        riverTipFor = null;
+        riverRetryAt = default;
+        riverPlaces.Clear();
+        riverProjects.Clear();
+        riverFolder = null;
+        riverCode = null;
+        assistant = null;
+        ShowRiverThreads();
+        UpdateAssistantCommands();
+        if (choice == "disabled") return;
+        try
+        {
+            var found = await Task.Run(() => ResolveAssistant(choice), token);
+            if (token.IsCancellationRequested) return;
+            (assistant, riverCode) = found;
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception ex) { if (!token.IsCancellationRequested) Status.Text = ex.Message; return; }
+        UpdateAssistantCommands();
+        if (riverCode == null) return;
         // The tick does nothing while the window is inactive. Otherwise it compares times unless a reply is due.
-        riverTimer = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, (_, _) =>
+        riverTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, (_, _) =>
         {
             if (IsActive) _ = RefreshRiverThreads(false);
         });
@@ -131,7 +155,7 @@ public partial class MainWindow
     /// </summary>
     internal async Task RefreshRiverThreads(bool force, TimeSpan? maxAge = null)
     {
-        if (riverCode == null || riverFolder is not { } folder) { ShowRiverThreads(); return; }
+        if (riverCode is not { } cli || riverFolder is not { } folder) { ShowRiverThreads(); return; }
         var now = DateTime.UtcNow;
         if (!force && (!IsActive || now < riverRetryAt)) { ShowRiverThreads(); return; }
         string? key = null, projectId = null;
@@ -146,11 +170,12 @@ public partial class MainWindow
         }
         if (!riverGate.Wait(0)) return;
         RiverThreadList list;
-        try { list = await Task.Run(() => riverCode.List(folder, projectId, riverClosing.Token)); }
+        var token = assistantSession.Token;
+        try { list = await Task.Run(() => cli.List(folder, projectId, token), token); }
         catch (OperationCanceledException) { return; }
         catch (Exception) { list = RiverThreadList.Unavailable; }
         finally { riverGate.Release(); }
-        if (riverClosing.IsCancellationRequested) return;
+        if (token.IsCancellationRequested) return;
         now = DateTime.UtcNow;
         switch (list.Outcome)
         {
@@ -202,7 +227,7 @@ public partial class MainWindow
                 RiverThreadStatus.Classes.Set(name, kind == name);
             }
             string more = riverShown.Count > 1 ? $", and {riverShown.Count - 1} more" : "";
-            AutomationProperties.SetName(RiverThreadsButton, $"River Code thread: {first.Title}, {state}{more}");
+            AutomationProperties.SetName(RiverThreadsButton, $"{assistant?.Name} thread: {first.Title}, {state}{more}");
             if (riverTipFor != (first.Id, first.Updated))
             {
                 riverTipFor = null;
@@ -223,7 +248,7 @@ public partial class MainWindow
         string text = $"{thread.Title}\n{state}{(thread.Model is { } model ? " · " + model : "")}";
         if (message is { Length: > 0 })
             text += "\n\n" + (message.Length > 400 ? message[..400].TrimEnd() + "…" : message);
-        return text + (riverShown.Count > 1 ? $"\n\nChoose from {riverShown.Count} threads" : "\n\nOpen in River Code");
+        return text + (riverShown.Count > 1 ? $"\n\nChoose from {riverShown.Count} threads" : $"\n\nOpen in {assistant?.Name}");
     }
 
     /// <summary>
@@ -250,21 +275,21 @@ public partial class MainWindow
     async void LoadRiverTip(bool show)
     {
         if (show) ToolTip.SetIsOpen(RiverThreadsButton, true);
-        if (riverCode == null || riverShown is not [var first, ..] || riverTipFor == (first.Id, first.Updated)) return;
+        if (riverCode is not { } cli || riverShown is not [var first, ..] || riverTipFor == (first.Id, first.Updated)) return;
         var key = (first.Id, first.Updated);
         riverTipFor = key;
         riverTip?.Cancel();
-        var request = riverTip = CancellationTokenSource.CreateLinkedTokenSource(riverClosing.Token);
+        var request = riverTip = CancellationTokenSource.CreateLinkedTokenSource(assistantSession.Token);
         string? message;
         try
         {
             await riverGate.WaitAsync(request.Token);
-            try { message = await Task.Run(() => riverCode.LastMessage(first.Id, request.Token)); }
+            try { message = await Task.Run(() => cli.LastMessage(first.Id, request.Token)); }
             finally { riverGate.Release(); }
         }
         catch (Exception)
         {
-            if (riverTipFor == key) riverTipFor = null;
+            if (riverTip == request && riverTipFor == key) riverTipFor = null;
             return;
         }
         if (!request.IsCancellationRequested && riverTipFor == key && riverShown is [var still, ..] && still.Id == first.Id)
@@ -288,14 +313,15 @@ public partial class MainWindow
     Choice[] RiverThreadChoices()
     {
         var now = DateTimeOffset.UtcNow;
-        return riverShown.Select(thread => new Choice($"River Code thread: {thread.Title} · {thread.Describe(now)}", () => OpenRiverThread(thread))).ToArray();
+        return riverShown.Select(thread => new Choice($"{assistant?.Name} thread: {thread.Title} · {thread.Describe(now)}", () => OpenRiverThread(thread))).ToArray();
     }
 
     async void OpenRiverThread(RiverThread thread)
     {
+        if (assistant is not { } app || !riverShown.Contains(thread)) return;
         bool opened;
         try { opened = thread.Link != null && await OpenRiverCode(new Uri(thread.Link)); }
         catch (Exception) { opened = false; }
-        Status.Text = opened ? $"Opened “{thread.Title}” in River Code." : "Could not open the thread in River Code.";
+        if (assistant == app) Status.Text = opened ? $"Opened “{thread.Title}” in {app.Name}." : $"Could not open the thread in {app.Name}.";
     }
 }

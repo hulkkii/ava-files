@@ -104,6 +104,13 @@
                 ToolTip.Tip="Let the Windows 11 Mica backdrop, tinted by the wallpaper, show through the title bar, sidebar, and status bar"/>
       <MenuItem Name="MaterialAcrylic" Header="Acrylic · frosted glass" ToggleType="Radio" GroupName="Material" IsVisible="False" Click="ChooseMaterial"
                 ToolTip.Tip="Blur whatever is behind the window through the chrome and, more faintly, the panes"/>
+      <Separator/>
+      <MenuItem Header="Coding assistant" Name="AssistantMenu">
+       <MenuItem Name="AssistantAuto" Header="Auto" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant" ToolTip.Tip="Prefer River Code when both apps are installed"/>
+       <MenuItem Name="AssistantRiver" Header="River Code" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant"/>
+       <MenuItem Name="AssistantT3" Header="T3 Code" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant"/>
+       <MenuItem Name="AssistantDisabled" Header="Disabled" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant"/>
+      </MenuItem>
       <MenuItem Name="EverythingOption" Header="Use Everything" ToggleType="CheckBox" IsVisible="False" Click="ChooseEverything"
                 ToolTip.Tip="Enable the indexed-drive picker and PDF and Office search through the Windows Everything client"/>
       <Separator Name="WinESeparator" IsVisible="False"/>
@@ -348,8 +355,7 @@
       </Panel>
       <Grid Name="PreviewFooter" Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" Margin="8,4">
        <TextBlock Name="PreviewStatus" VerticalAlignment="Center" FontSize="11" Classes="muted" TextTrimming="CharacterEllipsis"/>
-       <Button Name="PreviewAskRiverCode" Grid.Column="1" Classes="quiet" Content="Ask in River Code" IsVisible="False"
-               AutomationProperties.Name="Ask in River Code" ToolTip.Tip="Open an editable draft about this item in River Code" Click="AskAboutPreview"/>
+       <Button Name="PreviewAskRiverCode" Grid.Column="1" Classes="quiet" IsVisible="False" Click="AskAboutPreview"/>
        <Button Name="ExternalOpen" Grid.Column="2" Classes="quiet" Content="Open file" ToolTip.Tip="Open in the system-associated application (Ctrl+Enter)" Click="OpenExternal"/>
        <Button Name="RevealButton" Grid.Column="3" Classes="quiet" Content="Show in folder" IsVisible="False" Click="Reveal"/>
       </Grid>

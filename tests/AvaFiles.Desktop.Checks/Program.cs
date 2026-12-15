@@ -14,7 +14,7 @@ if (args.FirstOrDefault() == "--everything-live")
     Environment.ExitCode = EverythingLiveCheck.Run(args);
     return;
 }
-if (args.FirstOrDefault() == "--river-code-live")
+if (args.FirstOrDefault() is "--river-code-live" or "--t3-code-live")
 {
     Environment.ExitCode = RiverCodeLiveCheck.Run(args);
     return;
@@ -64,8 +64,9 @@ try
     MainWindow.ShellOpen = _ => { };
     // Everything is used automatically when it runs, so keep checks away from a real client on this machine.
     MainWindow.DefaultEverythingIndex = () => null;
-    // River Code threads come from a real t3 command when one is installed. Checks use a fake.
-    MainWindow.DefaultRiverCodeThreads = () => null;
+    // No installed assistant by default. A manual selection can still open drafts without a CLI.
+    MainWindow.ResolveAssistant = choice => Task.FromResult<(CodeAssistant?, IRiverCodeThreads?)>(
+        (choice == "rivercode" ? CodeAssistant.River : null, null));
     RenameChecks.Run(Wait, Check, args.Length == 1 ? args[0] : null);
     FileMenuChecks.Run(root, settingsHome.FullName, Wait, Check, args.Length == 1 ? args[0] : null);
     ArchiveChecks.Run(root, settingsHome.FullName, Wait, Check);
@@ -337,10 +338,12 @@ static void CheckDeveloperWorkflow(MainWindow window, string root)
     Check(RiverCodeDraft.GitHubRepository("https://example:secret@github.com/team/app.git") == "team/app" &&
         RiverCodeDraft.GitHubRepository("ssh://git@github.com/team/app.git") == "team/app" &&
         RiverCodeDraft.GitHubRepository("https://github.com.invalid/team/app") == null, "GitHub remote normalization");
-    var encoded = new RiverCodeDraft("Explain α & #1? a+b", null).Link;
+    var encoded = new RiverCodeDraft("Explain α & #1? a+b", null).Link(CodeAssistant.River);
     Check(encoded.Query == "?prompt=" + Uri.EscapeDataString("Explain α & #1? a+b") && encoded.Fragment.Length == 0,
         "draft prompt safely encoded without repository");
     Uri? opened = null;
+    Find<MenuItem>("AssistantRiver").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+    Wait(() => window.RiverReady.IsCompleted);
     window.OpenRiverCode = uri => { opened = uri; return Task.FromResult(true); };
     void Ask(ListBox pane) => pane.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Ask in River Code"))
         .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -409,6 +412,7 @@ static void CheckDeveloperWorkflow(MainWindow window, string root)
     Ask(other);
     Wait(() => opened != null);
     Check(Uri.UnescapeDataString(opened!.Query).Contains("dest/MainWindow.Preview.cs"), "right pane draft uses its selection");
+    Find<MenuItem>("AssistantAuto").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
     string move = Path.Combine(src, "cut me.txt");
     File.WriteAllText(move, "cut");
     Wait(() => list.Items.OfType<Entry>().Any(e => e.FullPath == move));

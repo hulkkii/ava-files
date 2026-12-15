@@ -18,8 +18,10 @@ static class RiverCodeThreadChecks
 
         var fixture = Directory.CreateTempSubdirectory("ava-river-");
         var fake = new FakeRiver();
-        var previous = MainWindow.DefaultRiverCodeThreads;
-        MainWindow.DefaultRiverCodeThreads = () => fake;
+        var previous = MainWindow.ResolveAssistant;
+        var t3 = new FakeRiver();
+        MainWindow.ResolveAssistant = choice => Task.FromResult<(CodeAssistant?, IRiverCodeThreads?)>(
+            choice == "t3code" ? (CodeAssistant.T3, t3) : (CodeAssistant.River, fake));
         MainWindow? window = null;
         try
         {
@@ -179,11 +181,75 @@ static class RiverCodeThreadChecks
             _ = window.RefreshRiverThreads(true);
             wait(() => fake.Asked.Last() == (outside, null), "the outside folder is asked about");
             check(!button.IsVisible && window.RiverThreadsShown.Count == 0, "no project shows nothing");
+
+            Open(project, "return to the project before switching apps");
+            files.SelectedItem = files.Items.OfType<Entry>().Single(entry => entry.Name == "readme.md");
+            ViewChecks.SetPreview(window, true);
+            t3.Reply = (_, _) => RiverThreadList.Parse($$"""
+                [{"threadId":"t3-1","title":"Review release notes","status":"running","waitingForInput":true,
+                  "link":"https://app.t3.codes/threads/local%3A1/t3-1","updatedAt":"{{now:O}}"}]
+                """, CodeAssistant.T3);
+            var view = Find<Button>("ViewButton");
+            var menu = Find<MenuItem>("AssistantMenu");
+            view.Focus();
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            wait(() => view.Flyout!.IsOpen && menu.Bounds.Width > 0, "View contains the coding assistant submenu");
+            menu.IsSubMenuOpen = true;
+            var chooseT3 = Find<MenuItem>("AssistantT3");
+            wait(() => chooseT3.Bounds.Width > 0 && chooseT3.IsEffectivelyVisible, "assistant choices are visible");
+            window.UpdateLayout();
+            if (capture != null) ViewChecks.Save(window, capture, "assistant-menu");
+            check(Find<MenuItem>("AssistantAuto").IsChecked, "the default is Auto");
+            var target = chooseT3.TranslatePoint(new Point(chooseT3.Bounds.Width / 2, chooseT3.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(target);
+            window.MouseDown(target, MouseButton.Left);
+            window.MouseUp(target, MouseButton.Left);
+            wait(() => window.RiverReady.IsCompleted && Equals(ask.Content, "Ask in T3 Code"), "T3 Code replaces River Code in the preview");
+            check(!window.RiverThreadsShown.Any(t => t.Id == "t-done"), "switching clears the other app's cached threads");
+            _ = window.RefreshRiverThreads(true);
+            wait(() => button.IsVisible && Find<TextBlock>("RiverThreadStatus").Text == "needs input", "T3 flags a running thread that needs input");
+            if (capture != null) ViewChecks.Save(window, capture, "preview-t3-code");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            wait(() => opened.Last().AbsoluteUri == "t3code://threads/local%3A1/t3-1", "T3 hosted thread URLs open in its desktop app");
+            foreach (var list in new[] { files, Find<ListBox>("OtherFiles") })
+                check(list.ContextMenu!.Items.OfType<MenuItem>().Any(item => item.IsVisible && Equals(item.Header, "Ask in T3 Code")),
+                    "both file menus follow the chosen assistant");
+            Find<MenuItem>("LightTheme").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            window.Width = 860;
+            wait(() => Equals(ask.Content, "Ask") && AutomationProperties.GetName(ask) == "Ask in T3 Code", "compact preview names T3 Code");
+            if (capture != null) ViewChecks.Save(window, capture, "preview-t3-code-compact");
+            files.Focus();
+            window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.Control);
+            Find<TextBox>("PickerQuery").Text = ">ask";
+            wait(() => picker.SelectedItem?.ToString() == "Ask in T3 Code", "the picker offers T3 Code");
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            wait(() => opened.Last().Scheme == "t3code" && opened.Last().Query == opened[0].Query, "the T3 draft keeps the same file reference");
+
+            var reopened = new MainWindow(project, Path.Combine(fixture.FullName, "settings"));
+            reopened.Show();
+            try
+            {
+                wait(() => reopened.RiverReady.IsCompleted, "saved assistant loaded");
+                check(reopened.FindControl<MenuItem>("AssistantT3")!.IsChecked, "a new window remembers T3 Code");
+            }
+            finally { reopened.Close(); }
+            t3.Delay = TimeSpan.FromMilliseconds(150);
+            var oldRefresh = window.RefreshRiverThreads(true);
+            wait(() => t3.Running > 0, "T3 Code is refreshing");
+            Find<MenuItem>("AssistantDisabled").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            wait(() => oldRefresh.IsCompleted, "the previous refresh finishes");
+            check(!ask.IsVisible && !button.IsVisible && window.RiverThreadsShown.Count == 0, "Disabled removes preview and status actions");
+            int before = t3.Calls;
+            _ = window.RefreshRiverThreads(true);
+            check(t3.Calls == before && !files.ContextMenu!.Items.OfType<MenuItem>().Any(i => i.IsVisible && i.Header?.ToString()?.StartsWith("Ask in ") == true),
+                "Disabled makes no CLI calls and hides the file command");
+            Find<MenuItem>("AssistantRiver").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            wait(() => window.RiverReady.IsCompleted && AutomationProperties.GetName(ask) == "Ask in River Code", "switch back to River Code");
         }
         finally
         {
             window?.Close();
-            MainWindow.DefaultRiverCodeThreads = previous;
+            MainWindow.ResolveAssistant = previous;
             fixture.Delete(true);
         }
     }
@@ -206,7 +272,7 @@ static class RiverCodeThreadChecks
               {"threadId":"k","projectId":"p1","title":"Forked","status":"waiting","parentThreadId":"a","relationshipToParent":"fork","updatedAt":"{{Stamp(TimeSpan.FromMinutes(2))}}"}
             ]
             """;
-        var list = RiverThreadList.Parse(json);
+        var list = RiverThreadList.Parse(json, CodeAssistant.River);
         check(list.Outcome == RiverListOutcome.Threads && list.Threads.Select(t => t.Id).SequenceEqual(["a", "b", "c", "d", "e", "i", "j", "k"]) &&
               list.ProjectId == "p1", "settled, snoozed and subagent threads are skipped, forks stay, and the project id is read");
         var relevant = list.Relevant(now);
@@ -216,9 +282,11 @@ static class RiverCodeThreadChecks
               relevant[5].Describe(now) == "failed · 2 h ago" && relevant[3].Describe(now) == "brand new · 3 min ago" && relevant[3].Title == "Untitled thread",
             "thread states read as words");
         check(relevant[5].Link == null, "only rivercode links are kept");
+        var foreign = RiverThreadList.Parse(json, CodeAssistant.T3);
+        check(foreign.Threads.All(thread => thread.Link == null), "T3 cannot open links for a different application");
         check(MainWindow.RiverMaxAge(list) == TimeSpan.FromSeconds(15) && MainWindow.RiverMaxAge(new(RiverListOutcome.Threads, [list.Threads[2]])) == TimeSpan.FromMinutes(2) &&
               MainWindow.RiverMaxAge(RiverThreadList.NoProject) == TimeSpan.FromMinutes(10), "working threads are checked more often");
-        check(RiverThreadList.Parse("{\"error\":\"x\"}").Outcome == RiverListOutcome.Unavailable, "an unexpected reply reads as unavailable");
+        check(RiverThreadList.Parse("{\"error\":\"x\"}", CodeAssistant.River).Outcome == RiverListOutcome.Unavailable, "an unexpected reply reads as unavailable");
     }
 
     /// <summary>Runs a stand-in t3 from T3CODE_HOME: the folder goes in as the working folder, so cmd.exe never parses it.</summary>
@@ -251,7 +319,9 @@ static class RiverCodeThreadChecks
                 File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
             Environment.SetEnvironmentVariable("T3CODE_HOME", home.FullName);
-            var cli = RiverCodeCli.Find() ?? throw new Exception("The test t3 command was not found.");
+            var auto = Task.Run(() => CodeAssistant.Resolve("auto")).GetAwaiter().GetResult();
+            check(auto.App == CodeAssistant.River && auto.Cli is RiverCodeCli, "Auto prefers the River Code launcher");
+            var cli = RiverCodeCli.Find(CodeAssistant.River) ?? throw new Exception("The test t3 command was not found.");
             check(cli.Command.StartsWith(bin, StringComparison.OrdinalIgnoreCase), "the t3 command is found in T3CODE_HOME");
 
             string folder = Directory.CreateDirectory(Path.Combine(home.FullName, "R&D 100% (x)")).FullName;
@@ -274,6 +344,21 @@ static class RiverCodeThreadChecks
                 new System.Text.UTF8Encoding(false));
             check(Task.Run(() => cli.LastMessage("x1", default)).GetAwaiter().GetResult() == "Valmis – kaikki läpi.", "the latest message is read as UTF-8");
             check(Task.Run(() => cli.LastMessage("x1 & calc", default)).GetAwaiter().GetResult() == null, "a thread id outside the id pattern isn't passed to t3");
+
+            string launcher = cli.Command;
+            File.WriteAllText(launcher, File.ReadAllText(launcher).Replace("River Code", "T3 Code"));
+            File.Delete(Path.Combine(bin, "list.json"));
+            var t3 = RiverCodeCli.Find(CodeAssistant.T3) ?? throw new Exception("T3 Code launcher not found");
+            check(t3.Command == launcher && Task.Run(() => t3.List(folder, null, default)).GetAwaiter().GetResult().Outcome == RiverListOutcome.NoProject,
+                "T3 Code resolves its own launcher and missing-project message");
+            string threadId = $"thread:project:{Guid.NewGuid()}:{Guid.NewGuid()}";
+            string link = "t3code://threads/e/" + Uri.EscapeDataString(threadId);
+            File.WriteAllText(Path.Combine(bin, "list.json"), $$"""
+                [{"threadId":"{{threadId}}","title":"T3","status":"running","link":"{{link}}","updatedAt":"2026-12-04T10:00:00Z"}]
+                """);
+            check(Task.Run(() => t3.List(folder, null, default)).GetAwaiter().GetResult().Threads.Single().Link == link &&
+                Task.Run(() => t3.LastMessage(threadId, default)).GetAwaiter().GetResult() == "Valmis – kaikki läpi." &&
+                Args() == $"thread show {threadId} --messages 1 --json", "T3 reads messages for a project thread with a compound id");
         }
         finally
         {

@@ -126,7 +126,6 @@ public partial class MainWindow : Window
         };
         InitializeSearchFilters();
         InitializeCommandBarFit();
-        InitializeRiverThreads();
         OtherAddress.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) UpdateAcrossButtons(); };
         OtherFiles.AddHandler(PointerPressedEvent, SelectContextItem, RoutingStrategies.Tunnel);
         var otherPreviewDiff = Menu("Preview Git diff   Ctrl+D", () => OpenSelectedGitDiff(true));
@@ -137,13 +136,14 @@ public partial class MainWindow : Window
             Menu("Delete…", () => DeleteItems(OtherSelection, permanent: false)) };
         var otherContext = new ContextMenu { ItemsSource = (MenuItem[]) [
             Menu("Open", OpenOther), otherPreviewDiff, Menu("Compare files", () => CompareFiles(true)),
-            Menu("Ask in River Code", () => AskInRiverCode(true)), .. FileUsersMenu(true), ..otherPhysical] };
+            AssistantCommand(Menu(AskLabel, () => AskInRiverCode(true))), .. FileUsersMenu(true), ..otherPhysical] };
         AttachFileMenu(OtherFiles, otherContext, () =>
         {
             otherPreviewDiff.IsVisible = GitDiffEntry(OtherFiles) != null;
             bool physical = !OtherSelection.Any(entry => entry.IsArchiveMember);
             foreach (var action in otherPhysical) action.IsVisible = physical;
         }, OtherFolderMenu = FolderMenu(true, out var updateOtherFolderMenu), () => OtherReady ? otherFolder : null, updateOtherFolderMenu);
+        InitializeRiverThreads();
         Query.PropertyChanged += (_, change) =>
         {
             if (change.Property != TextBox.TextProperty) return;

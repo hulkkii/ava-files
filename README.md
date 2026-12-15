@@ -83,11 +83,15 @@ For repo-wide search, choose **Filters → Changed files**, or enable **Changed 
 
 Right-click a file or folder in either pane and choose **Who is using this?**, or press **Ctrl+P** and type `>who`. Ava Files lists the programs that hold it open, with their process IDs and window titles. **Show window** brings a program's window to the front, for example an installer still waiting behind other windows. When a move, rename, delete or open fails because a file is in use, the same list opens with the error. On Windows the list comes from Restart Manager, as in File Explorer's "File In Use" dialog, and needs no administrator rights. On Linux it comes from `/proc`, which shows only your own processes without root. A folder is checked through its first 2,000 files.
 
-### Ask in River Code
+### Ask in River Code or T3 Code
 
-Right-click a file, folder or search hit in either pane and choose **Ask in River Code**, or press **Ctrl+P** and type `>ask`. When Ava Files finds River Code, the preview pane also offers **Ask in River Code**. Ava Files opens an editable draft through the registered `rivercode://` handler. Search hits include their line number. For a GitHub repository, the draft uses the repo-relative path and identifies the repo (preferring the `origin` remote). Elsewhere it includes the local path. ZIP members include their path inside the archive. You decide when to send the draft. If the handler is unavailable, choose **Copy prompt** to put the draft text on the clipboard.
+Choose **View → Coding assistant**. **Auto** prefers River Code when both apps are installed. Select **River Code** or **T3 Code** to use that app exclusively, or **Disabled** to hide the commands and stop background checks. New windows remember the choice.
 
-When the active pane's folder belongs to a River Code project, the middle of the status bar shows its most relevant thread. A thread waiting for your input comes first, then running threads, then threads that stopped in the last day. Settled, snoozed and subagent threads are left out. Click the thread to open it in River Code, or choose from the list when there are several. **Ctrl+P** `>thread` lists them too. Hover over or focus the thread to read its latest message. Ava Files reads the threads through River Code's `t3` command, found in `T3CODE_HOME\bin` (by default `~/.river-code/bin`) or on `PATH`. It runs the command in the background at low priority and only while the window is active. It checks every 15 seconds while a thread works and every 2 minutes otherwise. It looks up each folder's project once, shows a subfolder through its parent's project in the meantime, and then reads the project's threads by its id. Without River Code, or with its server stopped, the status bar shows nothing.
+Right-click a file, folder or search hit in either pane and choose **Ask in River Code** or **Ask in T3 Code**. You can also use the preview button or press **Ctrl+P** and type `>ask`. Ava Files opens an editable draft through the selected app's `rivercode://` or `t3code://` handler. Search hits include their line number. For a GitHub repository, the draft uses the repo-relative path and identifies the repo (preferring the `origin` remote). Elsewhere it includes the local path. ZIP members include their path inside the archive. You decide when to send the draft. If the handler is unavailable, choose **Copy prompt** to put the draft text on the clipboard.
+
+When the active pane's folder belongs to a project, the middle of the status bar shows its most relevant thread. A thread waiting for your input comes first, then running threads, then threads that stopped in the last day. Settled, snoozed and subagent threads are left out. Click the thread to open it in the chosen app, or choose from the list when there are several. **Ctrl+P** `>thread` lists them too. Hover over or focus the thread to read its latest message.
+
+Threads require a running server and a recent `t3` command with `thread list` and `thread show`. Older desktop apps may only support drafts. Ava Files looks in `T3CODE_HOME/bin`, the app's default folder (`~/.river-code/bin` or `~/.t3/bin`), `PATH` and `~/.local/bin`. It checks in the background at low priority while the window is active, every 15 seconds while a thread works and every 2 minutes otherwise. It caches the project for each folder and reads its threads by project ID.
 
 ### Compare files
 
@@ -179,10 +183,11 @@ On Windows, run the live Everything check against a uniquely named indexed file 
 dotnet run --project tests/AvaFiles.Desktop.Checks -c Release -- --everything-live "C:\Projects\release-notes.pdf" "migration guide"
 ```
 
-The desktop checks read River Code threads from a fake provider and a stand-in `t3` command. With River Code running, the live check reads a real project's threads:
+The desktop checks use simulated providers and stand-in commands for both assistants. With the corresponding app running, use its live check to read a real project's threads.
 
 ```powershell
 dotnet run --project tests/AvaFiles.Desktop.Checks -c Release -- --river-code-live "C:\Projects\my-app"
+dotnet run --project tests/AvaFiles.Desktop.Checks -c Release -- --t3-code-live "C:\Projects\my-app"
 ```
 
 ## Run the performance benchmark

@@ -103,7 +103,7 @@ public partial class MainWindow
                     new("Compare files", () => CompareFiles(other, Items())),
                     new("Rename", () => RenameEntries(Items(), tree ? null : other ? OtherFiles : Files)),
                     new("Preview Git diff", () => { if (tree) OpenFolderTreeDiff(); else OpenSelectedGitDiff(other); }),
-                    new("Ask in River Code", () => AskInRiverCode(Current())),
+                    .. assistant == null ? Array.Empty<Choice>() : [new Choice(AskLabel, () => AskInRiverCode(Current()))],
                     .. fileLocks == null ? Array.Empty<Choice>() : [new Choice("Who is using this?", () => ShowEntryFileUsers(Items()))],
                     .. RiverThreadChoices(),
                     new("Open in editor at line", () => EditEntry(Current())),

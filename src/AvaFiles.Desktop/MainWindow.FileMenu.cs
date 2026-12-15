@@ -138,7 +138,7 @@ public partial class MainWindow
         };
         return new ContextMenu { ItemsSource = (MenuItem[]) [
             Command("Open", () => { if (Current() is { } entry) OpenEntry(entry, fromFolderTree: folderTree); }), diff,
-            Command("Compare files", () => CompareFiles(false, Items())), Command("Ask in River Code", () => AskInRiverCode(Current())),
+            Command("Compare files", () => CompareFiles(false, Items())), AssistantCommand(Command(AskLabel, () => AskInRiverCode(Current()))),
             Command("Open containing folder", () => RevealInFolder(Current())),
             Command("Copy relative path and line   Ctrl+Shift+C", () => CopyEntryLocation(Current(), tab.Folder)),
             .. (fileLocks == null ? Array.Empty<MenuItem>() : [Command("Who is using this?", () => ShowEntryFileUsers(Items()))]), .. physical] };

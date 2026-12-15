@@ -1,18 +1,19 @@
 using AvaFiles.Desktop;
 
-/// <summary>Reads the threads of a real River Code project through the installed t3 command.</summary>
+/// <summary>Reads the threads of a real project through the selected app's t3 command.</summary>
 internal static class RiverCodeLiveCheck
 {
     internal static int Run(string[] args)
     {
+        var app = args[0] == "--t3-code-live" ? CodeAssistant.T3 : CodeAssistant.River;
         if (args.Length != 2 || !Directory.Exists(args[1]))
         {
-            Console.Error.WriteLine("Pass --river-code-live <folder inside a River Code project>, with River Code running.");
+            Console.Error.WriteLine($"Pass {args[0]} <project folder> with {app.Name} running.");
             return 2;
         }
-        if (RiverCodeCli.Find() is not { } cli)
+        if (RiverCodeCli.Find(app) is not { } cli)
         {
-            Console.Error.WriteLine("No t3 command in T3CODE_HOME, ~/.river-code/bin or PATH.");
+            Console.Error.WriteLine($"No {app.Name} command in T3CODE_HOME, ~/{app.Home}/bin or PATH.");
             return 1;
         }
         var started = System.Diagnostics.Stopwatch.StartNew();
@@ -30,6 +31,11 @@ internal static class RiverCodeLiveCheck
         foreach (var thread in list.Relevant(now)) Console.WriteLine($"  {thread.Title} · {thread.Describe(now)} · {thread.Link}");
         if (list.Threads.FirstOrDefault() is { } first)
         {
+            if (first.Link == null)
+            {
+                Console.Error.WriteLine($"Missing or unsupported {app.Name} thread link.");
+                return 1;
+            }
             string? message = cli.LastMessage(first.Id, default).GetAwaiter().GetResult();
             Console.WriteLine(message == null ? $"No latest message for {first.Title}." : $"Latest message of {first.Title}: {message[..Math.Min(message.Length, 120)]}");
         }
