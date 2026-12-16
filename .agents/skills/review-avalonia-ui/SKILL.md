@@ -5,7 +5,7 @@ description: Verify a visible Ava Files desktop change using Avalonia Headless s
 
 # Review an Ava Files UI change
 
-From the repository root, render fresh frames with the .NET 10 SDK and Git on PATH.
+From the repository root, render fresh frames with the .NET 11 SDK and Git on PATH.
 
 ```sh
 dotnet msbuild eng/verify.proj -p:CaptureScreenshots=true

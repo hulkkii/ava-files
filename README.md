@@ -8,7 +8,7 @@ Ava Files is an Avalonia desktop file explorer with recursive text search. Open 
 
 On Windows, run `AvaFiles-Setup-<version>-x64.exe`. It installs Ava Files for your account only, without administrator rights, into `%LOCALAPPDATA%\Programs\Ava Files`, and includes the .NET runtime. The installer adds Ava Files to the Start menu and an `ava-files` command to your PATH. It can also add **Open in Ava Files** to Explorer's folder menu. Uninstall it from **Settings → Apps**; your settings and pins in `%LOCALAPPDATA%\AvaFiles` stay.
 
-Alternatively, extract the Windows x64 release ZIP and run `AvaFiles.Desktop.exe`. The ZIP build requires the x64 .NET 10 runtime, version 10.0.4 or later in the 10.0 series.
+Alternatively, extract the Windows x64 release ZIP and run `AvaFiles.Desktop.exe`. The ZIP build requires the x64 .NET 11 runtime.
 
 ### Open Ava Files from another app
 
@@ -25,7 +25,7 @@ An app can check whether Ava Files is installed in any of these ways:
 - Read the default value of `HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\ava-files.exe`, which is the full path to `AvaFiles.Desktop.exe`.
 - Read `InstallLocation` and `DisplayVersion` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\AvaFiles`.
 
-To build and run from source, install the .NET 10 SDK and run this command from the project root. Append a folder path after `--` to choose the starting location.
+To build and run from source, install the .NET 11 SDK and run this command from the project root. Append a folder path after `--` to choose the starting location.
 
 ```sh
 dotnet run --project src/AvaFiles.Desktop
@@ -155,7 +155,7 @@ Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the syste
 
 ## Build and verify
 
-From the repository root with the .NET 10 SDK and Git on PATH, run the same Release build, core tests, and headless desktop checks as Windows and Linux CI.
+From the repository root with the .NET 11 SDK and Git on PATH, run the same Release build, core tests, and headless desktop checks as Windows and Linux CI.
 
 ```sh
 dotnet msbuild eng/verify.proj

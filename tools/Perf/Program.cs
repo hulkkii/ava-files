@@ -29,7 +29,10 @@ try
     Measure("Large log, regex", () => Count(logs, "^need.e$", true, true), 120);
     AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
         .WithInterFont().SetupWithoutStarting();
-    var window = new MainWindow(source);
+    var settings = root.CreateSubdirectory("settings").FullName;
+    // Assistant discovery can leave a CLI using the benchmark folder as its working directory.
+    File.WriteAllText(Path.Combine(settings, "coding-assistant.txt"), "disabled");
+    var window = new MainWindow(source, settings);
     window.Show();
     var files = window.FindControl<ListBox>("Files")!;
     var status = window.FindControl<TextBlock>("Status")!;
@@ -42,7 +45,7 @@ try
     }, 6000);
     window.Close();
 
-    window = new MainWindow(dense);
+    window = new MainWindow(dense, settings);
     window.Show();
     files = window.FindControl<ListBox>("Files")!;
     status = window.FindControl<TextBlock>("Status")!;
@@ -60,7 +63,7 @@ try
     string code = string.Concat(Enumerable.Repeat(line, 600));
     File.WriteAllText(Path.Combine(preview, "A.cs"), "// A\n" + code);
     File.WriteAllText(Path.Combine(preview, "B.cs"), "// B\n" + code);
-    window = new MainWindow(preview, root.CreateSubdirectory("settings").FullName);
+    window = new MainWindow(preview, settings);
     window.Show();
     files = window.FindControl<ListBox>("Files")!;
     var editor = window.FindControl<AvaloniaEdit.TextEditor>("CodeView")!;
