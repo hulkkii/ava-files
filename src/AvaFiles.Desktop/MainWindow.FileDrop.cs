@@ -156,22 +156,9 @@ public partial class MainWindow
         // An explicit Ctrl or Shift is never swapped for the other effect.
         if ((e.KeyModifiers & KeyModifiers.Control) != 0) return allowed & DragDropEffects.Copy;
         if ((e.KeyModifiers & KeyModifiers.Shift) != 0) return allowed & DragDropEffects.Move;
-        string? volume = Volume(folder);
-        var wanted = volume != null && paths.All(path => string.Equals(Volume(path), volume, comparison)) ? DragDropEffects.Move : DragDropEffects.Copy;
+        string? volume = FileActions.Volume(folder);
+        var wanted = volume != null && paths.All(path => string.Equals(FileActions.Volume(path), volume, comparison)) ? DragDropEffects.Move : DragDropEffects.Copy;
         return (allowed & wanted) != 0 ? wanted : allowed.HasFlag(DragDropEffects.Copy) ? DragDropEffects.Copy : allowed;
-    }
-
-    /// <summary>The mount point that holds a path. Every Unix path shares the root "/", so a drive root alone cannot tell volumes apart.</summary>
-    static string? Volume(string path)
-    {
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        try
-        {
-            return DriveInfo.GetDrives().Select(drive => drive.Name)
-                .Where(mount => path.StartsWith(mount, comparison) || string.Equals(Path.TrimEndingDirectorySeparator(mount), path, comparison))
-                .MaxBy(mount => mount.Length);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     async void DropInto(string folder, string[] paths, bool move)

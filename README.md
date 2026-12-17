@@ -59,7 +59,7 @@ Document search honors the folder, file pattern, hidden and ignored file setting
 
 Press **Ctrl+P** and type parts of a filename in order. For example, `mw prev` finds `MainWindow.Preview.cs`. The picker searches the current repo, or the current folder outside Git. Use the arrow keys and **Enter** to reveal a file. Type `>` for commands such as **Open terminal here** and **Split pane**, or press **Ctrl+Shift+P** to open the picker with commands listed. In the open picker, **Ctrl+Shift+P** switches to commands and keeps what you typed.
 
-Click **Split** to browse a second folder while keeping search results on the left. Both lists use your chosen row height. **Copy here** and **Move here** transfer the left selection to the right folder. Each list also has **Copy to other pane** and **Move to other pane** in its context menu. Use **Ctrl+X**, navigate to a different pane or tab, then press **Ctrl+V** to move local files. A cut takes effect when you paste in Ava Files. Existing destination names stop the transfer.
+Click **Split** to browse a second folder while keeping search results on the left. Both lists use your chosen row height. **Copy here** and **Move here** transfer the left selection to the right folder. Each list also has **Copy to other pane** and **Move to other pane** in its context menu. Use **Ctrl+X**, navigate to a different pane or tab, then press **Ctrl+V** to move local files. Press **Esc** in the file list to cancel a pending cut.
 
 ### Use the terminal
 
@@ -129,7 +129,13 @@ Select a source file in the open pane to see a read-only AvaloniaEdit preview wi
 
 Refresh, New folder, and expand or restore preview use outline icons. Hover one to see its name and shortcut. Screen readers announce the same name, which follows the current state, such as **Restore preview**.
 
-Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the system file clipboard. **Move to…** opens a destination picker. Copies refuse name collisions and symbolic links. Directory moves use the operating system's rename operation and require a destination on the same volume. For a cross-volume folder transfer, copy the folder, verify the destination, then delete the source. When a batch encounters an error, items already transferred stay at the destination.
+Use Ctrl or Shift to select multiple items. **Copy**, **Cut** and **Paste** use the system clipboard. **Move to…** opens a destination picker. You can move files and folders between drives. Canceling a batch leaves completed transfers in place.
+
+On Windows, Ava Files uses the Windows copy engine for local paths. Windows handles progress, cancellation and name conflicts for paste, drag and drop, **Move to…** and transfers between panes.
+
+On other platforms and for clipboard items without local paths, Ava Files shows progress and **Cancel** in the status bar. For a name conflict, skip the item, replace a regular file or cancel. The built-in copier does not merge folders or copy symbolic links. It stages each copy before replacing an existing file.
+
+When the built-in mover copies across drives, it checks each source file's size and modification time again before deleting it. If either changed, the source stays in place and Ava Files reports the conflict. Compare both versions before retrying.
 
 **Delete…** (Delete) requests confirmation. On Windows it requests the Recycle Bin, and Shift+Delete asks to delete permanently, as in Explorer. Linux and macOS use permanent deletion. Both panes support Delete and Shift+Delete.
 
@@ -149,7 +155,7 @@ Use Ctrl or Shift to select multiple items. **Copy** and **Paste** use the syste
 | Backspace | Back when the file list has focus |
 | Mouse back / forward buttons | Back / forward in the pane under the pointer |
 | Ctrl+Shift+N / F2 | Create a folder / rename the selection |
-| Ctrl+C / Ctrl+V | Copy / paste files |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste files |
 | Ctrl+J | Show, focus or hide the terminal |
 | F5 / Esc | Refresh folder / stop search or leave results |
 

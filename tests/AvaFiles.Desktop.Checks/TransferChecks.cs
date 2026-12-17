@@ -35,6 +35,21 @@ static class TransferChecks
                 check(!File.Exists(Path.Combine(destination, "large.bin")) && NoStage(), "canceled copy leaves nothing in the destination");
             }
 
+            // Exercise the cross-volume path even on machines with only one drive.
+            string original = Path.Combine(source, "edit.txt");
+            string copy = Path.Combine(destination, "edit.txt");
+            File.WriteAllText(original, "original");
+            File.SetLastWriteTimeUtc(original, written);
+            TransferProgress.AfterChunk = () => File.SetLastWriteTimeUtc(original, written.AddMinutes(1));
+            try { FileActions.MoveFileByCopy(original, copy, false, new TransferProgress(default)); throw new Exception("move hid an edit"); }
+            catch (IOException ex) when (ex.Message.Contains("changed during the move")) { }
+            finally { TransferProgress.AfterChunk = null; }
+            check(File.Exists(original) && File.ReadAllText(copy) == "original" && NoStage(), "move keeps a changed source");
+            File.WriteAllText(original, "updated");
+            FileActions.MoveFileByCopy(original, copy, true, null);
+            check(!File.Exists(original) && File.ReadAllText(copy) == "updated" && NoStage(), "move replaces the target and removes an unchanged source");
+            File.Delete(copy);
+
             // A file written during a move into an already copied folder stays in the source, and the move reports it.
             string tree = Directory.CreateDirectory(Path.Combine(fixture.FullName, "Tree")).FullName;
             Directory.CreateDirectory(Path.Combine(tree, "a"));

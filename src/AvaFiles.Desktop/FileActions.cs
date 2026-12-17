@@ -68,13 +68,24 @@ internal static class FileActions
     }
 
     /// <summary>Across volumes, finish the staged copy before replacing the target or deleting the source.</summary>
-    static void MoveFileByCopy(string source, string target, bool replace, TransferProgress? progress)
+    internal static void MoveFileByCopy(string source, string target, bool replace, TransferProgress? progress)
     {
         CheckTarget(source, target, replace);
-        CopyThroughStage(target, false, replace, payload => CopyItem(new FileInfo(source), payload, progress, null));
         var file = new FileInfo(source);
+        var state = (file.Length, file.LastWriteTimeUtc);
+        CopyThroughStage(target, false, replace, payload => CopyItem(file, payload, progress, null));
+        if (!RemoveIfUnchanged(file, state))
+            throw new IOException($"Copied to {target}, but {source} changed during the move and was kept.");
+    }
+
+    static bool RemoveIfUnchanged(FileInfo file, (long Length, DateTime Written) state)
+    {
+        file.Refresh();
+        if (!file.Exists || file.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+            state != (file.Length, file.LastWriteTimeUtc)) return false;
         if (file.Attributes.HasFlag(FileAttributes.ReadOnly)) file.Attributes &= ~FileAttributes.ReadOnly;
         file.Delete();
+        return true;
     }
 
     /// <summary>Bytes a transfer has to copy. A move within one volume is a rename and copies nothing.</summary>
@@ -108,8 +119,22 @@ internal static class FileActions
     }
 
     // Directory.Move rejects different drive letters before asking Windows.
-    static bool SameVolume(string source, string target) => !OperatingSystem.IsWindows() ||
-        string.Equals(Path.GetPathRoot(Path.GetFullPath(source)), Path.GetPathRoot(Path.GetFullPath(target)), StringComparison.OrdinalIgnoreCase);
+    static bool SameVolume(string source, string target) => Volume(source) is { } volume &&
+        string.Equals(volume, Volume(target), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    internal static string? Volume(string path)
+    {
+        path = Path.GetFullPath(path);
+        if (OperatingSystem.IsWindows()) return Path.GetPathRoot(path);
+        try
+        {
+            // Match whole path components so /mnt/data does not also match /mnt/database.
+            return DriveInfo.GetDrives().Select(drive => Path.TrimEndingDirectorySeparator(drive.Name))
+                .Where(mount => mount == "/" || path == mount || path.StartsWith(mount + "/", StringComparison.Ordinal))
+                .MaxBy(mount => mount.Length);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
 
     /// <summary>
     /// Moves a folder to another volume. The source is removed only after the whole copy is in place, and only the files
@@ -134,13 +159,8 @@ internal static class FileActions
                 left += RemoveCopied(directory, copied);
                 continue;
             }
-            if (child is FileInfo file && copied.TryGetValue(file.FullName, out var state) && state == (file.Length, file.LastWriteTimeUtc))
-            {
-                // Copied read-only files keep the attribute; clear it on the source so the delete can finish.
-                if (file.Attributes.HasFlag(FileAttributes.ReadOnly)) file.Attributes &= ~FileAttributes.ReadOnly;
-                file.Delete();
-            }
-            else left++;
+            if (child is not FileInfo file || !copied.TryGetValue(file.FullName, out var state) || !RemoveIfUnchanged(file, state))
+                left++;
         }
         if (left == 0)
         {
