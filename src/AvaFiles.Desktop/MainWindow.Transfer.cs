@@ -31,6 +31,8 @@ public partial class MainWindow
             await TransferWithWindows(folder, transfers, sources, move, refocusOther, action, done, moved, handle.Handle);
             return;
         }
+        List<(string Source, string Target)> recorded = [];
+        bool replaced = false;
         int skipped = 0, finished = 0, count = 0;
         bool canceled = false;
         PasteChoice? remainingChoice = null;
@@ -63,12 +65,16 @@ public partial class MainWindow
                         if (choice == PasteChoice.Skip) { skipped++; continue; }
                         if (cancel.IsCancellationRequested) { canceled = true; break; }
                         await Task.Run(() => PasteItem(source, file, target, move, replace: true, progress));
+                        replaced = true;
                     }
                 }
                 catch (OperationCanceledException) when (cancel.IsCancellationRequested) { canceled = true; break; }
+                if (source != null) recorded.Add((source, target));
                 finished++;
                 if (move) moved?.Invoke(source!);
             }
+            if (replaced || recorded.Count != finished) undoFiles.Clear();
+            else await Remember(move ? EditKind.Move : EditKind.Copy, recorded.ToArray());
         }, pending.Select(t => t.Source).OfType<string>().ToArray());
         transferCancel = cancel;
         transferTask = task;
@@ -109,7 +115,19 @@ public partial class MainWindow
         try
         {
             completed = await ChangeFiles(move ? "Moving… Windows shows progress for long transfers." : "Copying… Windows shows progress for long transfers.",
-                async () => aborted = await WindowsFileOperation.RunAsync(paths, folder, move, owner), paths);
+                async () =>
+                {
+                    // Explorer can merge, replace or generate new names in a conflict dialog.
+                    // Only record unambiguous transfers into previously vacant names.
+                    var pairs = paths.Select(p => (Source: p, Target: Path.Combine(folder, Path.GetFileName(p)))).ToArray();
+                    bool fresh = await Task.Run(() => pairs.Select(p => p.Target).Distinct(StringComparer.OrdinalIgnoreCase).Count() == pairs.Length &&
+                        pairs.All(p => !FileActions.TargetExists(p.Target)));
+                    aborted = await WindowsFileOperation.RunAsync(paths, folder, move, owner);
+                    if (fresh && !aborted && await Task.Run(() => pairs.All(p => FileActions.TargetExists(p.Target) &&
+                        (!move || !FileActions.TargetExists(p.Source)))))
+                        await Remember(move ? EditKind.Move : EditKind.Copy, pairs);
+                    else undoFiles.Clear();
+                }, paths);
         }
         finally { windowsTransferRunning = false; }
         if (move && moved != null)

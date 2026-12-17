@@ -52,7 +52,9 @@ public partial class MainWindow
     void SetActivePane(bool other, bool? folderTree = null)
     {
         bool changed = otherPaneActive != other;
+        bool follow = changed && FollowFolder.IsChecked;
         otherPaneActive = other;
+        if (follow && !Sidebar.IsKeyboardFocusWithin) BuildSidebar();
         if (folderTree is { } tree && folderTreeActive != tree)
         {
             folderTreeActive = tree;

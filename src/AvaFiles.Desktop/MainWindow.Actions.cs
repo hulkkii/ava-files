@@ -22,11 +22,17 @@ public partial class MainWindow
         if (renameEditor != null) return;
         bool ctrl = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
         if (Picker.IsVisible) { PickerShortcut(e); return; }
-        if (TerminalShortcut(e)) return;
+        if (TerminalShortcut(e) || SuggestionKey(e)) return;
         if (e.Key == Key.S && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Alt))
         {
             e.Handled = true;
             ShowSftp(otherPaneActive);
+            return;
+        }
+        if (ctrl && e.Key is Key.Z or Key.Y && (Files.IsKeyboardFocusWithin || OtherFiles.IsKeyboardFocusWithin || FolderContents.IsKeyboardFocusWithin))
+        {
+            e.Handled = true;
+            ReplayFiles(e.Key == Key.Y);
             return;
         }
         if (PinShortcut(e)) return;
@@ -244,11 +250,8 @@ public partial class MainWindow
         return await dialog.ShowDialog<string?>(this);
     }
 
-    Task<bool> ChangeFiles(string label, Action operation, IEnumerable<string>? involved = null) =>
-        ChangeFiles(label, () => Task.Run(operation), involved);
-
     /// <param name="involved">The files the operation touches, checked when it fails because one is in use. By default the primary selection as it was at the start.</param>
-    async Task<bool> ChangeFiles(string label, Func<Task> operation, IEnumerable<string>? involved = null)
+    async Task<bool> ChangeFiles(string label, Func<Task> operation, IEnumerable<string>? involved = null, bool replay = false)
     {
         if (busy) { Status.Text = "A file operation is already running."; return false; }
         string[] inUseCandidates = involved?.ToArray() ?? DiskPaths(Selected);
@@ -257,7 +260,11 @@ public partial class MainWindow
         Status.Text = label;
         string? failure = null;
         Exception? error = null;
-        try { await operation(); }
+        try
+        {
+            await operation();
+            if (!replay) redoFiles.Clear();
+        }
         catch (Exception ex) { failure = ex.Message; error = ex; }
         finally { busy = false; }
         if (version == viewVersion)
@@ -333,7 +340,11 @@ public partial class MainWindow
                 var client = await ConnectSftp(parent.Host, peerLifetime.Token);
                 await client.CreateNewDirectoryAsync(path, cancellationToken: peerLifetime.Token);
             }, []);
-        else await ChangeFiles("Creating folder…", () => FileActions.CreateFolder(folder, name));
+        else await ChangeFiles("Creating folder…", async () =>
+        {
+            await Task.Run(() => FileActions.CreateFolder(folder, name));
+            await Remember(EditKind.NewFolder, [("", FileActions.Child(folder, name))]);
+        });
     }
 
     void Rename(object? sender, RoutedEventArgs e) => RenameEntries(ActionSelection, otherPaneActive ? OtherFiles : folderTreeActive ? null : Files);
@@ -363,10 +374,14 @@ public partial class MainWindow
                 await client.RenameAsync(source.Path, target, peerLifetime.Token);
                 dest = new Sftp(source.Host, target).ToString();
             }, []);
-        else renamed = await ChangeFiles("Renaming…", () =>
+        else renamed = await ChangeFiles("Renaming…", async () =>
         {
             dest = FileActions.Child(Path.GetDirectoryName(entry.FullPath)!, name);
-            if (entry.Folder) Directory.Move(entry.FullPath, dest); else File.Move(entry.FullPath, dest);
+            await Task.Run(() =>
+            {
+                if (entry.Folder) Directory.Move(entry.FullPath, dest); else File.Move(entry.FullPath, dest);
+            });
+            await Remember(EditKind.Rename, [(entry.FullPath, dest)]);
         }, [entry.FullPath]);
         if (renamed && list != null && list.IsKeyboardFocusWithin && list.SelectedItem == null && dest != null)
         {
@@ -421,6 +436,7 @@ public partial class MainWindow
                     else File.Delete(path);
             });
         }, paths);
+        if (completed && !aborted) undoFiles.Clear();
         if (completed && aborted) Status.Text = "Delete canceled.";
     }
 

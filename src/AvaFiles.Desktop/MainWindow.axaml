@@ -400,6 +400,7 @@
       <MenuItem Name="MaterialAcrylic" Header="Acrylic · frosted glass" ToggleType="Radio" GroupName="Material" IsVisible="False" Click="ChooseMaterial"
                 ToolTip.Tip="Blur whatever is behind the window through the chrome and, more faintly, the panes"/>
       <Separator/>
+      <MenuItem Header="Expand to current folder" Name="FollowFolder" ToggleType="CheckBox" Click="FollowChanged"/>
       <MenuItem Header="Coding assistant" Name="AssistantMenu">
        <MenuItem Name="AssistantAuto" Header="Auto" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant" ToolTip.Tip="Prefer River Code when both apps are installed"/>
        <MenuItem Name="AssistantRiver" Header="River Code" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant"/>
@@ -446,5 +447,9 @@
    </Button>
    </StackPanel>
    <TextBlock VerticalAlignment="Center" HorizontalAlignment="Left" Name="Status" Classes="muted" TextTrimming="CharacterEllipsis" FontSize="12"/></Grid></DockPanel></Border>
+  <Border Name="Suggestions" IsVisible="False" Grid.RowSpan="6" Grid.ColumnSpan="2" ZIndex="100" HorizontalAlignment="Left" VerticalAlignment="Top"
+          CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource RiverBorder}" Background="{DynamicResource RiverSurface}" Padding="4" BoxShadow="0 5 16 0 #38000000">
+   <ScrollViewer MaxHeight="310" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="SuggestionRows"/></ScrollViewer>
+  </Border>
  </Grid>
 </Window>

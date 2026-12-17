@@ -92,6 +92,39 @@ static class BreadcrumbChecks
             check(address.Opacity == 1 && address.IsHitTestVisible && address.CornerRadius == bar.CornerRadius,
                 "path editing restores a single frame with the same corner radius");
             if (capture != null) ViewChecks.Save(window, capture, "address-edit");
+            var suggestions = Find<Border>("Suggestions");
+            bool Suggested(string path) => suggestions.IsVisible && suggestions.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Tag, path));
+            wait(() => Suggested(projects), "recent parent suggested");
+            window.KeyTextInput(Path.Combine(personal, "sr"));
+            var source = Path.Combine(personal, "src");
+            wait(() => Suggested(source), "local path completion");
+            Key(PhysicalKey.ArrowDown);
+            Key(PhysicalKey.Tab);
+            wait(() => address.Text == source + Path.DirectorySeparatorChar && address.IsFocused, "tab fills the path without navigating");
+            address.SelectAll();
+            window.KeyTextInput(Path.Combine(personal, "sr"));
+            wait(() => Suggested(source), "suggestion after editing the completed path");
+            Key(PhysicalKey.ArrowDown);
+            Key(PhysicalKey.Enter);
+            wait(() => address.Text == source && !suggestions.IsVisible, "enter opens the suggested folder");
+            Click(Find<Button>("BackButton"));
+            wait(() => address.Text == personal && Part(bar, "Go to projects") is { Bounds.Width: > 0 });
+            var segment = Part(bar, "Go to projects")!;
+            var point = segment.TranslatePoint(new Point(8, 8), window)!.Value;
+            window.MouseDown(point, MouseButton.Right);
+            window.MouseUp(point, MouseButton.Right);
+            wait(() => segment.ContextMenu!.IsOpen, "breadcrumb context menu");
+            check(segment.ContextMenu!.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "Open in other pane")), "breadcrumb offers split navigation");
+            segment.ContextMenu.Close();
+            var arrow = Part(bar, $"Subfolders of {projects}")!;
+            Click(arrow);
+            var children = (MenuFlyout)Avalonia.Controls.Primitives.FlyoutBase.GetAttachedFlyout(arrow)!;
+            wait(() => children.IsOpen && children.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "personal")),
+                "chevron lists the parent folder's children");
+            children.Hide();
+            list.Focus();
+            Key(PhysicalKey.L, RawInputModifiers.Control);
+            wait(() => address.IsFocused && address.SelectedText == personal);
             window.KeyTextInput("discard this edit");
             Key(PhysicalKey.Escape);
             wait(() => address.Text == personal && list.IsKeyboardFocusWithin && bar.IsVisible);
@@ -112,6 +145,16 @@ static class BreadcrumbChecks
             check(Find<ListBox>("OtherFiles").IsKeyboardFocusWithin, "secondary breadcrumb navigation returns focus to its files");
             Key(PhysicalKey.L, RawInputModifiers.Control);
             wait(() => otherAddress.IsFocused && otherAddress.SelectedText == projects);
+            wait(() => Suggested(source), "right address uses shared history");
+            if (capture != null)
+            {
+                Find<MenuItem>("LightTheme").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                ViewChecks.Save(window, capture, "address-right-light");
+                Find<MenuItem>("DarkTheme").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            }
+            var remove = suggestions.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == $"Remove {source} from history");
+            Click(remove);
+            wait(() => otherAddress.IsFocused && !Suggested(source) && Suggested(personal), "remove just one history entry");
             Key(PhysicalKey.Escape);
             Click(Find<Button>("SplitButton"));
 

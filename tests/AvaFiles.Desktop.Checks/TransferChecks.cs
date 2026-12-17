@@ -8,6 +8,86 @@ using AvaFiles.Desktop;
 
 static class TransferChecks
 {
+    static void CheckHistory(DirectoryInfo fixture, Action<Func<bool>, string?> wait, Action<bool, string> check, string? capture)
+    {
+        string source = fixture.CreateSubdirectory("History").FullName;
+        string target = fixture.CreateSubdirectory("Target").FullName;
+        string original = Path.Combine(source, "notes.txt"), copy = Path.Combine(target, "notes.txt");
+        File.WriteAllText(original, "first");
+        Directory.CreateDirectory(Path.Combine(source, "Project", "Empty"));
+        var w = new MainWindow(source, fixture.CreateSubdirectory("HistorySettings").FullName);
+        try
+        {
+            w.Show();
+            T Find<T>(string name) where T : Control => w.FindControl<T>(name)!;
+            var files = Find<ListBox>("Files");
+            var other = Find<ListBox>("OtherFiles");
+            var status = Find<TextBlock>("Status");
+            void Ctrl(PhysicalKey key) => w.KeyPressQwerty(key, RawInputModifiers.Control);
+            wait(() => files.ItemCount == 2, "history source loaded");
+            Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            wait(() => other.IsEnabled && other.ItemCount == 2, "split ready");
+            var address = Find<TextBox>("OtherAddress");
+            address.Focus();
+            address.Text = target;
+            w.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            wait(() => other.IsEnabled && other.ItemCount == 0, "history target loaded");
+            files.Focus();
+            files.SelectAll();
+            Find<StackPanel>("AcrossButtons").Children.OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            wait(() => other.IsEnabled && other.ItemCount == 2, "batch copied");
+            other.Focus();
+            Ctrl(PhysicalKey.Z);
+            wait(() => other.IsEnabled && other.ItemCount == 0 && status.Text!.StartsWith("Undid"), "undo the full copy");
+            check(File.Exists(original) && !Directory.EnumerateFileSystemEntries(target).Any(), "undo leaves originals");
+            Ctrl(PhysicalKey.Y);
+            wait(() => other.IsEnabled && other.ItemCount == 2 && status.Text!.StartsWith("Redid"), "redo copy");
+            var written = File.GetLastWriteTimeUtc(copy);
+            File.WriteAllText(copy, "other");
+            File.SetLastWriteTimeUtc(copy, written);
+            Ctrl(PhysicalKey.Z);
+            wait(() => status.Text!.StartsWith("Copy changed"), "same-size edit blocks undo even with matching timestamp");
+            check(File.ReadAllText(copy) == "other" && Directory.Exists(Path.Combine(target, "Project", "Empty")), "batch preflight preserves both items");
+            File.WriteAllText(copy, "first");
+            File.SetLastWriteTimeUtc(copy, written);
+            other.Focus();
+            Ctrl(PhysicalKey.Z);
+            wait(() => other.IsEnabled && other.ItemCount == 0 && status.Text!.StartsWith("Undid"), "retry after restoring contents");
+            files.Focus();
+            files.SelectedItem = files.Items.OfType<Entry>().Single(e => e.Name == "notes.txt");
+            Find<Button>("AcrossMove").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            wait(() => other.IsEnabled && other.ItemCount == 1 && !File.Exists(original), "move after undo");
+            files.Focus();
+            Ctrl(PhysicalKey.Y);
+            wait(() => status.Text == "Nothing to redo.", "new operation clears redo");
+            Ctrl(PhysicalKey.Z);
+            wait(() => File.Exists(original) && other.IsEnabled && status.Text!.StartsWith("Undid move"), "undo move");
+            Ctrl(PhysicalKey.Y);
+            wait(() => File.Exists(copy) && other.IsEnabled && status.Text!.StartsWith("Redid move"), "redo move");
+            files.Focus();
+            Find<Button>("CreateButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            wait(() => w.OwnedWindows.Count == 1, "new folder prompt");
+            w.OwnedWindows[0].KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            string folder = Path.Combine(source, "New folder");
+            wait(() => Directory.Exists(folder) && files.ItemCount == 2 && other.IsEnabled, "folder created");
+            files.Focus();
+            Ctrl(PhysicalKey.Z);
+            wait(() => !Directory.Exists(folder) && status.Text!.StartsWith("Undid new folder"), "undo folder creation");
+            Ctrl(PhysicalKey.Y);
+            wait(() => Directory.Exists(folder) && status.Text!.StartsWith("Redid new folder"), "redo folder creation");
+            var blank = files.TranslatePoint(new Point(120, files.Bounds.Height - 20), w)!.Value;
+            w.MouseDown(blank, MouseButton.Right);
+            w.MouseUp(blank, MouseButton.Right);
+            wait(() => w.PrimaryFolderMenu.IsOpen, "history menu");
+            var undo = w.PrimaryFolderMenu.Items.OfType<MenuItem>().Single(i => i.IsVisible && i.Header?.ToString()?.StartsWith("Undo new folder") == true);
+            if (capture != null) ViewChecks.Save(w, capture, "undo-menu");
+            File.WriteAllText(Path.Combine(folder, "added.txt"), "keep");
+            undo.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            wait(() => status.Text!.StartsWith("Folder is no longer empty"), "never remove a populated new folder");
+        }
+        finally { w.Close(); }
+    }
+
     internal static void Run(Action<Func<bool>, string?> wait, Action<bool, string> check, string? capture)
     {
         var fixture = Directory.CreateTempSubdirectory("ava-transfer-");
@@ -156,6 +236,8 @@ static class TransferChecks
                 TransferProgress.AfterChunk = null;
                 window.Close();
             }
+
+            CheckHistory(fixture, wait, check, capture);
 
             // Delete asks to recycle; Shift+Delete asks to delete permanently, in both panes.
             string doomed = fixture.CreateSubdirectory("Delete").FullName;

@@ -330,7 +330,7 @@ internal static class FileActions
     [return: MarshalAs(UnmanagedType.Bool)]
     static extern bool CopyFileExW(string source, string target, CopyProgressRoutine progress, nint data, ref int cancel, uint flags);
 
-    static string Resolve(string path)
+    internal static string Resolve(string path)
     {
         var info = new DirectoryInfo(path);
         if (info.Parent == null) return info.FullName;

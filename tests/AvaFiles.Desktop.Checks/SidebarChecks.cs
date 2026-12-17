@@ -50,6 +50,24 @@ static class SidebarChecks
                 if (capture != null) ViewChecks.Save(window, capture, "sidebar");
 
                 var pin = Find<StackPanel>("Pins").Children.OfType<Button>().Last();
+                string child = Directory.CreateDirectory(Path.Combine(pinned, "Source")).FullName;
+                var arrow = pin.GetVisualDescendants().OfType<Button>().Single();
+                var center = arrow.TranslatePoint(new Point(9, 10), window)!.Value;
+                window.MouseDown(center, MouseButton.Left);
+                window.MouseUp(center, MouseButton.Left);
+                Button? ChildRow() => Find<StackPanel>("Pins").GetVisualDescendants().OfType<Button>()
+                    .FirstOrDefault(b => AutomationProperties.GetName(b) == "Source");
+                wait(() => ChildRow() is { Bounds.Width: > 0 }, "pin expands on arrow click");
+                check(Find<TextBox>("Address").Text == pinned, "expansion preserves the current folder");
+                if (capture != null) ViewChecks.Save(window, capture, "sidebar-tree");
+                pin.Focus();
+                window.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None);
+                wait(() => ChildRow()?.IsFocused == true, "right focuses the child folder");
+                window.KeyPressQwerty(PhysicalKey.ArrowLeft, RawInputModifiers.None);
+                wait(() => pin.IsFocused, "left returns to the parent");
+                window.KeyPressQwerty(PhysicalKey.ArrowLeft, RawInputModifiers.None);
+                wait(() => ChildRow() == null, "left collapses the pin");
+                Directory.Delete(child);
                 var unpin = pin.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Unpin from sidebar"));
                 unpin.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 string saved = Path.Combine(settings, "sidebar-pins.json");
@@ -72,6 +90,20 @@ static class SidebarChecks
                 wait(() => Names(reopened).LastOrDefault() == "Pinned project, pinned", "Pin this folder adds the folder to the end");
             }
             finally { reopened.Close(); }
+
+            var followed = new MainWindow(Directory.CreateDirectory(Path.Combine(pinned, "Nested")).FullName, settings);
+            try
+            {
+                followed.Show();
+                var follow = followed.FindControl<MenuItem>("FollowFolder")!;
+                wait(() => followed.FindControl<TextBlock>("Status")!.Text == "0 items", "nested folder opened");
+                check(!follow.IsChecked, "following the active pane is opt-in");
+                follow.IsChecked = true;
+                follow.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                wait(() => followed.FindControl<StackPanel>("Pins")!.GetVisualDescendants().OfType<Button>()
+                    .Any(b => AutomationProperties.GetName(b) == "Nested" && b.Classes.Contains("active")), "tree follows current folder");
+            }
+            finally { followed.Close(); }
 
             ReorderPins(fixture, wait, check, capture);
             OfflineHost(fixture, wait, check, capture);
@@ -99,6 +131,10 @@ static class SidebarChecks
             files.SelectedIndex = 0;
             var selected = files.SelectedItem;
             var pin = Find<StackPanel>("Pins").Children.OfType<Button>().Single();
+            var expand = pin.GetVisualDescendants().OfType<Button>().Single();
+            expand.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(!listener.Pending() && Find<TextBlock>("Status").Text!.Contains("Open the SSH host"),
+                "expanding a disconnected pin does not connect");
             var error = Find<Border>("SftpError");
             var point = pin.TranslatePoint(new Point(42, 16), window)!.Value;
             window.MouseDown(point, MouseButton.Left);

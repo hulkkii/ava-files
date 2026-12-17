@@ -60,6 +60,14 @@ static class RenameChecks
             check(files.IsKeyboardFocusWithin && !File.Exists(file) && File.ReadAllText(Path.Combine(folder, "Final.md")) == "draft",
                 "Enter returns to the renamed file and preserves its contents");
 
+            other.Focus();
+            window.KeyPressQwerty(PhysicalKey.Z, RawInputModifiers.Control);
+            wait(() => File.Exists(file) && other.SelectedItem is Entry { Name: "Release notes.md" } && other.IsEnabled,
+                "Ctrl+Z from the other pane restores the previous name");
+            window.KeyPressQwerty(PhysicalKey.Y, RawInputModifiers.Control);
+            wait(() => !File.Exists(file) && other.SelectedItem is Entry { Name: "Final.md" } && other.IsEnabled,
+                "Ctrl+Y reapplies the rename");
+
             window.Width = 860;
             Find<MenuItem>("LightTheme").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Find<MenuItem>("Rows22").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));

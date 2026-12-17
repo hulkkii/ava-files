@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Media;
 using AvaFiles.Core;
@@ -17,6 +18,9 @@ public sealed class BreadcrumbBar : Border
     TextBox? editor;
     Func<string, Task>? navigate;
     Action<Button, string>? acceptDrop;
+    internal Func<string, ContextMenu>? FolderMenu { get; set; }
+    internal Func<string, CancellationToken, Task<string[]>>? Subfolders { get; set; }
+    IEnumerable<Button> Parts => trail.Children.OfType<Button>().Where(b => b.Classes.Contains("crumb"));
 
     public BreadcrumbBar()
     {
@@ -27,7 +31,7 @@ public sealed class BreadcrumbBar : Border
         KeyDown += (_, e) =>
         {
             if (e.KeyModifiers != KeyModifiers.None || e.Key is not (Key.Left or Key.Right)) return;
-            var buttons = trail.Children.OfType<Button>().ToList();
+            var buttons = Parts.ToList();
             int index = buttons.FindIndex(b => b.IsKeyboardFocusWithin);
             if (index >= 0)
             {
@@ -64,7 +68,7 @@ public sealed class BreadcrumbBar : Border
 
     internal void FocusParent()
     {
-        var buttons = trail.Children.OfType<Button>().ToArray();
+        var buttons = Parts.ToArray();
         if (buttons.Length > 0) buttons[Math.Max(0, buttons.Length - 2)].Focus(NavigationMethod.Directional);
     }
 
@@ -112,7 +116,7 @@ public sealed class BreadcrumbBar : Border
         if (segments.Count == 0 || Bounds.Width <= 0) return;
         trail.Children.Clear();
         double width = Math.Max(0, Bounds.Width - Padding.Left - Padding.Right - BorderThickness.Left - BorderThickness.Right);
-        const int separatorWidth = 12;
+        const int separatorWidth = 16;
         var visible = new Stack<Button>();
         var more = PartButton("…");
         AutomationProperties.SetName(more, "Show parent folders");
@@ -128,6 +132,12 @@ public sealed class BreadcrumbBar : Border
             ToolTip.SetTip(part, current ? $"{path} · Edit path (Ctrl+L)" : path);
             AutomationProperties.SetName(part, current ? $"Edit path, {label}" : $"Go to {label}");
             part.Click += async (_, _) => { if (current) Edit(); else await navigate!(path); };
+            part.Tag = path;
+            part.ContextMenu = FolderMenu?.Invoke(path);
+            part.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Down && e.KeyModifiers == KeyModifiers.None) { e.Handled = true; ShowChildren(part, path); }
+            };
             acceptDrop?.Invoke(part, path);
             double partWidth = MeasureButton(part);
             double reserve = i > 0 ? overflowWidth + separatorWidth : 0;
@@ -156,13 +166,66 @@ public sealed class BreadcrumbBar : Border
         foreach (var part in visible)
         {
             if (trail.Children.Count != 0)
-                trail.Children.Add(new Border { Width = separatorWidth, Child = new Avalonia.Controls.Shapes.Path
+            {
+                var parent = (Button)trail.Children.Last();
+                var arrow = new Button
                 {
-                    Data = Chevron, Width = 5, Height = 8, StrokeThickness = 1.25, Classes = { "crumb-chevron" },
-                    VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
-                }, IsHitTestVisible = false });
+                    Classes = { "quiet" }, Width = separatorWidth, MinWidth = 0, MinHeight = 26, Padding = default,
+                    HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+                    IsTabStop = false,
+                    Content = new Avalonia.Controls.Shapes.Path { Data = Chevron, Width = 5, Height = 8,
+                        StrokeThickness = 1.25, Classes = { "crumb-chevron" } }
+                };
+                string path = parent.Tag as string ?? segments[hidden - 1].Path;
+                string label = $"Subfolders of {path}";
+                AutomationProperties.SetName(arrow, label);
+                ToolTip.SetTip(arrow, label);
+                arrow.Click += (_, _) => ShowChildren(arrow, path);
+                trail.Children.Add(arrow);
+            }
             trail.Children.Add(part);
         }
+    }
+
+    async void ShowChildren(Button anchor, string path)
+    {
+        if (Subfolders == null) return;
+        var menu = new MenuFlyout();
+        using var request = new CancellationTokenSource();
+        void Closed(object? sender, EventArgs e) => request.Cancel();
+        menu.Closed += Closed;
+        var loading = new MenuItem { Header = "Loading…", IsEnabled = false };
+        menu.Items.Add(loading);
+        FlyoutBase.SetAttachedFlyout(anchor, menu);
+        FlyoutBase.ShowAttachedFlyout(anchor);
+        try
+        {
+            var folders = await Subfolders(path, request.Token);
+            if (!menu.IsOpen) return;
+            if (folders.Length == 0) { loading.Header = "No subfolders"; return; }
+            int shown = 0;
+            void ShowPage()
+            {
+                menu.Items.Clear();
+                int end = Math.Min(shown + 60, folders.Length);
+                while (shown < end)
+                {
+                    string folder = folders[shown++];
+                    var item = new MenuItem { Header = Sftp.IsRemote(folder) ? Sftp.Parse(folder).Name :
+                        ArchiveLocation.IsArchiveLocation(folder) ? ArchiveLocation.Parse(folder).Name : Path.GetFileName(folder) };
+                    item.Click += async (_, _) => await navigate!(folder);
+                    menu.Items.Add(item);
+                }
+                if (shown == folders.Length) return;
+                var more = new MenuItem { Header = "Next folders…", StaysOpenOnClick = true };
+                more.Click += (_, _) => ShowPage();
+                menu.Items.Add(more);
+            }
+            ShowPage();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { loading.Header = ex.Message; }
+        finally { menu.Closed -= Closed; }
     }
 
     double MeasureButton(Button button)

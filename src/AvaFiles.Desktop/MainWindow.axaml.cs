@@ -80,6 +80,7 @@ public partial class MainWindow : Window
         LoadFolderViews();
         InitializeFileColumns();
         InitializeGitStatus();
+        InitializeNavigation();
         Breadcrumbs.Connect(Address, async path => { Files.Focus(); await Browse(path); }, AcceptCrumbDrops);
         OtherBreadcrumbs.Connect(OtherAddress, async path =>
         {
@@ -198,6 +199,8 @@ public partial class MainWindow : Window
     ContextMenu FolderMenu(bool other, out Action<string> update)
     {
         string Folder() => other ? otherFolder! : tab.Folder;
+        var undo = Menu("Undo   Ctrl+Z", () => ReplayFiles(false));
+        var redo = Menu("Redo   Ctrl+Y", () => ReplayFiles(true));
         var paste = Menu("Paste   Ctrl+V", () => { if (other ? OtherReady : PrimaryDestinationReady()) PasteInto(Folder()); });
         var newFolder = Menu("New folder   Ctrl+Shift+N", () => NewFolderIn(Folder()));
         var terminal = Menu("Open terminal here", () => OpenTerminal(Folder()));
@@ -210,11 +213,15 @@ public partial class MainWindow : Window
             bool writable = !ArchiveLocation.IsArchiveLocation(folder);
             // Paste stays enabled: the clipboard may have changed since the last probe, and Paste reports an empty one.
             pin.IsVisible = Sftp.IsRemote(folder) && !pins.Contains(folder);
+            undo.IsVisible = writable && !Sftp.IsRemote(folder) && undoFiles.Count > 0;
+            redo.IsVisible = writable && !Sftp.IsRemote(folder) && redoFiles.Count > 0;
+            if (undo.IsVisible) undo.Header = $"Undo {undoFiles[^1].Label}   Ctrl+Z";
+            if (redo.IsVisible) redo.Header = $"Redo {redoFiles[^1].Label}   Ctrl+Y";
             paste.IsVisible = writable;
             terminal.IsVisible = writable;
             newFolder.IsVisible = writable;
         };
-        return new ContextMenu { ItemsSource = (MenuItem[])[paste, newFolder, terminal, pin, refresh, .. viewMenus] };
+        return new ContextMenu { ItemsSource = (MenuItem[])[paste, undo, redo, newFolder, terminal, pin, refresh, .. viewMenus] };
     }
 
     static MenuItem Menu(string label, Action action)
@@ -257,7 +264,7 @@ public partial class MainWindow : Window
     void BuildSidebar()
     {
         Places.Children.Clear(); Drives.Children.Clear(); Pins.Children.Clear();
-        AddPlace(Places, "Home", home, "IconHome");
+        AddPlace(Places, "Home", home, "IconHome").ContextMenu = PathMenu(home, false);
         var known = KnownFolders();
         foreach (var path in pins)
         {
@@ -298,7 +305,7 @@ public partial class MainWindow : Window
     static IEnumerable<DriveInfo> SidebarDrives() => DriveInfo.GetDrives().Where(d => OperatingSystem.IsWindows() || d.Name == "/" ||
         d.Name.StartsWith("/media/") || d.Name.StartsWith("/Volumes/") || d.Name.StartsWith("/run/media/"));
 
-    Button AddPlace(StackPanel panel, string label, string path, string icon, bool pinned = false)
+    Button AddPlace(StackPanel panel, string label, string path, string icon, bool pinned = false, Button? parent = null)
     {
         var content = new Grid { ColumnDefinitions = new("Auto,*,Auto") };
         var iconPath = SidebarIcon(icon);
@@ -317,11 +324,12 @@ public partial class MainWindow : Window
         var button = new Button { Content = content, Classes = { "quiet", "place" } };
         AutomationProperties.SetName(button, pinned ? $"{label}, pinned" : label);
         ToolTip.SetTip(button, path);
-        if (tab.Folder == path) button.Classes.Add("active");
+        if (ActiveFolder() == path) button.Classes.Add("active");
         button.Click += (_, _) => OpenPlace(path, false);
         if (!Sftp.IsRemote(path) || Sftp.Parse(path).Path.Length != 0) AcceptDrops(button, _ => (path, button));
-        if (Sftp.IsRemote(path)) AddHostIndicator(button, content, path);
+        if (Sftp.IsRemote(path) && parent == null) AddHostIndicator(button, content, path);
         panel.Children.Add(button);
+        if (panel != Places && !ArchiveLocation.IsArchiveLocation(path)) AddBranch(panel, button, content, path, parent);
         return button;
     }
 
@@ -341,6 +349,7 @@ public partial class MainWindow : Window
     void AddDrive(string name)
     {
         var button = AddPlace(Drives, name, name, "IconDrive");
+        button.ContextMenu = PathMenu(name, false);
         if (!driveSpace.TryGetValue(name, out var space) || space.Total <= 0) return;
         var row = (Grid)button.Content!;
         row.RowDefinitions = new("Auto,Auto");
@@ -506,9 +515,11 @@ public partial class MainWindow : Window
         ShowNewWindow(window);
     }
 
-    async void NewTab(object? sender, RoutedEventArgs e)
+    void NewTab(object? sender, RoutedEventArgs e) => OpenTab(tab.Folder);
+
+    async void OpenTab(string folder)
     {
-        var added = tab = new(tab.Folder); tabs.Add(added);
+        var added = tab = new(folder); tabs.Add(added);
         await Browse(tab.Folder);
         ShowActiveTab(added);
     }
@@ -633,6 +644,7 @@ public partial class MainWindow : Window
 
     void RecordFolderVisit(string folder)
     {
+        RememberAddress(folder);
         if (Sftp.IsRemote(folder)) { RememberHost(Sftp.Parse(folder).Host); return; }
         if (OperatingSystem.IsWindows() && jumpList != null && !ArchiveLocation.IsArchiveLocation(folder) &&
             !pins.Contains(folder, StringComparer.OrdinalIgnoreCase))
@@ -801,7 +813,7 @@ public partial class MainWindow : Window
             Query.IsEnabled = Mode.IsVisible = remote == null;
             Query.PlaceholderText = remote == null ? "Search this folder…" : "Search unavailable over SFTP";
             UpdateAcrossButtons();
-            if (navigated && !backgroundRefresh) RecordFolderVisit(path);
+            if (!backgroundRefresh && navigated) RecordFolderVisit(path);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)

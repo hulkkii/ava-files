@@ -126,6 +126,7 @@ public partial class MainWindow
             if (version == otherVersion)
             {
                 otherLoading = false;
+                if (FollowFolder.IsChecked && otherPaneActive) BuildSidebar();
                 OtherFiles.IsEnabled = true;
                 UpdateAcrossButtons();
                 UpdateSelectionActions();

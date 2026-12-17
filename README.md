@@ -133,6 +133,14 @@ Drag the sidebar’s right edge or the preview’s left edge to resize it. You c
 
 On Windows, folder tabs share the title bar with the window buttons. Use a tab’s **×** to close it. Closing the last tab also closes the window. When tabs overflow, the dropdown beside **+** lists all open tabs. The second row contains navigation, the address and the search field. File commands and search options sit directly below.
 
+### Folder navigation in 2.0
+
+Expand a drive, pinned folder or connected SSH host with its sidebar arrow. Expanding leaves the file list in place. Press **Right** to expand or focus the first child and **Left** to collapse or return to the parent. Open a child by name or drop files onto it. **Settings → Expand to current folder** follows the active pane automatically. This setting is off by default.
+
+Press **Ctrl+L** to see recent folders, pins and SSH locations. Type part of a path to filter suggestions or start an absolute local path to complete folder names. Use **↑ / ↓** to select, **Tab** to fill the address, **Enter** to open and **Esc** to cancel. Ava Files stores the last 30 distinct folder paths, including SFTP addresses, in `recent-folders.json` alongside your settings. Use **×** to remove a history entry. Pins and saved SSH hosts are managed separately. Suggestions do not initiate SSH connections.
+
+Click a **›** between folders to list subfolders, or press **Ctrl+Shift+L**, select a segment with **← / →** and press **↓**. Right-click a segment to open it in a new tab, window or the opposite pane, copy its path or name, pin it or open a terminal there. Local Windows folders also offer **Properties**. ZIP paths only offer browsing and copying the path or name.
+
 Click a folder in either address bar to jump to that parent. On long paths, **…** lists the ancestors that do not fit. Click the current folder or press **Ctrl+L** to type a path. As in File Explorer, a typed path can use environment variables such as `%LOCALAPPDATA%\Programs`, `~` for your profile, `shell:` folders such as `shell:Downloads`, and surrounding quotes from a pasted path. **Esc** returns to the listing. Breadcrumbs also work inside ZIP archives. Double-click a file to open it in its associated application. The folder list refreshes when files change.
 
 Click **Name**, **Type**, **Size**, or **Modified** to sort. Type uses the file extension and also works inside ZIPs. The arrow shows the current sort direction. Click the same heading again to reverse it. Drag the divider to the right of a heading to resize the column, or focus the divider and press Left or Right. Ava Files remembers column widths. Scroll the list horizontally when the columns extend past the pane.
@@ -157,6 +165,10 @@ On other platforms and for clipboard items without local paths, Ava Files shows 
 
 When the built-in mover copies across drives, it checks each source file's size and modification time again before deleting it. If either changed, the source stays in place and Ava Files reports the conflict. Compare both versions before retrying.
 
+With a local file list focused, press **Ctrl+Z** to undo and **Ctrl+Y** to redo. Both panes and all tabs in a window share up to 32 actions until the window closes. The folder menu and command picker show the next available action. Text fields and the terminal keep their own shortcuts.
+
+Ava Files tracks local renames, new folders, copies and moves to vacant paths. A multi-item transfer counts as one action. Undoing a copy removes the duplicate after checking the original and copy, including file contents. Keep the original in place. Undoing folder creation requires an empty folder. Delete, replacement, merged folders, links, SSH actions and commands run by shell extensions are outside this history. A new file operation clears redo.
+
 **Delete…** (Delete) requests confirmation. For local items on Windows it requests the Recycle Bin, and Shift+Delete asks to delete permanently, as in Explorer. Linux and macOS use permanent deletion. Both panes support Delete and Shift+Delete.
 
 | Shortcut | Action |
@@ -174,6 +186,7 @@ When the built-in mover copies across drives, it checks each source file's size 
 | Alt+Left / Alt+Right / Alt+Up | Back / forward / parent folder |
 | Backspace | Back when the file list has focus |
 | Mouse back / forward buttons | Back / forward in the pane under the pointer |
+| Ctrl+Z / Ctrl+Y | Undo / redo a local file operation |
 | Ctrl+Shift+N / F2 | Create a folder / rename the selection |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste files |
 | Ctrl+J | Show, focus or hide the terminal |

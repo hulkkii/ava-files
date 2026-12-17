@@ -100,6 +100,8 @@ public partial class MainWindow
                 Entry[] Items() => tree ? FolderTreeSelection : other ? OtherSelection : Selected;
                 Entry? Current() => tree ? CurrentFolderTreeEntry : (other ? OtherFiles.SelectedItem : Files.SelectedItem) as Entry;
                 Choice[] actions = [
+                    .. !LocalHistoryAvailable || undoFiles.Count == 0 ? Array.Empty<Choice>() : [new Choice($"Undo {undoFiles[^1].Label}   Ctrl+Z", () => ReplayFiles(false))],
+                    .. !LocalHistoryAvailable || redoFiles.Count == 0 ? Array.Empty<Choice>() : [new Choice($"Redo {redoFiles[^1].Label}   Ctrl+Y", () => ReplayFiles(true))],
                     new("Compare files", () => CompareFiles(other, Items())),
                     new("New folder", () => NewFolderIn(other ? otherFolder! : tab.Folder)),
                     new("Rename", () => RenameEntries(Items(), tree ? null : other ? OtherFiles : Files)),

@@ -182,7 +182,13 @@ public partial class MainWindow
             {
                 Menu("Open in right pane", () => OpenPlace(path, true)),
                 Menu("Pin to sidebar", () => _ = SetPinned(path, true)),
-                Menu("Forget host", () => { recentHosts = recentHosts.Where(h => h != host).ToArray(); SaveRecentHosts(); })
+                Menu("Forget host", () =>
+                {
+                    recentHosts = recentHosts.Where(h => h != host).ToArray();
+                    SaveRecentHosts();
+                    if (recentFolders.RemoveAll(p => p == path || p.StartsWith(path + "/", StringComparison.Ordinal)) > 0)
+                        SaveAddresses();
+                })
             }};
         }
     }
