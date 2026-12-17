@@ -60,6 +60,7 @@ public partial class MainWindow
 
     async Task<IDataTransfer?> PackageDrag(Entry[] entries)
     {
+        if (entries.Any(e => e.IsRemote)) return entries.Any(e => e.Folder) ? null : RemoteTransfer(entries, true);
         if (entries.Length == 0 || ArchiveActionsBlocked(entries)) return null;
         var transfer = new DataTransfer();
         foreach (string path in FileActions.TopLevel(entries.Select(entry => entry.FullPath)))
@@ -131,7 +132,8 @@ public partial class MainWindow
 
     static string[] DraggedPaths(IDataTransfer data)
     {
-        if (data.TryGetValues(FileDrag.PathFormat) is { Length: > 0 } own) return own;
+        if (remoteDrag is { } remote && data.TryGetValue(RemoteFormat) == remote.Id) return remote.Paths;
+        if (data.TryGetValues(FileDrag.PathFormat) is { Length: > 0 } own) return own.All(Path.IsPathFullyQualified) ? own : [];
         if (data.TryGetFiles() is not { Length: > 0 } files) return [];
         var paths = files.Select(file => file.TryGetLocalPath()).ToArray();
         return paths.All(path => path != null && Path.IsPathFullyQualified(path))
@@ -146,6 +148,9 @@ public partial class MainWindow
     {
         paths = DraggedPaths(e.DataTransfer);
         if (paths.Length == 0) return DragDropEffects.None;
+        bool upload = Sftp.IsRemote(folder);
+        if (upload || Sftp.IsRemote(paths[0]))
+            return upload == Sftp.IsRemote(paths[0]) || e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? DragDropEffects.None : e.DragEffects & DragDropEffects.Copy;
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         folder = Path.TrimEndingDirectorySeparator(folder);
         foreach (string path in paths)
@@ -166,6 +171,7 @@ public partial class MainWindow
         if (busy) { Status.Text = "A file operation is already running."; return; }
         try
         {
+            if (Sftp.IsRemote(folder) || paths.Any(Sftp.IsRemote)) { await CopySftp(paths, folder, move); return; }
             var transfers = paths.Select(path => ((string?)path, (IStorageFile?)null, FileActions.Child(folder, Path.GetFileName(path)))).ToList();
             var sources = paths.ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             int count = sources.Count;

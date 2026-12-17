@@ -85,6 +85,7 @@ public partial class MainWindow
 
     void TerminalCdClick(object? sender, RoutedEventArgs e)
     {
+        if (Sftp.IsRemote(ActiveFolder())) { Status.Text = "Choose a local folder for the terminal."; return; }
         if (terminal is not { HasActiveSession: true }) { ShowTerminal(); return; }
         // A folder name that can't be typed safely gets a new shell that starts there instead.
         if (ChangeDirectoryCommand(terminalCommand, TerminalFolder()) is not { } command) { TerminalRestartClick(sender, e); return; }
@@ -95,6 +96,7 @@ public partial class MainWindow
 
     void ShowTerminal()
     {
+        if (Sftp.IsRemote(ActiveFolder())) { TerminalToggle.IsChecked = TerminalDrawer.IsVisible; Status.Text = "Choose a local folder for the terminal."; return; }
         bool opening = !TerminalDrawer.IsVisible;
         TerminalDrawer.IsVisible = TerminalSplitter.IsVisible = true;
         TerminalToggle.IsChecked = true;

@@ -15,7 +15,12 @@ public partial class MainWindow
     long otherVersion;
     bool otherLoading;
     bool OtherReady => OtherPane.IsVisible && !otherLoading && otherFolder != null && OtherAddress.Text == otherFolder;
-    void UpdateAcrossButtons() => AcrossButtons.IsEnabled = OtherReady && !ArchiveLocation.IsArchiveLocation(otherFolder!);
+    void UpdateAcrossButtons()
+    {
+        UpdatePinLabel();
+        AcrossButtons.IsEnabled = OtherReady && !ArchiveLocation.IsArchiveLocation(otherFolder!);
+        AcrossMove.IsEnabled = !Sftp.IsRemote(otherFolder) && !Sftp.IsRemote(tab.Folder);
+    }
     CancellationTokenSource? otherArchiveLoading;
     Entry[] OtherSelection => OtherFiles.SelectedItems?.OfType<Entry>().Where(e => !e.IsHeading).ToArray() ?? [];
 
@@ -72,10 +77,13 @@ public partial class MainWindow
         try
         {
             string target = ArchiveAwareAddress(path, otherFolder ?? home, home);
+            List<Entry>? remote = null;
+            if (Sftp.IsRemote(target)) (target, remote) = await ReadSftp(target, hidden, request.Token);
+            if (version != otherVersion) return;
             var (folderView, collapsed) = (ViewFor(target), CollapsedSections(true, target));
-            var entries = await Task.Run(() => GroupEntries(SortEntries(ArchiveLocation.IsArchiveLocation(target)
+            var entries = await Task.Run(() => GroupEntries(SortEntries(remote ?? (ArchiveLocation.IsArchiveLocation(target)
                 ? ReadArchiveFolder(target, hidden, request.Token)
-                : ReadPhysicalFolder(target, hidden, request.Token), folderView),
+                : ReadPhysicalFolder(target, hidden, request.Token)), folderView),
                 folderView, collapsed), request.Token);
             if (version != otherVersion) return;
             otherView = folderView;
@@ -89,8 +97,9 @@ public partial class MainWindow
                 OtherFiles.ItemsSource = null;
             }
             OtherAddress.Text = otherFolder = target;
-            if (!ArchiveLocation.IsArchiveLocation(target)) otherWatcher = WatchFolder(target, other: true);
+            if (remote == null && !ArchiveLocation.IsArchiveLocation(target)) otherWatcher = WatchFolder(target, other: true);
             OtherBreadcrumbs.SetLocation(target);
+            if (selected.Count > 0) OtherFiles.SelectedItems!.Clear();
             OtherFiles.ItemsSource = entries;
             RefreshGitPane(target, true);
             if (selected.Count > 0) RestoreSelection(OtherFiles, entries, selected);
@@ -102,8 +111,8 @@ public partial class MainWindow
             if (navigated) RecordFolderVisit(target);
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or InvalidDataException)
-        { if (version == otherVersion) { OtherAddress.Text = otherFolder; Status.Text = ex.Message; OfferFileUsers(ex, [DiskPath(path)]); } }
+        catch (Exception ex) when (Sftp.IsRemote(path) || ex is IOException or ArgumentException or UnauthorizedAccessException or InvalidDataException)
+        { if (version == otherVersion) { OtherAddress.Text = otherFolder; Status.Text = ex.Message; if (!Sftp.IsRemote(path)) OfferFileUsers(ex, [DiskPath(path)]); } }
         finally
         {
             if (otherArchiveLoading == request) otherArchiveLoading = null;
@@ -135,7 +144,7 @@ public partial class MainWindow
     async void OtherUp(object? sender, RoutedEventArgs e)
     { if (otherFolder != null && ArchiveAwareParent(otherFolder) is { Length: > 0 } parent) await BrowseOther(parent); }
     async void OtherAddressKey(object? sender, KeyEventArgs e)
-    { if (e.Key == Key.Enter && OtherAddress.Text is { } path) { e.Handled = true; await BrowseOther(TypedPath.Expand(path, home, SystemFolders.Downloads)); OtherFiles.Focus(); } }
+    { if (e.Key == Key.Enter && OtherAddress.Text is { } path) { e.Handled = true; await BrowseOther(TypedAddress(path)); OtherFiles.Focus(); } }
     void OtherDoubleTap(object? sender, TappedEventArgs e)
     { if (renameEditor == null && (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true) != null) OpenOther(); }
     async void OpenOther()
@@ -143,7 +152,8 @@ public partial class MainWindow
         if (OtherFiles.SelectedItem is not Entry entry) return;
         try
         {
-            if (entry.Folder || (!entry.IsArchiveMember && ArchiveLocation.IsZipFile(entry.FullPath))) await BrowseOther(entry.FullPath);
+            if (entry.IsRemote && !entry.Folder) ShowRemotePreview(entry);
+            else if (entry.Folder || (!entry.IsArchiveMember && ArchiveLocation.IsZipFile(entry.FullPath))) await BrowseOther(entry.FullPath);
             else if (entry.IsArchiveMember)
             {
                 await Browse(ArchiveAwareParent(entry.FullPath), select: entry.FullPath);
@@ -160,9 +170,15 @@ public partial class MainWindow
     {
         string? destination = fromOther ? tab.Folder : otherFolder;
         var selected = items ?? (fromOther ? OtherSelection : Selected);
-        if (ArchiveActionsBlocked(selected) || (destination != null && ArchiveDestinationBlocked(destination))) return;
         if (fromOther && !PrimaryDestinationReady()) return;
-        if (!OtherReady || !Directory.Exists(destination)) { Status.Text = "Open a destination folder in the other pane."; return; }
+        if (destination == null || !OtherReady) { Status.Text = "Open a destination folder in the other pane."; return; }
+        if (Sftp.IsRemote(destination) || selected.Any(i => i.IsRemote))
+        {
+            await CopySftp(selected.Select(i => i.FullPath).ToArray(), destination, move);
+            return;
+        }
+        if (ArchiveActionsBlocked(selected) || ArchiveDestinationBlocked(destination)) return;
+        if (!Directory.Exists(destination)) { Status.Text = "Open a destination folder in the other pane."; return; }
         if (selected.Length == 0) { Status.Text = "Select files to transfer."; return; }
         if (selected.Any(item => !File.Exists(item.FullPath) && !Directory.Exists(item.FullPath))) { Status.Text = "Only local files can be transferred."; return; }
         await TransferPaths(selected.Select(e => e.FullPath), destination, move, fromOther, move ? "Move" : "Copy");
@@ -182,6 +198,7 @@ public partial class MainWindow
         Action? action = e.Key switch
         {
             Key.Enter => OpenOther,
+            Key.Space when OtherFiles.SelectedItem is Entry { IsRemote: true, Folder: false } => OpenOther,
             Key.D when ctrl => () => OpenSelectedGitDiff(true),
             Key.Escape when pendingCut.Count > 0 => CancelCut,
             Key.F5 => () => _ = RefreshOther(),

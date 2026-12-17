@@ -81,7 +81,6 @@ public partial class MainWindow
             TextOptions.SetTextRenderingMode(this, TextRenderingMode.Antialias);
             Resources.MergedDictionaries.Add(brushes);
         }
-        UpdateViewSummary();
     }
 
     // DWM tints the backdrop light or dark from the window's immersive dark mode attribute, which has

@@ -25,7 +25,7 @@ public partial class MainWindow
         Listing.GotFocus += (_, _) => SetActivePane(false, folderTree: false);
         NavigationBar.GotFocus += (_, _) => SetActivePane(false);
         SearchTools.GotFocus += (_, _) => SetActivePane(false);
-        Sidebar.GotFocus += (_, _) => SetActivePane(false);
+        Sidebar.GotFocus += (_, _) => { if (!SftpButton.IsKeyboardFocusWithin) SetActivePane(false); };
         Tabs.GotFocus += (_, _) => SetActivePane(false);
         Activated += (_, _) =>
         {
@@ -74,6 +74,7 @@ public partial class MainWindow
 
     async void RefreshGitPane(string folder, bool other)
     {
+        if (Sftp.IsRemote(folder)) { ClearGitPane(other); return; }
         QueueRiverThreads();
         var pane = other ? secondaryGit : primaryGit;
         pane.Request?.Cancel();

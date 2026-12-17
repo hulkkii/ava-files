@@ -53,7 +53,7 @@ internal sealed class FileDrag
         pressed = entry;
         start = e.GetPosition(list);
         renameOnRelease = e.ClickCount == 1 && e.KeyModifiers == KeyModifiers.None &&
-            row.IsSelected && list.Selection.Count == 1 && !entry.IsArchiveMember &&
+            row.IsSelected && list.Selection.Count == 1 && !entry.IsArchiveMember && !entry.IsRemote &&
             source is TextBlock label && label.Classes.Contains("file-name");
         // Explorer keeps a multiple selection on press so the whole selection can be dragged. A click without a drag
         // still selects only that row when the button is released.
@@ -93,7 +93,7 @@ internal sealed class FileDrag
             var selected = list.SelectedItems?.OfType<Entry>().DistinctBy(item => item.FullPath).ToArray() ?? [];
             Entry[] entries = selected.Any(item => item.FullPath == entry.FullPath) ? selected : [entry];
             if (await package(entries) is not { } data) return;
-            await Run(args, data, DragDropEffects.Copy | DragDropEffects.Move);
+            await Run(args, data, entry.IsRemote ? DragDropEffects.Copy : DragDropEffects.Copy | DragDropEffects.Move);
         }
         catch (Exception) { } // A platform without a drag source leaves the files where they are.
         finally

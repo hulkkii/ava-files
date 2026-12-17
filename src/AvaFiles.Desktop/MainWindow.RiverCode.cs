@@ -64,7 +64,7 @@ public partial class MainWindow
         if (Picker.IsVisible) UpdatePicker();
     }
 
-    void UpdatePreviewRiverCode() => PreviewAskRiverCode.IsVisible = assistant != null && Inspector.IsVisible && PreviewEntry != null;
+    void UpdatePreviewRiverCode() => PreviewAskRiverCode.IsVisible = assistant != null && Inspector.IsVisible && PreviewEntry is { IsRemote: false };
 
     void AskAboutPreview(object? sender, RoutedEventArgs e) => AskInRiverCode(PreviewEntry);
 
@@ -72,6 +72,7 @@ public partial class MainWindow
 
     async void AskInRiverCode(Entry? entry)
     {
+        if (entry?.IsRemote == true) { Status.Text = "Choose a local file for the assistant."; return; }
         if (assistant is not { } app) return;
         if (entry == null)
         { Status.Text = "Select a file, folder, or search result first."; return; }

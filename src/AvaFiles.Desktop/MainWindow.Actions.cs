@@ -23,6 +23,12 @@ public partial class MainWindow
         bool ctrl = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
         if (Picker.IsVisible) { PickerShortcut(e); return; }
         if (TerminalShortcut(e)) return;
+        if (e.Key == Key.S && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Alt))
+        {
+            e.Handled = true;
+            ShowSftp(otherPaneActive);
+            return;
+        }
         if (PinShortcut(e)) return;
         if (e.Key == Key.Escape && (primarySelectionRectangle.Cancel() || otherSelectionRectangle.Cancel()))
         { e.Handled = true; return; }
@@ -176,6 +182,7 @@ public partial class MainWindow
         try
         {
             if (entry.Folder) await Browse(entry.FullPath);
+            else if (entry.IsRemote) ShowRemotePreview(entry);
             else if (entry.IsArchiveMember)
             {
                 if (fromFolderTree) await Browse(ArchiveAwareParent(entry.FullPath), select: entry.FullPath);
@@ -208,7 +215,7 @@ public partial class MainWindow
     {
         if (DropHeadings(OtherFiles, e)) return;
         if (otherPaneActive) UpdateSelectionActions();
-        if (detachedGitPreview?.Source == OtherFiles) DismissDetachedGitPreview();
+        if (detachedGitPreview?.Source == OtherFiles || Sftp.IsRemote(explicitPreviewPath)) DismissExplicitPreview();
     }
 
     async Task<string?> Prompt(string title, string message, string? initial, string confirm, bool confirmByDefault = false)
@@ -316,6 +323,7 @@ public partial class MainWindow
 
     async void NewFolderIn(string folder)
     {
+        if (Sftp.IsRemote(folder)) { Status.Text = "Creating remote folders is unavailable."; return; }
         if (ArchiveDestinationBlocked(folder)) return;
         if (await Prompt("New folder", "Folder name", "New folder", "Create") is not { } name) return;
         await ChangeFiles("Creating folder…", () => FileActions.CreateFolder(folder, name));
@@ -388,6 +396,19 @@ public partial class MainWindow
 
     async void PutFiles(Entry[] selected, bool cut)
     {
+        if (!cut && selected.Any(i => i.IsRemote) && Clipboard is { } remote)
+        {
+            if (selected.Any(i => i.Folder)) { Status.Text = "Select regular files to copy over SFTP."; return; }
+            try
+            {
+                await remote.SetDataAsync(RemoteTransfer(selected, false));
+                ClearCut();
+                UpdatePasteState();
+                Status.Text = "Paste in a local Ava Files folder.";
+            }
+            catch (Exception ex) { Status.Text = ex.Message; }
+            return;
+        }
         if (ArchiveActionsBlocked(selected)) return;
         if (selected.Length == 0 || Clipboard is not { } clipboard) { Status.Text = "Select files or folders to copy."; return; }
         try
@@ -473,7 +494,11 @@ public partial class MainWindow
     {
         int probe = ++pasteProbe;
         bool files;
-        try { files = Clipboard is { } clipboard && (await clipboard.GetDataFormatsAsync()).Contains(DataFormat.File); }
+        try
+        {
+            var formats = Clipboard is { } clipboard ? await clipboard.GetDataFormatsAsync() : [];
+            files = formats.Contains(DataFormat.File) || formats.Contains(RemoteFormat);
+        }
         catch (Exception) { files = true; } // Another app can hold the clipboard open. Leave Paste available.
         if (probe != pasteProbe) return;
         PasteButton.IsEnabled = files;
@@ -510,6 +535,11 @@ public partial class MainWindow
         try
         {
             using var data = await clipboard.TryGetDataAsync();
+            if (data != null && remoteClipboard is { } remote && await data.TryGetValueAsync(RemoteFormat) == remote.Id)
+            {
+                await CopySftp(remote.Paths, folder, false);
+                return;
+            }
             if (data == null || await data.TryGetFilesAsync() is not { Length: > 0 } items)
             { Status.Text = "The clipboard contains no files."; return; }
             try
@@ -529,6 +559,11 @@ public partial class MainWindow
                 bool avaCut = Guid.TryParseExact(marker, "N", out _);
                 bool move = transfers.All(transfer => transfer.Source != null) &&
                     (avaCut || OperatingSystem.IsWindows() && await WindowsClipboardFiles.IsCutAsync(data));
+                if (Sftp.IsRemote(folder))
+                {
+                    await CopySftp(transfers.Select(t => t.Source ?? throw new IOException("Choose local files first.")).ToArray(), folder, move);
+                    return;
+                }
                 if (busy) { Status.Text = "A file operation is already running."; return; }
                 var sources = FileActions.TopLevel(transfers.Select(transfer => transfer.Source).OfType<string>())
                     .Where(path => !move || !avaCut || marker != cutToken || pendingCut.Contains(path))

@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:editor="using:AvaloniaEdit" xmlns:markdown="using:MarkView.Avalonia" xmlns:local="using:AvaFiles.Desktop" x:Class="AvaFiles.Desktop.MainWindow" Title="Ava Files" Width="1230" Height="790" MinWidth="860" MinHeight="540">
- <Grid RowDefinitions="Auto,Auto,Auto,*,31" ColumnDefinitions="Auto,*">
+ <Grid RowDefinitions="Auto,Auto,Auto,*,32" ColumnDefinitions="Auto,*">
   <Border Name="TitleRow" Grid.ColumnSpan="2" Background="{DynamicResource RiverSidebar}">
    <Grid ColumnDefinitions="*,72,Auto">
     <Border Grid.ColumnSpan="3" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar"/>
@@ -29,8 +29,9 @@
      <Button Content="↑" Classes="quiet" AutomationProperties.Name="Parent folder" ToolTip.Tip="Parent folder (Alt+Up)" Click="Up"/>
      <Button Name="RefreshButton" Classes="quiet icon" AutomationProperties.Name="Refresh" ToolTip.Tip="Refresh (F5)" Click="Refresh"><Path Classes="icon" Data="{StaticResource IconRefresh}"/></Button>
     </StackPanel>
-    <Grid Grid.Column="1" Name="AddressHost"><TextBox Name="Address" AutomationProperties.Name="Folder path" PlaceholderText="Folder path" KeyDown="AddressKey"/>
-     <local:BreadcrumbBar Name="Breadcrumbs" Classes="breadcrumbs"/></Grid>
+    <Grid Grid.Column="1" Name="AddressHost" ColumnDefinitions="*,Auto" ColumnSpacing="4"><TextBox Name="Address" AutomationProperties.Name="Folder path" PlaceholderText="Folder path" KeyDown="AddressKey"/>
+     <local:BreadcrumbBar Name="Breadcrumbs" Classes="breadcrumbs"/>
+     <Button Grid.Column="1" Name="PinButton" Classes="quiet icon" Width="32" Height="32" Click="TogglePin" AutomationProperties.Name="Pin this folder" ToolTip.Tip="Pin this folder"><Path Classes="icon" Data="{StaticResource IconPin}"/></Button></Grid>
      <TextBox Grid.Column="2" Margin="8,0,0,0" Name="Query" IsVisible="{Binding #Listing.IsVisible}" MinWidth="90" VerticalContentAlignment="Center" AutomationProperties.Name="Search query" PlaceholderText="Search this folder…" ToolTip.Tip="Search this folder (Ctrl+F)" KeyDown="QueryKey">
       <TextBox.InnerLeftContent><Path Classes="icon" Stroke="{DynamicResource RiverMuted}" Margin="9,0,-2,0" Data="{StaticResource IconSearch}" IsHitTestVisible="False"/></TextBox.InnerLeftContent>
       <TextBox.InnerRightContent><StackPanel Orientation="Horizontal">
@@ -88,39 +89,7 @@
    </DockPanel>
   </Border>
   <Border Grid.Row="3" Name="Sidebar" Width="180" Background="{DynamicResource RiverSidebar}" BorderBrush="{DynamicResource RiverBorder}" BorderThickness="0,0,1,0">
-   <DockPanel Margin="9,16,9,10">
-    <Button DockPanel.Dock="Bottom" Name="ViewButton" Classes="quiet place" AutomationProperties.Name="View options" ToolTip.Tip="Theme and row height">
-     <Grid ColumnDefinitions="Auto,Auto,*"><Path Classes="icon sidebar-icon" Data="{StaticResource IconSettings}"/><TextBlock Grid.Column="1" Text="View" Margin="8,0,6,0" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Name="ViewSummary" Classes="muted" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/></Grid>
-     <Button.Flyout><MenuFlyout Placement="RightEdgeAlignedBottom">
-      <MenuItem Name="DarkTheme" Header="River dark" ToggleType="Radio" GroupName="Theme" Click="ChooseTheme"/>
-      <MenuItem Name="LightTheme" Header="River light" ToggleType="Radio" GroupName="Theme" Click="ChooseTheme"/>
-      <Separator/>
-      <MenuItem Name="Rows22" Header="Compact rows · 22 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
-      <MenuItem Name="Rows25" Header="Default rows · 25 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
-      <MenuItem Name="Rows28" Header="Comfortable rows · 28 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
-      <Separator Name="MaterialSeparator" IsVisible="False"/>
-      <MenuItem Name="MaterialSolid" Header="Solid window" ToggleType="Radio" GroupName="Material" IsVisible="False" Click="ChooseMaterial"/>
-      <MenuItem Name="MaterialMica" Header="Mica · tinted chrome" ToggleType="Radio" GroupName="Material" IsVisible="False" Click="ChooseMaterial"
-                ToolTip.Tip="Let the Windows 11 Mica backdrop, tinted by the wallpaper, show through the title bar, sidebar, and status bar"/>
-      <MenuItem Name="MaterialAcrylic" Header="Acrylic · frosted glass" ToggleType="Radio" GroupName="Material" IsVisible="False" Click="ChooseMaterial"
-                ToolTip.Tip="Blur whatever is behind the window through the chrome and, more faintly, the panes"/>
-      <Separator/>
-      <MenuItem Header="Coding assistant" Name="AssistantMenu">
-       <MenuItem Name="AssistantAuto" Header="Auto" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant" ToolTip.Tip="Prefer River Code when both apps are installed"/>
-       <MenuItem Name="AssistantRiver" Header="River Code" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant"/>
-       <MenuItem Name="AssistantT3" Header="T3 Code" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant"/>
-       <MenuItem Name="AssistantDisabled" Header="Disabled" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant"/>
-      </MenuItem>
-      <MenuItem Name="EverythingOption" Header="Use Everything" ToggleType="CheckBox" IsVisible="False" Click="ChooseEverything"
-                ToolTip.Tip="Enable the indexed-drive picker and PDF and Office search through the Windows Everything client"/>
-      <Separator Name="WinESeparator" IsVisible="False"/>
-      <MenuItem Name="WinEOption" Header="Open Ava Files with Win+E" ToggleType="CheckBox" IsVisible="False"
-                ToolTip.Tip="Open a new Ava Files window in your home folder when you press Windows+E"/>
-     </MenuFlyout></Button.Flyout>
-    </Button>
-    <Button DockPanel.Dock="Bottom" Classes="quiet place" Name="PinButton" AutomationProperties.Name="Pin this folder" Click="TogglePin">
-     <Grid ColumnDefinitions="Auto,*"><Path Classes="icon sidebar-icon" Data="{StaticResource IconPin}"/><TextBlock Grid.Column="1" Name="PinLabel" Text="Pin this folder" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Grid></Button>
-    <Border DockPanel.Dock="Bottom" Classes="sidebar-rule"/>
+   <Panel Margin="9,16,9,10">
     <!-- Home, then one list of pinned folders, then drives, like the Explorer navigation pane. -->
     <ScrollViewer><StackPanel Classes="sidebar-sections">
      <StackPanel Name="Places"/>
@@ -128,8 +97,13 @@
      <StackPanel Name="Pins"/>
      <Border Classes="sidebar-rule"/>
      <StackPanel Name="Drives"/>
+     <Border Classes="sidebar-rule"/>
+     <Button Name="SftpButton" Classes="quiet place" Click="SftpClick" ToolTip.Tip="Browse SSH and Tailscale hosts (Ctrl+Alt+S)">
+      <Grid ColumnDefinitions="Auto,*"><Path Classes="icon sidebar-icon" Data="{StaticResource IconTerminal}"/><TextBlock Grid.Column="1" Margin="8,0,0,0" Text="SSH / SFTP" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Grid>
+     </Button>
+     <StackPanel Name="RecentHosts"/>
     </StackPanel></ScrollViewer>
-   </DockPanel>
+   </Panel>
   </Border>
   <Border Grid.Row="3" Name="SidebarGrip" Classes="resize-grip" BorderThickness="0,0,2,0" HorizontalAlignment="Right" IsVisible="{Binding #Sidebar.IsVisible}"
           AutomationProperties.Name="Resize sidebar" ToolTip.Tip="Resize sidebar · drag or use Left/Right"/>
@@ -243,9 +217,10 @@
     </Grid>
     <Border Name="OtherPane" Grid.Column="2" IsVisible="False" Focusable="True" IsTabStop="False" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource RiverBorder}" Padding="8,4">
      <Grid RowDefinitions="Auto,Auto,*">
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><Button Classes="quiet" Content="↑" Click="OtherUp" ToolTip.Tip="Parent folder"/><Grid Grid.Column="1" Name="OtherAddressHost"><TextBox Name="OtherAddress" AutomationProperties.Name="Other pane folder" KeyDown="OtherAddressKey"/>
-     <local:BreadcrumbBar Name="OtherBreadcrumbs" Classes="breadcrumbs"/></Grid></Grid>
-      <StackPanel Name="AcrossButtons" Grid.Row="1" Orientation="Horizontal"><Button Classes="quiet" Content="Copy here" Click="CopyAcross"/><Button Classes="quiet" Content="Move here" Click="MoveAcross"/></StackPanel>
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><Button Classes="quiet" Content="↑" Click="OtherUp" ToolTip.Tip="Parent folder"/><Grid Grid.Column="1" Name="OtherAddressHost" ColumnDefinitions="*,Auto" ColumnSpacing="4"><TextBox Name="OtherAddress" AutomationProperties.Name="Other pane folder" KeyDown="OtherAddressKey"/>
+     <local:BreadcrumbBar Name="OtherBreadcrumbs" Classes="breadcrumbs"/>
+     <Button Grid.Column="1" Name="OtherPinButton" Classes="quiet icon" Width="32" Height="32" Click="TogglePin" AutomationProperties.Name="Pin this folder" ToolTip.Tip="Pin this folder"><Path Classes="icon" Data="{StaticResource IconPin}"/></Button></Grid></Grid>
+      <StackPanel Name="AcrossButtons" Grid.Row="1" Orientation="Horizontal"><Button Classes="quiet" Content="Copy here" Click="CopyAcross"/><Button Name="AcrossMove" Classes="quiet" Content="Move here" Click="MoveAcross"/></StackPanel>
       <ListBox Grid.Row="2" Name="OtherFiles" Focusable="True" Background="Transparent" AutomationProperties.Name="Other pane files" SelectionMode="Multiple" DoubleTapped="OtherDoubleTap" SelectionChanged="OtherSelectionChanged">
        <ListBox.ItemTemplate><DataTemplate x:DataType="local:Entry"><Panel><Button Classes="quiet section-heading" IsVisible="{Binding IsHeading}" Height="{DynamicResource FileRowHeight}" Click="ToggleSection" ToolTip.Tip="{Binding Section.Hint}" AutomationProperties.Name="{Binding Section.Hint}"><Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8"><TextBlock Text="{Binding Section.Label}" FontWeight="SemiBold" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="{Binding Section.Count}" Classes="caption" VerticalAlignment="Center"/><Border Grid.Column="2" Height="1" VerticalAlignment="Center" Background="{DynamicResource RiverBorder}"/></Grid></Button><Grid IsVisible="{Binding !IsHeading}" Opacity="{Binding CutOpacity}" Height="{DynamicResource FileRowHeight}" ColumnDefinitions="22,*,Auto"><PathIcon Data="{Binding Icon}" Foreground="{Binding Color}" Width="15" Height="15"/><TextBlock Grid.Column="1" Classes="file-name" Text="{Binding Name}" HorizontalAlignment="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><TextBlock Grid.Column="2" Margin="3,0" Classes="caption" Foreground="{DynamicResource RiverAccent}" VerticalAlignment="Center" Text="{Binding GitMarker}" ToolTip.Tip="{Binding GitHint}"/></Grid></Panel></DataTemplate></ListBox.ItemTemplate>
       </ListBox>
@@ -400,7 +375,37 @@
     </ListBox>
    </Grid>
   </Border>
-  <Border Grid.Row="4" Grid.ColumnSpan="2" Background="{DynamicResource RiverSidebar}" Padding="15,2"><Grid Name="StatusBar" ColumnDefinitions="*,Auto">
+  <Border Grid.Row="4" Grid.ColumnSpan="2" Background="{DynamicResource RiverSidebar}" Padding="0,0,15,0"><DockPanel>
+    <Button Name="ViewButton" Classes="quiet icon" Width="32" Height="32" Margin="10,0,6,0" AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
+     <Path Classes="icon" Data="{StaticResource IconSettings}"/>
+     <Button.Flyout><MenuFlyout Placement="TopEdgeAlignedLeft">
+      <MenuItem Name="DarkTheme" Header="River dark" ToggleType="Radio" GroupName="Theme" Click="ChooseTheme"/>
+      <MenuItem Name="LightTheme" Header="River light" ToggleType="Radio" GroupName="Theme" Click="ChooseTheme"/>
+      <Separator/>
+      <MenuItem Name="Rows22" Header="Compact rows · 22 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
+      <MenuItem Name="Rows25" Header="Default rows · 25 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
+      <MenuItem Name="Rows28" Header="Comfortable rows · 28 px" ToggleType="Radio" GroupName="Rows" Click="ChooseDensity"/>
+      <Separator Name="MaterialSeparator" IsVisible="False"/>
+      <MenuItem Name="MaterialSolid" Header="Solid window" ToggleType="Radio" GroupName="Material" IsVisible="False" Click="ChooseMaterial"/>
+      <MenuItem Name="MaterialMica" Header="Mica · tinted chrome" ToggleType="Radio" GroupName="Material" IsVisible="False" Click="ChooseMaterial"
+                ToolTip.Tip="Let the Windows 11 Mica backdrop, tinted by the wallpaper, show through the title bar, sidebar, and status bar"/>
+      <MenuItem Name="MaterialAcrylic" Header="Acrylic · frosted glass" ToggleType="Radio" GroupName="Material" IsVisible="False" Click="ChooseMaterial"
+                ToolTip.Tip="Blur whatever is behind the window through the chrome and, more faintly, the panes"/>
+      <Separator/>
+      <MenuItem Header="Coding assistant" Name="AssistantMenu">
+       <MenuItem Name="AssistantAuto" Header="Auto" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant" ToolTip.Tip="Prefer River Code when both apps are installed"/>
+       <MenuItem Name="AssistantRiver" Header="River Code" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant"/>
+       <MenuItem Name="AssistantT3" Header="T3 Code" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant"/>
+       <MenuItem Name="AssistantDisabled" Header="Disabled" ToggleType="Radio" GroupName="Assistant" Click="ChooseAssistant"/>
+      </MenuItem>
+      <MenuItem Name="EverythingOption" Header="Use Everything" ToggleType="CheckBox" IsVisible="False" Click="ChooseEverything"
+                ToolTip.Tip="Enable the indexed-drive picker and PDF and Office search through the Windows Everything client"/>
+      <Separator Name="WinESeparator" IsVisible="False"/>
+      <MenuItem Name="WinEOption" Header="Open Ava Files with Win+E" ToggleType="CheckBox" IsVisible="False"
+                ToolTip.Tip="Open a new Ava Files window in your home folder when you press Windows+E"/>
+     </MenuFlyout></Button.Flyout>
+    </Button>
+   <Grid Name="StatusBar" ColumnDefinitions="*,Auto">
    <Grid.Styles>
     <Style Selector="Ellipse.river-dot"><Setter Property="Fill" Value="{DynamicResource RiverMuted}"/></Style>
     <Style Selector="Ellipse.river-dot.active, Ellipse.river-dot.waiting"><Setter Property="Fill" Value="{DynamicResource RiverAccent}"/></Style>
@@ -432,6 +437,6 @@
     </StackPanel></Flyout></Button.Flyout>
    </Button>
    </StackPanel>
-   <TextBlock VerticalAlignment="Center" HorizontalAlignment="Left" Name="Status" Classes="muted" TextTrimming="CharacterEllipsis" FontSize="12"/></Grid></Border>
+   <TextBlock VerticalAlignment="Center" HorizontalAlignment="Left" Name="Status" Classes="muted" TextTrimming="CharacterEllipsis" FontSize="12"/></Grid></DockPanel></Border>
  </Grid>
 </Window>

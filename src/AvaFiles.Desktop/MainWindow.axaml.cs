@@ -68,7 +68,7 @@ public partial class MainWindow : Window
             ? Path.GetFullPath(start) : null;
         // A file path opens its folder with the file selected, the way Explorer reveals a file.
         string? startFile = startArchive == null && File.Exists(start) ? Path.GetFullPath(start!) : null;
-        tab = new(Directory.Exists(start) ? Path.GetFullPath(start!) : startFile != null ? Path.GetDirectoryName(startFile)! : home);
+        tab = new(Sftp.IsRemote(start) ? start! : Directory.Exists(start) ? Path.GetFullPath(start!) : startFile != null ? Path.GetDirectoryName(startFile)! : home);
         tabs.Add(tab);
         LoadPins();
         try { SetTheme(File.Exists(ThemeFile) && File.ReadAllText(ThemeFile).Trim() == "light"); }
@@ -141,7 +141,7 @@ public partial class MainWindow : Window
         {
             otherPreviewDiff.IsVisible = GitDiffEntry(OtherFiles) != null;
             bool physical = !OtherSelection.Any(entry => entry.IsArchiveMember);
-            foreach (var action in otherPhysical) action.IsVisible = physical;
+            foreach (var action in otherPhysical) action.IsVisible = physical && (!OtherSelection.Any(i => i.IsRemote) || action.Header is "Copy" or "Copy to other pane");
         }, OtherFolderMenu = FolderMenu(true, out var updateOtherFolderMenu), () => OtherReady ? otherFolder : null, updateOtherFolderMenu);
         InitializeRiverThreads();
         Query.PropertyChanged += (_, change) =>
@@ -161,7 +161,7 @@ public partial class MainWindow : Window
         Activated += (_, _) => { UpdatePasteState(); RefreshDriveSpace(); };
         UpdatePasteState();
         Closing += ClosingDuringTransfer;
-        Closed += (_, _) => { searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); CancelFolderTreeReads(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); StopOtherWatcher(); renameVersion++; loading?.Cancel(); };
+        Closed += (_, _) => { foreach (var connection in connections.Values) connection.Dispose(); searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); CancelFolderTreeReads(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); StopOtherWatcher(); renameVersion++; loading?.Cancel(); };
         AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
         BuildSidebar();
         RefreshDriveSpace();
@@ -201,15 +201,18 @@ public partial class MainWindow : Window
         var newFolder = Menu("New folder   Ctrl+Shift+N", () => NewFolderIn(Folder()));
         var terminal = Menu("Open terminal here", () => OpenTerminal(Folder()));
         var refresh = Menu("Refresh   F5", () => { if (other) _ = RefreshOther(); else Refresh(this, new()); });
+        var pin = Menu("Pin this folder", () => _ = SetPinned(Folder(), true));
         var viewMenus = ListViewMenus(other);
         update = folder =>
         {
             UpdateListViewMenus(viewMenus);
             bool writable = !ArchiveLocation.IsArchiveLocation(folder);
             // Paste stays enabled: the clipboard may have changed since the last probe, and Paste reports an empty one.
-            paste.IsVisible = newFolder.IsVisible = terminal.IsVisible = writable;
+            pin.IsVisible = Sftp.IsRemote(folder) && !pins.Contains(folder);
+            paste.IsVisible = writable;
+            newFolder.IsVisible = terminal.IsVisible = writable && !Sftp.IsRemote(folder);
         };
-        return new ContextMenu { ItemsSource = (MenuItem[])[paste, newFolder, terminal, refresh, .. viewMenus] };
+        return new ContextMenu { ItemsSource = (MenuItem[])[paste, newFolder, terminal, pin, refresh, .. viewMenus] };
     }
 
     static MenuItem Menu(string label, Action action)
@@ -258,7 +261,7 @@ public partial class MainWindow : Window
         {
             var folder = known.FirstOrDefault(folder => folder.Path == path);
             bool root = Path.GetPathRoot(path) == path;
-            var button = AddPlace(Pins, folder.Name ?? new DirectoryInfo(path).Name, path, folder.Icon ?? (root ? "IconDrive" : "IconFolder"), pinned: true);
+            var button = AddPlace(Pins, folder.Name ?? (Sftp.IsRemote(path) ? RemoteLabel(path) : new DirectoryInfo(path).Name), path, folder.Icon ?? (Sftp.IsRemote(path) ? "IconTerminal" : root ? "IconDrive" : "IconFolder"), pinned: true);
             var unpin = new MenuItem { Header = "Unpin from sidebar" };
             unpin.Click += async (_, _) => await SetPinned(path, false);
             int index = pins.IndexOf(path);
@@ -266,14 +269,28 @@ public partial class MainWindow : Window
             var down = Menu("Move down   Alt+Down", () => MovePin(index, index + 2, focus: true));
             up.IsEnabled = index > 0;
             down.IsEnabled = index < pins.Count - 1;
-            button.ContextMenu = new ContextMenu { ItemsSource = new[] { up, down, unpin } };
+            button.ContextMenu = new ContextMenu { ItemsSource = new[] { up, down, unpin, Menu("Open in right pane", () => OpenPlace(path, true)) } };
         }
         if (pins.Count == 0) Pins.Children.Add(new TextBlock { Text = "No pinned folders", Margin = new Thickness(12, 5), Classes = { "muted" } });
         BuildDrives();
-        bool pinned = pins.Contains(tab.Folder);
-        PinLabel.Text = pinned ? "Unpin this folder" : "Pin this folder";
-        AutomationProperties.SetName(PinButton, PinLabel.Text);
-        PinButton.IsEnabled = !ArchiveLocation.IsArchiveLocation(tab.Folder);
+        BuildRecentHosts();
+        UpdatePinLabel();
+    }
+
+    void UpdatePinLabel()
+    {
+        void Update(Button button, string? folder)
+        {
+            bool pinned = folder != null && pins.Contains(folder);
+            string label = pinned ? "Unpin this folder" : "Pin this folder";
+            button.Classes.Set("active", pinned);
+            AutomationProperties.SetName(button, label);
+            ToolTip.SetTip(button, label);
+            button.IsEnabled = folder != null && !ArchiveLocation.IsArchiveLocation(folder);
+        }
+
+        Update(PinButton, tab.Folder);
+        Update(OtherPinButton, OtherReady ? otherFolder : null);
     }
 
     static IEnumerable<DriveInfo> SidebarDrives() => DriveInfo.GetDrives().Where(d => OperatingSystem.IsWindows() || d.Name == "/" ||
@@ -299,8 +316,8 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(button, pinned ? $"{label}, pinned" : label);
         ToolTip.SetTip(button, path);
         if (tab.Folder == path) button.Classes.Add("active");
-        button.Click += async (_, _) => await Browse(path);
-        AcceptDrops(button, _ => (path, button));
+        button.Click += (_, _) => OpenPlace(path, false);
+        if (!Sftp.IsRemote(path) || Sftp.Parse(path).Path.Length != 0) AcceptDrops(button, _ => (path, button));
         panel.Children.Add(button);
         return button;
     }
@@ -384,7 +401,8 @@ public partial class MainWindow : Window
             // The label and × are sibling buttons inside one chip so the active background spans both
             // without nesting interactive controls.
             string folderName = ArchiveAwareName(item.Folder);
-            if (sharedNames.Contains(folderName) &&
+            if (Sftp.IsRemote(item.Folder)) folderName = RemoteLabel(item.Folder);
+            else if (sharedNames.Contains(folderName) &&
                 Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(item.Folder) ?? "")) is { Length: > 0 } parent)
                 folderName = $"{folderName} · {parent}";
             int occurrence = occurrences.GetValueOrDefault(folderName) + 1;
@@ -538,18 +556,20 @@ public partial class MainWindow : Window
 
     async void TogglePin(object? sender, RoutedEventArgs e)
     {
-        if (ArchiveDestinationBlocked(tab.Folder)) return;
-        await SetPinned(tab.Folder, !pins.Contains(tab.Folder));
+        if (sender == OtherPinButton && !OtherReady) return;
+        string folder = sender == OtherPinButton ? otherFolder! : tab.Folder;
+        if (ArchiveDestinationBlocked(folder)) return;
+        await SetPinned(folder, !pins.Contains(folder));
     }
 
     async Task SetPinned(string path, bool pinned)
     {
         if (pinned == pins.Contains(path)) return;
-        PinButton.IsEnabled = false;
+        PinButton.IsEnabled = OtherPinButton.IsEnabled = false;
         if (pinned) pins.Add(path); else pins.Remove(path);
         bool focusPinButton = Pins.IsKeyboardFocusWithin;
         BuildSidebar();
-        // The unpinned row is gone. Keep keyboard focus in the sidebar.
+        // The unpinned row is gone. Move focus to the pin command.
         if (focusPinButton) PinButton.Focus();
         await SavePins(saved =>
         {
@@ -566,7 +586,7 @@ public partial class MainWindow : Window
     /// </summary>
     async Task SavePins(Action<List<string>> change)
     {
-        PinButton.IsEnabled = false;
+        PinButton.IsEnabled = OtherPinButton.IsEnabled = false;
         await pinSave.WaitAsync();
         try
         {
@@ -599,17 +619,18 @@ public partial class MainWindow : Window
         finally
         {
             pinSave.Release();
-            PinButton.IsEnabled = !ArchiveLocation.IsArchiveLocation(tab.Folder);
+            UpdatePinLabel();
         }
     }
 
     void UpdateJumpList()
     {
-        if (OperatingSystem.IsWindows()) jumpList?.UpdatePins(pins);
+        if (OperatingSystem.IsWindows()) jumpList?.UpdatePins(pins.Where(p => !Sftp.IsRemote(p)).ToArray());
     }
 
     void RecordFolderVisit(string folder)
     {
+        if (Sftp.IsRemote(folder)) { RememberHost(Sftp.Parse(folder).Host); return; }
         if (OperatingSystem.IsWindows() && jumpList != null && !ArchiveLocation.IsArchiveLocation(folder) &&
             !pins.Contains(folder, StringComparer.OrdinalIgnoreCase))
             jumpList.RecordVisit(folder);
@@ -708,12 +729,18 @@ public partial class MainWindow : Window
         {
             path = ArchiveAwareAddress(path, tab.Folder, home);
             bool archiveFolder = ArchiveLocation.IsArchiveLocation(path);
+            List<Entry>? remote = null;
+            if (Sftp.IsRemote(path))
+            {
+                (path, remote) = await ReadSftp(path, hidden, request.Token);
+                if (request.IsCancellationRequested) return;
+            }
             FolderActions.IsVisible = !archiveFolder;
             if (archiveFolder) loadedSource = null;
             var (folderView, collapsed) = (ViewFor(path), CollapsedSections(false, path));
             var (sorted, entries, keepListing) = await Task.Run(() =>
             {
-                var sorted = SortEntries(archiveFolder ? ReadArchiveFolder(path, hidden, request.Token) : ReadPhysicalFolder(path, hidden, request.Token), folderView);
+                var sorted = SortEntries(remote ?? (archiveFolder ? ReadArchiveFolder(path, hidden, request.Token) : ReadPhysicalFolder(path, hidden, request.Token)), folderView);
                 var shown = GroupEntries(sorted, folderView, collapsed);
                 return (sorted, shown, !archiveFolder && refreshCurrent && SameListing(previousSnapshot!, Snapshot(shown)));
             }, request.Token);
@@ -735,6 +762,7 @@ public partial class MainWindow : Window
                 restoringFolderSelection = folderPreviewEntry is { } preview && selection.Contains(preview.FullPath);
                 try
                 {
+                    if (selection.Count > 0) Files.SelectedItems!.Clear();
                     Files.ItemsSource = entries;
                     if (selection.Count > 0) RestoreSelection(Files, entries, selection);
                 }
@@ -758,7 +786,10 @@ public partial class MainWindow : Window
                 BuildSidebar();
             }
             if (!keepListing || (!backgroundRefresh && folderPreviewEntry != null)) UpdateInspector();
-            if (!archiveFolder) watcher = WatchFolder(path);
+            if (!archiveFolder && remote == null) watcher = WatchFolder(path);
+            Query.IsEnabled = Mode.IsVisible = remote == null;
+            Query.PlaceholderText = remote == null ? "Search this folder…" : "Search unavailable over SFTP";
+            UpdateAcrossButtons();
             if (navigated && !backgroundRefresh) RecordFolderVisit(path);
         }
         catch (OperationCanceledException) { }
@@ -771,7 +802,7 @@ public partial class MainWindow : Window
                 Status.Text = ex.Message; Address.Text = tab.Folder;
                 FolderActions.IsVisible = !ArchiveLocation.IsArchiveLocation(tab.Folder);
                 EmptyMessage.Text = "Could not open folder. Choose a location or refresh.";
-                if (!backgroundRefresh) OfferFileUsers(ex, [DiskPath(path)]);
+                if (!backgroundRefresh && !Sftp.IsRemote(path)) OfferFileUsers(ex, [DiskPath(path)]);
             }
         }
         finally { if (loading == request) loading = null; }
@@ -857,7 +888,7 @@ public partial class MainWindow : Window
     async void Refresh(object? s, RoutedEventArgs e) => await Browse(tab.Folder);
     void HiddenChanged(object? s, RoutedEventArgs e) { if (results) _ = Search(); else Refresh(s, e); }
     // A typed address reads like File Explorer's: %LOCALAPPDATA%, ~ and shell:Downloads expand.
-    async void AddressKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter && Address.Text is { } path) { e.Handled = true; await Browse(TypedPath.Expand(path, home, SystemFolders.Downloads)); Files.Focus(); } }
+    async void AddressKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter && Address.Text is { } path) { e.Handled = true; await Browse(TypedAddress(path)); Files.Focus(); } }
     bool compactLayout;
     void QueryKey(object? s, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; _ = Search(); } }
     void StartSearch(object? s, RoutedEventArgs e) { if (searching) StopSearch(); else _ = Search(); }
@@ -899,6 +930,7 @@ public partial class MainWindow : Window
     async Task Search(bool automatic = false)
     {
         filterSearchQueued = false;
+        if (Sftp.IsRemote(tab.Folder)) { Status.Text = "Search is available in local folders."; return; }
         searchDelay?.Cancel();
         if (string.IsNullOrEmpty(Query.Text)) { await Browse(tab.Folder); Query.Focus(); return; }
         DismissDetachedGitPreview();

@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ x:Class="AvaFiles.Desktop.SftpWindow" Title="Connect to SSH / SFTP" Width="500" MinWidth="390"
+ SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+ <StackPanel Margin="18" Spacing="12">
+  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+   <TextBox Name="Host" PlaceholderText="user@host or SSH alias" AutomationProperties.Name="SSH host"/>
+   <Button Grid.Column="1" Name="Peers" Click="PeersClick" Content="Tailscale" ToolTip.Tip="Choose a device from tailscale status"/>
+  </Grid>
+  <TextBlock Name="Message" TextWrapping="Wrap" Classes="muted" Text="Use an SSH key. Verify new hosts with ssh in a terminal first."/>
+  <CheckBox Name="Right" Content="Open in the right pane"/>
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+   <Button Content="Cancel" IsCancel="True"/>
+   <Button Name="Connect" Content="Connect" IsDefault="True" Click="ConnectClick"/>
+  </StackPanel>
+ </StackPanel>
+</Window>

@@ -38,7 +38,7 @@ static class SidebarChecks
                     "the sidebar has no section headings");
                 check(Find<StackPanel>("Places").Children.OfType<Button>().Single().Classes.Contains("place") &&
                     AutomationProperties.GetName(Find<StackPanel>("Places").Children[0]) == "Home", "Home leads the sidebar");
-                check(Find<TextBlock>("PinLabel").Text == "Unpin this folder" &&
+                check(Equals(ToolTip.GetTip(Find<Button>("PinButton")), "Unpin this folder") &&
                     AutomationProperties.GetName(Find<Button>("PinButton")) == "Unpin this folder", "the current pinned folder offers Unpin");
                 check(Find<StackPanel>("Pins").Children.OfType<Button>().Last().Classes.Contains("active"), "the open pinned folder is highlighted");
 
@@ -53,7 +53,7 @@ static class SidebarChecks
                 var unpin = pin.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Unpin from sidebar"));
                 unpin.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 string saved = Path.Combine(settings, "sidebar-pins.json");
-                wait(() => File.Exists(saved) && !Names(window).Contains("Pinned project, pinned") && Find<TextBlock>("PinLabel").Text == "Pin this folder",
+                wait(() => File.Exists(saved) && !Names(window).Contains("Pinned project, pinned") && Equals(ToolTip.GetTip(Find<Button>("PinButton")), "Pin this folder"),
                     "the context menu unpins a folder and saves the list");
                 check(JsonSerializer.Deserialize<string[]>(File.ReadAllText(saved))!.Length == defaults.Length, "the saved list keeps the default pins");
             }
@@ -65,7 +65,10 @@ static class SidebarChecks
                 reopened.Show();
                 wait(() => reopened.FindControl<TextBlock>("Status")!.Text == "0 items", "pinned folder reopened");
                 check(!Names(reopened).Contains("Pinned project, pinned"), "an unpinned folder stays unpinned although pins.json still lists it");
-                reopened.FindControl<Button>("PinButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var button = reopened.FindControl<Button>("PinButton")!;
+                var point = button.TranslatePoint(new Point(16, 16), reopened)!.Value;
+                reopened.MouseDown(point, MouseButton.Left);
+                reopened.MouseUp(point, MouseButton.Left);
                 wait(() => Names(reopened).LastOrDefault() == "Pinned project, pinned", "Pin this folder adds the folder to the end");
             }
             finally { reopened.Close(); }

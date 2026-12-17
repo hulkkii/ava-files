@@ -47,7 +47,7 @@ Select a match and press **Ctrl+E** to open its line in VS Code. Set `AVAFILES_E
 
 ### Use Everything on Windows
 
-Start the Everything search client, version 1.4.1 or later, and wait for its index to load. Ava Files uses Everything whenever the client is running, and **View → Use Everything** shows whether it does. Turn the option off or on to keep that choice even when the client starts or stops. Ava Files connects to the default Everything instance or the `1.5a` instance through the SDK's Windows IPC. The integration needs the running client and works without an SDK DLL or `es.exe`. [Everything SDK](https://www.voidtools.com/support/everything/sdk/)
+Start the Everything search client, version 1.4.1 or later, and wait for its index to load. Ava Files uses Everything whenever the client is running, and **Settings → Use Everything** shows whether it does. Turn the option off or on to keep that choice even when the client starts or stops. Ava Files connects to the default Everything instance or the `1.5a` instance through the SDK's Windows IPC. The integration needs the running client and works without an SDK DLL or `es.exe`. [Everything SDK](https://www.voidtools.com/support/everything/sdk/)
 
 - Press **Ctrl+P**, turn on **Indexed drives**, and type words from the filename. The picker shows up to 100 indexed file paths on drive letters, including mapped drives that Everything indexes. **Enter** reveals the selected file. If Everything is unavailable, the picker searches the current repo or folder.
 - **Contents** asks Everything for up to 4,096 candidate paths in the selected folder or repo and passes an extension filter when possible. Ava Files reads the files and shows matching lines. A complete, nonempty reply covers indexed files only. If Everything reports more candidates than the reply can hold, Ava Files reads those candidates first and scans the rest of the folder. An empty reply or unavailable client falls back to a folder scan. Turn off **Use Everything** to scan the entire folder for text on every search. In the default **Names and contents** mode, Everything also lists the matching folders, filtered by the same folder, hidden and ignored-file rules.
@@ -60,6 +60,18 @@ Document search honors the folder, file pattern, hidden and ignored file setting
 Press **Ctrl+P** and type parts of a filename in order. For example, `mw prev` finds `MainWindow.Preview.cs`. The picker searches the current repo, or the current folder outside Git. Use the arrow keys and **Enter** to reveal a file. Type `>` for commands such as **Open terminal here** and **Split pane**, or press **Ctrl+Shift+P** to open the picker with commands listed. In the open picker, **Ctrl+Shift+P** switches to commands and keeps what you typed.
 
 Click **Split** to browse a second folder while keeping search results on the left. Both lists use your chosen row height. **Copy here** and **Move here** transfer the left selection to the right folder. Each list also has **Copy to other pane** and **Move to other pane** in its context menu. Use **Ctrl+X**, navigate to a different pane or tab, then press **Ctrl+V** to move local files. Press **Esc** in the file list to cancel a pending cut.
+
+### Browse SSH and Tailscale hosts
+
+Press **Ctrl+L** in either pane and enter `ssh user@host` for the home directory or `sftp://user@host/home/user/projects` for a specific folder. Remote folders use the regular file list, tabs, breadcrumbs, sorting and preview. To choose a host interactively, click **SSH / SFTP** in the sidebar, press **Ctrl+Alt+S** or type `>ssh` in the command picker. **Open in the right pane** opens split view if needed.
+
+Enter `user@host`, paste `ssh user@host`, or enter an alias from your SSH config. For a custom port or identity file, use an alias. **Tailscale** lists devices with IPv4 addresses from the local `tailscale status --json` command. Type `user@` first to keep that username when choosing a device. You can also enter a LAN address, Tailscale IP or MagicDNS name directly.
+
+The host must offer SFTP over SSH. Verify its host key in a terminal before connecting for the first time. Ava Files uses [Tmds.Ssh](https://github.com/tmds/Tmds.Ssh) with strict host key checking and noninteractive authentication. Use an SSH key or load your key into an SSH agent. The sidebar remembers up to eight recent SSH hosts. Right-click a host to pin it, open it in the right pane or forget it. The pin beside each address bar saves that pane's folder, including SFTP paths and network shares.
+
+- Double-click or press **Enter** to open a folder or preview a file. **Alt+Up** goes to the parent folder and **F5** refreshes the listing. Remote folders do not support search or automatic refresh.
+- Copy regular files between a local folder and an SSH host using **Ctrl+C** and **Ctrl+V** within Ava Files, drag and drop, or **Copy to other pane**. Remote moves, deletion, renaming, recursive copies, symbolic links and server-to-server copies are unavailable.
+- A name conflict stops the batch. **Esc** cancels the transfer. Completed files stay in place. If the connection drops during upload, a temporary `.ava-…` file may remain on the host.
 
 ### Use the terminal
 
@@ -85,7 +97,7 @@ Right-click a file or folder in either pane and choose **Who is using this?**, o
 
 ### Ask in River Code or T3 Code
 
-Choose **View → Coding assistant**. **Auto** prefers River Code when both apps are installed. Select **River Code** or **T3 Code** to use that app exclusively, or **Disabled** to hide the commands and stop background checks. New windows remember the choice.
+Choose **Settings → Coding assistant**. **Auto** prefers River Code when both apps are installed. Select **River Code** or **T3 Code** to use that app exclusively, or **Disabled** to hide the commands and stop background checks. New windows remember the choice.
 
 Right-click a file, folder or search hit in either pane and choose **Ask in River Code** or **Ask in T3 Code**. You can also use the preview button or press **Ctrl+P** and type `>ask`. Ava Files opens an editable draft through the selected app's `rivercode://` or `t3code://` handler. Search hits include their line number. For a GitHub repository, the draft uses the repo-relative path and identifies the repo (preferring the `origin` remote). Elsewhere it includes the local path. ZIP members include their path inside the archive. You decide when to send the draft. If the handler is unavailable, choose **Copy prompt** to put the draft text on the clipboard.
 
@@ -119,13 +131,13 @@ Click **Name**, **Type**, **Size**, or **Modified** to sort. Type uses the file 
 
 Right-click empty space in a folder and choose **Sort by** or **Group by**, or type `>sort` or `>group` in the picker (Ctrl+P). Group by **Date modified** puts files under Today, Yesterday, Earlier this week and older periods; Group by **Type** collects them by file type. Click a group heading to collapse or expand it. Each folder remembers its own sort and grouping, so Downloads can stay grouped by date while a projects folder stays sorted by name. Folders without a saved view are sorted by name without groups. The split pane uses the view saved for the folder it shows.
 
-The file list defaults to 25-pixel rows. Open **View** at the bottom of the sidebar to choose 22, 25 or 28-pixel rows. Content results group matching lines under each file. Click the match count to fold or unfold a group.
+The file list defaults to 25-pixel rows. Open **Settings** in the bottom-left corner to choose 22, 25 or 28-pixel rows. Content results group matching lines under each file. Click the match count to fold or unfold a group.
 
 Click **Preview** or press **Space** in the file list to toggle the preview pane. It starts closed and remembers your choice across launches. At narrow window widths, the pane becomes a drawer. Opening **Split** hides the preview to leave both file lists visible. For binary files such as installers, the pane shows the file type, size, location, and modified time. Select a value and press **Ctrl+C** to copy it.
 
 Select a source file in the open pane to see a read-only AvaloniaEdit preview with TextMate highlighting for supported languages. Select a search hit to scroll to its line and select the matched text. **Wrap** toggles long-line wrapping. The expand button (**F4**) gives the preview the width of the file list. Preview reads the first 256 KiB of text and shows the matching snippet when a hit is beyond that range. **Open file** launches the system-associated app. The pane also previews PNG, JPEG, WebP, and BMP images up to 32 MiB and 24 megapixels, with fit and 1:1 views. Markdown and HTML files have a render button next to **Wrap**. Rendered HTML runs without scripts or network access, so only inline styles and embedded `data:` images and fonts load. Its web links open in your browser. On Windows and macOS, a PDF opens in the system browser engine's viewer, with paging, zoom and search. **F6** moves focus between the preview and the selected row. In the editor, **Esc** clears a selection and then returns to the row. At the row, **Esc** dismisses the drawer until you widen the window or reopen it.
 
-**View** also switches between River dark and River light. The app remembers both choices.
+**Settings** also switches between River dark and River light. The app remembers both choices.
 
 Refresh, New folder, and expand or restore preview use outline icons. Hover one to see its name and shortcut. Screen readers announce the same name, which follows the current state, such as **Restore preview**.
 

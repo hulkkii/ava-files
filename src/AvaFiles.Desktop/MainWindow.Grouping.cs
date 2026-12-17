@@ -41,6 +41,7 @@ public partial class MainWindow
 
         static (string Archive, string Member, bool Zip) Split(string key)
         {
+            if (Sftp.IsRemote(key)) return ("", key, false);
             if (!ArchiveLocation.IsArchiveLocation(key)) return (key, "", false);
             var location = ArchiveLocation.Parse(key);
             return (location.ArchivePath, location.MemberPath, true);
@@ -103,7 +104,7 @@ public partial class MainWindow
             e.Container.HorizontalAlignment = entry is { ShowsFileRow: true } ? Avalonia.Layout.HorizontalAlignment.Left : Avalonia.Layout.HorizontalAlignment.Stretch;
     }
 
-    static string ViewKey(string folder) => ArchiveLocation.IsArchiveLocation(folder) ? folder
+    static string ViewKey(string folder) => Sftp.IsRemote(folder) || ArchiveLocation.IsArchiveLocation(folder) ? folder
         : Path.TrimEndingDirectorySeparator(folder) is { Length: > 0 } trimmed && !trimmed.EndsWith(':') ? trimmed : folder;
 
     FolderView ViewFor(string folder) => folderViews.TryGetValue(ViewKey(folder), out var saved) ? saved : DefaultView;

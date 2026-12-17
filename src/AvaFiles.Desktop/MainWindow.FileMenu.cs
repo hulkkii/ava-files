@@ -10,7 +10,7 @@ public partial class MainWindow
 {
     internal static string[] ExplorerSelection(Entry[] selection)
     {
-        if (selection.Length == 0 || selection.Any(e => e.IsArchiveMember)) return [];
+        if (selection.Length == 0 || selection.Any(e => e.IsArchiveMember || e.IsRemote)) return [];
         var paths = selection.Select(e => e.FullPath).Distinct(StringComparer.Ordinal).ToArray();
         // BHID_SFUIObject requires a flat shell item array. Recursive search can select several parents.
         var parent = Path.GetDirectoryName(paths[0]);
@@ -133,7 +133,7 @@ public partial class MainWindow
             var items = Items();
             if (folderTree) menuPaths = items.Select(entry => entry.FullPath).ToArray();
             bool writable = !items.Any(entry => entry.IsArchiveMember);
-            foreach (var command in physical) command.IsVisible = writable;
+            foreach (var command in physical) command.IsVisible = writable && (!items.Any(i => i.IsRemote) || command.Header is "Copy" or "Copy to other pane");
             diff.IsVisible = (folderTree ? FolderTreeDiffEntry() : GitDiffEntry(Files)) != null;
         };
         return new ContextMenu { ItemsSource = (MenuItem[]) [
@@ -148,7 +148,7 @@ public partial class MainWindow
     {
         update(folder);
         var commands = background.Items.OfType<MenuItem>().Where(item => item.IsVisible).ToArray();
-        if (OperatingSystem.IsWindows() && !ArchiveLocation.IsArchiveLocation(folder) &&
+        if (OperatingSystem.IsWindows() && !Sftp.IsRemote(folder) && !ArchiveLocation.IsArchiveLocation(folder) &&
             TryGetPlatformHandle() is { HandleDescriptor: "HWND" } handle)
         {
             if (!e.TryGetPosition(list, out var position)) position = new Point(18, 12);

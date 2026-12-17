@@ -111,6 +111,7 @@ public partial class MainWindow
     string? RiverTargetFolder()
     {
         string? folder = otherPaneActive && OtherReady ? otherFolder : tab.Folder;
+        if (Sftp.IsRemote(folder)) return null;
         if (folder != null && ArchiveLocation.IsArchiveLocation(folder))
             folder = ArchiveLocation.Parse(folder) is { } archive ? Path.GetDirectoryName(archive.ArchivePath) : null;
         return folder;

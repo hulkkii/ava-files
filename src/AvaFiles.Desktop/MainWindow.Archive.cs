@@ -5,10 +5,10 @@ namespace AvaFiles.Desktop;
 
 public partial class MainWindow
 {
-    static string ArchiveAwareName(string path) => ArchiveLocation.IsArchiveLocation(path)
+    static string ArchiveAwareName(string path) => Sftp.IsRemote(path) ? Sftp.Parse(path).Name : ArchiveLocation.IsArchiveLocation(path)
         ? ArchiveLocation.Parse(path).Name : new DirectoryInfo(path).Name;
 
-    static string ArchiveAwareParent(string path) => (ArchiveLocation.IsArchiveLocation(path)
+    static string ArchiveAwareParent(string path) => Sftp.IsRemote(path) ? Sftp.Parse(path).Parent : (ArchiveLocation.IsArchiveLocation(path)
         ? ArchiveLocation.Parse(path).ParentAddress : Path.GetDirectoryName(path)) ?? "";
 
     static string FolderEntryPath(string path) =>
@@ -17,7 +17,13 @@ public partial class MainWindow
 
     static string ArchiveAwareAddress(string path, string current, string home)
     {
+        if (Sftp.IsRemote(path)) return Sftp.Parse(path).ToString();
         if (ArchiveLocation.IsArchiveLocation(path)) return ArchiveLocation.Parse(path).ToString();
+        if (Sftp.IsRemote(current))
+        {
+            if (!Path.IsPathRooted(path)) return current.TrimEnd('/') + "/" + path;
+            current = home;
+        }
         if (path == "~") return home;
         if (ArchiveLocation.IsArchiveLocation(current) && !Path.IsPathRooted(path))
         {
@@ -109,6 +115,7 @@ public partial class MainWindow
 
     bool ArchiveActionsBlocked(IEnumerable<Entry> entries)
     {
+        if (entries.Any(entry => entry.IsRemote)) { Status.Text = "SFTP supports copying regular files only."; return true; }
         if (!entries.Any(entry => entry.IsArchiveMember)) return false;
         Status.Text = "ZIP contents are read-only.";
         return true;

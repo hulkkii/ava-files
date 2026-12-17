@@ -21,10 +21,15 @@ public partial class MainWindow
         string label = $"{prefix}{count} selected";
         FolderActions.IsVisible = otherPaneActive ? OtherReady && !ArchiveLocation.IsArchiveLocation(otherFolder)
             : !results && !ArchiveLocation.IsArchiveLocation(tab.Folder);
+        CreateButton.IsVisible = !Sftp.IsRemote(ActiveFolder());
         SelectionBar.IsVisible = count > 0 && !entries.Any(entry => entry.IsArchiveMember);
         SelectionCount.Text = label;
         SelectedMenu.Content = $"{label} ▾";
-        RenameAction.IsEnabled = entries.Length == 1;
+        bool remote = entries.Any(e => e.IsRemote);
+        RenameAction.IsEnabled = !remote && entries.Length == 1;
+        foreach (var button in SelectionActions.Children.OfType<Button>()) button.IsVisible = !remote || button.Content is "Copy";
+        if (SelectedMenu.Flyout is MenuFlyout menu)
+            foreach (var item in menu.Items.OfType<MenuItem>()) item.IsVisible = !remote || item.Header is "Copy";
     }
 
     /// <summary>Refits the command bar whenever its width or the width of its contents can change.</summary>

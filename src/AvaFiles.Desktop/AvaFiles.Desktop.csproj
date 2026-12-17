@@ -26,6 +26,7 @@
     <PackageReference Include="RoyalApps.RoyalTerminal.GhosttySharp.Native.Linux64" Version="0.6.3"/>
     <InternalsVisibleTo Include="AvaFiles.Desktop.Checks"/>
     <InternalsVisibleTo Include="Perf"/>
+    <PackageReference Include="Tmds.Ssh" Version="0.90.1"/>
     <ProjectReference Include="../AvaFiles.Core/AvaFiles.Core.csproj"/>
   </ItemGroup>
 </Project>

@@ -111,6 +111,7 @@ public partial class MainWindow
                     new("Toggle terminal", ToggleTerminal),
                     new("New window", () => NewWindow(other ? otherFolder! : tab.Folder)),
                     new("Open terminal here", () => OpenTerminal(other ? otherFolder! : tab.Folder)),
+                    new("SSH / SFTP · Connect to a remote host or Tailscale", () => ShowSftp(other)),
                     new("Open worktree in other pane", ChooseWorktree, KeepPickerOpen: true),
                     new(OtherPane.IsVisible ? "Close split pane" : "Split pane", () => ToggleSplit(this, new())),
                     new("Copy to other pane", () => TransferAcross(other, false, Items())),
@@ -373,7 +374,7 @@ public partial class MainWindow
         if (file == null || Clipboard == null) return;
         try
         {
-            string relative = file.IsArchiveMember ? ArchiveLocation.Parse(file.FullPath).MemberPath
+            string relative = file.IsRemote ? file.FullPath : file.IsArchiveMember ? ArchiveLocation.Parse(file.FullPath).MemberPath
                 : Path.GetRelativePath(RepositoryFiles.FindRoot(folder) ?? folder, file.FullPath);
             string location = file.Line.HasValue ? $"{relative}:{file.Line}" : relative;
             await Clipboard.SetTextAsync(location);

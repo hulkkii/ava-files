@@ -12,7 +12,7 @@ using AvaFiles.Desktop;
 
 static class ViewChecks
 {
-    /// <summary>Checks icon command names and states, the View menu, and the parent path label on search results.</summary>
+    /// <summary>Checks icon command names and states, the Settings menu, and the parent path label on search results.</summary>
     public static void Run(MainWindow window, Action<Func<bool>, string?> wait, Action<bool, string> check, string? capture)
     {
         T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
@@ -50,13 +50,15 @@ static class ViewChecks
         expand.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         check(Name(expand) == "Expand preview" && Find<Grid>("Listing").IsVisible, "expand state restored");
 
-        // The View menu opens from the keyboard and holds both theme and row height.
+        // The Settings menu opens from the keyboard and holds both theme and row height.
         var view = Find<Button>("ViewButton");
+        check(AutomationProperties.GetName(view) == "Settings" && Equals(ToolTip.GetTip(view), "Settings")
+            && view.Bounds.Width >= 32 && view.Bounds.Height >= 32, "accessible settings button");
         view.Focus();
         window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
-        wait(() => view.Flyout!.IsOpen, "View menu opens with Enter");
+        wait(() => view.Flyout!.IsOpen, "Settings menu opens with Enter");
         window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
-        wait(() => !view.Flyout!.IsOpen, "View menu closes with Esc");
+        wait(() => !view.Flyout!.IsOpen, "Settings menu closes with Esc");
 
         var light = Find<MenuItem>("LightTheme");
         var dark = Find<MenuItem>("DarkTheme");
@@ -64,9 +66,9 @@ static class ViewChecks
         string originalRows = new[] { "22", "25", "28" }.Single(rows => Find<MenuItem>("Rows" + rows).IsChecked);
         light.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         wait(() => window.ActualThemeVariant == ThemeVariant.Light, "light theme applied");
-        check(light.IsChecked && !dark.IsChecked && (ToolTip.GetTip(Find<Button>("ViewButton")) as string)!.Contains("River light theme"), "theme radio state");
+        check(light.IsChecked && !dark.IsChecked, "theme radio state");
         Find<MenuItem>("Rows22").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        check(window.Resources["FileRowHeight"] is 22d && Find<TextBlock>("ViewSummary").Text == "Compact"
+        check(window.Resources["FileRowHeight"] is 22d
             && Find<MenuItem>("Rows22").IsChecked && !Find<MenuItem>("Rows25").IsChecked, "row height radio state");
         if (capture != null) Save(window, capture, "light");
         CheckSelectionActionBaselines();

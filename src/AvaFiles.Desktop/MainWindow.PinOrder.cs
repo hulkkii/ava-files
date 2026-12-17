@@ -107,7 +107,7 @@ public partial class MainWindow
         BuildSidebar();
         var moved = PinButtons[to];
         if (focus) moved.Focus(NavigationMethod.Directional);
-        Status.Text = $"Moved {new DirectoryInfo(path).Name} to position {to + 1} of {pins.Count} pins.";
+        Status.Text = $"Moved {ArchiveAwareName(path)} to position {to + 1} of {pins.Count} pins.";
         string? next = to + 1 < pins.Count ? pins[to + 1] : null;
         // Another window may have changed the saved list, so place the pin before the same neighbor there.
         await SavePins(saved =>

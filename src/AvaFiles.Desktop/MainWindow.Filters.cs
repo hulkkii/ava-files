@@ -25,14 +25,6 @@ public partial class MainWindow
         Rows22.IsChecked = rowHeight == 22;
         Rows25.IsChecked = rowHeight == 25;
         Rows28.IsChecked = rowHeight == 28;
-        UpdateViewSummary();
-    }
-
-    void UpdateViewSummary()
-    {
-        string density = rowHeight switch { 22 => "Compact", 28 => "Comfortable", _ => "Default" };
-        ViewSummary.Text = density;
-        ToolTip.SetTip(ViewButton, $"View options · River {(LightTheme.IsChecked ? "light" : "dark")} theme{(AppliedMaterial == WindowTransparencyLevel.Mica ? " · Mica" : AppliedMaterial == WindowTransparencyLevel.AcrylicBlur ? " · Acrylic" : "")} · {density} rows ({rowHeight} px)");
     }
 
     void ChooseDensity(object? sender, RoutedEventArgs e)
@@ -121,7 +113,7 @@ public partial class MainWindow
     bool InRepository(string folder)
     {
         if (repositoryCheck.Folder != folder)
-            repositoryCheck = (folder, !ArchiveLocation.IsArchiveLocation(folder) && RepositoryFiles.FindRoot(folder) != null);
+            repositoryCheck = (folder, !Sftp.IsRemote(folder) && !ArchiveLocation.IsArchiveLocation(folder) && RepositoryFiles.FindRoot(folder) != null);
         return repositoryCheck.Repository;
     }
 

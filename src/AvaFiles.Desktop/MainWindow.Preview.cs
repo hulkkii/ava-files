@@ -40,8 +40,9 @@ public partial class MainWindow
     DetachedGitPreview? detachedGitPreview;
     GitDiffKind? diffMode;
     string? previewPath;
-    bool HasPreviewSelection => detachedGitPreview != null || Files.SelectedItems?.Count == 1;
-    Entry? PreviewEntry => detachedGitPreview is { } detached ? detached.File :
+    bool OtherRemotePreview => Sftp.IsRemote(explicitPreviewPath) && OtherPane.IsVisible && OtherFiles.SelectedItem is Entry e && e.FullPath == explicitPreviewPath;
+    bool HasPreviewSelection => OtherRemotePreview || detachedGitPreview != null || Files.SelectedItems?.Count == 1;
+    Entry? PreviewEntry => OtherRemotePreview ? OtherFiles.SelectedItem as Entry : detachedGitPreview is { } detached ? detached.File :
         Files.SelectedItems?.Count == 1 ? Files.SelectedItem as Entry : null;
     static Entry? GitDiffEntry(ListBox source) => source.SelectedItems?.Count == 1 &&
         source.SelectedItem is Entry { Folder: false, GitRoot: not null, Git: not null } entry ? entry : null;
@@ -141,7 +142,7 @@ public partial class MainWindow
 
     void FocusSelectedRow(ListBox? source = null)
     {
-        source ??= detachedGitPreview?.Source ?? Files;
+        source ??= detachedGitPreview?.Source ?? (OtherRemotePreview ? OtherFiles : Files);
         if (source.SelectedIndex >= 0 && source.ContainerFromIndex(source.SelectedIndex) is Control row) row.Focus();
         else source.Focus();
     }
@@ -167,7 +168,7 @@ public partial class MainWindow
         Grid.SetColumnSpan(AddressHost, expanded ? 2 : 1);
         Sidebar.IsVisible = !expanded && !(OtherPane.IsVisible && Bounds.Width < 1100);
         bool overlay = (compactLayout || OtherPane.IsVisible) && !expanded;
-        DrawerNav.IsVisible = compactLayout && Inspector.IsVisible && Files.SelectedItems?.Count == 1 && detachedGitPreview == null;
+        DrawerNav.IsVisible = !OtherRemotePreview && compactLayout && Inspector.IsVisible && Files.SelectedItems?.Count == 1 && detachedGitPreview == null;
         var (position, total) = FilePosition();
         DrawerPosition.Text = $"{position + 1:N0} of {total:N0}";
         PrevItem.IsEnabled = position > 0;
@@ -237,7 +238,7 @@ public partial class MainWindow
     void InspectorToggled(object? sender, RoutedEventArgs e)
     {
         bool returnToSelection = compactLayout || Inspector.IsKeyboardFocusWithin;
-        var source = detachedGitPreview?.Source ?? Files;
+        var source = detachedGitPreview?.Source ?? (OtherRemotePreview ? OtherFiles : Files);
         previewEnabled = InspectorToggle.IsChecked == true;
         previewHiddenInSplit = compactPreviewDismissed = false;
         explicitPreviewPath = null;
@@ -268,7 +269,6 @@ public partial class MainWindow
         ApplyTerminalTheme();
         LightTheme.IsChecked = light;
         DarkTheme.IsChecked = !light;
-        UpdateViewSummary();
         loadedSource = null;
         grammarRegistry = null;
         ReleaseHighlighting();
@@ -326,7 +326,7 @@ public partial class MainWindow
         UpdatePreviewRiverCode();
         ExpandPreview.IsVisible = path != null;
         if (path == null) expanded = false;
-        bool zipFile = entry is { Folder: false, IsArchiveMember: false } && ArchiveLocation.IsZipFile(entry.FullPath);
+        bool zipFile = entry is { Folder: false, IsArchiveMember: false, IsRemote: false } && ArchiveLocation.IsZipFile(entry.FullPath);
         bool keepFolder = detached == null && diffMode == null && Inspector.IsVisible && (entry?.Folder == true || zipFile) &&
             folderPreviewEntry != null && entry?.FullPath == folderPreviewEntry.FullPath;
         if (!keepFolder) ClearFolderTree();
@@ -372,7 +372,7 @@ public partial class MainWindow
         GitPreviewModes.IsVisible = diffAvailable && (entry != null || GitDiffKinds.IsVisible);
 
         bool openFolder = entry is { Folder: true } && detached == null;
-        ExternalOpen.IsVisible = openFolder || entry is { Folder: false, IsArchiveMember: false };
+        ExternalOpen.IsVisible = openFolder || entry is { Folder: false, IsArchiveMember: false, IsRemote: false };
         ExternalOpen.Content = openFolder ? "Open folder" : zipFile ? "Browse ZIP" : "Open file";
         ToolTip.SetTip(ExternalOpen, openFolder ? "Open folder (Enter)" : zipFile ? "Browse ZIP contents (Ctrl+Enter)" : "Open in the system-associated application (Ctrl+Enter)");
         WrapToggle.Content = "Wrap";
@@ -389,6 +389,7 @@ public partial class MainWindow
             return;
         }
         if (entry == null) return;
+        if (entry.IsRemote && entry.Folder) { ShowFileDetails(entry, "Remote folder"); return; }
         if (entry.Folder) { await LoadFolderPreview(entry, version); return; }
         if (zipFile) { await LoadFolderPreview(entry, version); return; }
         if (entry.IsDocumentMatch)
@@ -409,14 +410,14 @@ public partial class MainWindow
             ".pdf" => "PDF document",
             _ => null
         };
-        if (CanPreviewPdf(entry))
+        if (!entry.IsRemote && CanPreviewPdf(entry))
         {
             try { ShowPdf(entry); return; }
             catch (PlatformNotSupportedException) { }
         }
         if (detailsType != null) { ShowFileDetails(entry, detailsType); return; }
         PreviewText.Text = "Loading preview…";
-        using var request = entry.IsArchiveMember ? new CancellationTokenSource() : null;
+        using var request = entry.IsArchiveMember || entry.IsRemote ? new CancellationTokenSource() : null;
         previewRequest = request;
         var token = request?.Token ?? CancellationToken.None;
         try
@@ -425,7 +426,8 @@ public partial class MainWindow
             bool raster = extension.ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp" or ".bmp";
             if (raster && entry.Bytes <= ImagePreviewLimit)
             {
-                var decoded = await Task.Run(() => entry.IsArchiveMember ? ReadArchiveImage(entry.FullPath, token) :
+                var data = entry.IsRemote ? await RemotePrefix(entry, ImagePreviewLimit, token) : null;
+                var decoded = await Task.Run(() => data != null ? DecodePreviewImage(() => new MemoryStream(data, false)) : entry.IsArchiveMember ? ReadArchiveImage(entry.FullPath, token) :
                     DecodePreviewImage(() => OpenPreview(entry.FullPath)), token);
                 if (version != previewVersion) { decoded.Dispose(); return; }
                 ImageView.Source = image = decoded;
@@ -441,7 +443,8 @@ public partial class MainWindow
             var key = (entry.FullPath, entry.Bytes, entry.WriteTime);
             if (loadedSource != key)
             {
-                var (text, clipped, format) = await Task.Run(() => entry.IsArchiveMember ? ReadArchiveTextPreview(entry.FullPath, token) :
+                var data = entry.IsRemote ? await RemotePrefix(entry, PreviewLimit, token) : null;
+                var (text, clipped, format) = await Task.Run(() => data != null ? DecodePreviewText(data, data.Length, entry.Bytes > data.Length) : entry.IsArchiveMember ? ReadArchiveTextPreview(entry.FullPath, token) :
                     ReadPreview(entry.FullPath), token);
                 if (version != previewVersion) return;
                 if (text == null) { ShowFileDetails(entry, entry.FileType); return; }

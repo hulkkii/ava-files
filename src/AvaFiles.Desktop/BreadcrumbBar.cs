@@ -82,7 +82,13 @@ public sealed class BreadcrumbBar : Border
             segments.Clear();
             for (string? part = path; !string.IsNullOrEmpty(part);)
             {
-                if (ArchiveLocation.IsArchiveLocation(part))
+                if (Sftp.IsRemote(part))
+                {
+                    var remote = Sftp.Parse(part);
+                    segments.Add((part, remote.Name));
+                    part = remote.Parent;
+                }
+                else if (ArchiveLocation.IsArchiveLocation(part))
                 {
                     var member = ArchiveLocation.Parse(part);
                     segments.Add((part, member.Name));

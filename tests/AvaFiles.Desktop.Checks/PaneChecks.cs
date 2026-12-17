@@ -64,6 +64,20 @@ static class PaneChecks
             wait(() => preview.Width == resized - 16, "resize preview using keyboard");
             if (capture != null) ViewChecks.Save(window, capture, "resized");
 
+            files.Focus();
+            var sshPath = Sftp.Parse("sftp://dev@server/home/dev/a #1.txt");
+            check(sshPath.Name == "a #1.txt" && sshPath.Parent == "sftp://dev@server/home/dev" &&
+                Sftp.Parse("sftp://dev@server/").Parent == "", "remote paths preserve literal names and stop at the host root");
+            var button = Find<Button>("SftpButton");
+            button.BringIntoView();
+            window.UpdateLayout();
+            var point = button.TranslatePoint(new Point(14, 12), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            wait(() => window.OwnedWindows.OfType<SftpWindow>().Any(), "open SSH from sidebar");
+            var remote = window.OwnedWindows.OfType<SftpWindow>().Single();
+            check(remote.FindControl<CheckBox>("Right")!.IsChecked == false, "SSH defaults to the current pane");
+            remote.Close();
             window.Width = 860;
             wait(() => window.Bounds.Width == 860 && preview.IsVisible && Math.Abs(preview.Bounds.Width - preview.Width) < 1,
                 "the open preview becomes a drawer at compact width");
@@ -94,10 +108,27 @@ static class PaneChecks
             address.Focus();
             address.SelectAll();
             window.KeyTextInput("z");
+            var otherPin = Find<Button>("OtherPinButton");
+            check(!otherPin.IsEnabled, "cannot pin an unfinished split address");
             check(address.Text == "z" && other.SelectedItem is Entry { Name: "my notes.txt" }, "typing in address edits the field");
             address.Text = alpine;
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             wait(() => other.ItemCount == 0 && other.IsEnabled, "split pane navigated to Alpine");
+            files.Focus();
+            otherPin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(Equals(ToolTip.GetTip(otherPin), "Unpin this folder") && Equals(ToolTip.GetTip(Find<Button>("PinButton")), "Pin this folder"),
+                "right pin targets Alpine even with the left pane focused");
+            otherPin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            other.Focus();
+            window.KeyPressQwerty(PhysicalKey.S, RawInputModifiers.Control | RawInputModifiers.Alt);
+            wait(() => window.OwnedWindows.OfType<SftpWindow>().Any(), "open SSH from the other pane");
+            remote = window.OwnedWindows.OfType<SftpWindow>().Single();
+            check(remote.FindControl<CheckBox>("Right")!.IsChecked == true, "SSH targets the active right pane");
+            remote.FindControl<TextBox>("Host")!.Text = "ssh -p 22 host";
+            remote.FindControl<Button>("Connect")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(remote.FindControl<TextBlock>("Message")!.Text!.Contains("user@host"), "reject SSH command options");
+            if (capture != null) ViewChecks.Save(remote, capture, "sftp-connect");
+            remote.Close();
             MainWindow? opened = null;
             var showWindow = MainWindow.ShowNewWindow;
             MainWindow.ShowNewWindow = child => { opened = child; child.Show(); };
