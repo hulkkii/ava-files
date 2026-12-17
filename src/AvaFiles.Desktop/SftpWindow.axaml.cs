@@ -33,9 +33,16 @@ public partial class SftpWindow : Window
         finally { Peers.IsEnabled = true; }
     }
 
-    async Task ListPeers(CancellationToken token)
+    internal record Peer(string Name, string Dns, string IP, bool Online);
+
+    internal static async Task<List<Peer>> ReadPeers(CancellationToken token)
     {
-        using var process = Process.Start(new ProcessStartInfo("tailscale", "status --json")
+        // An automatic refresh must never run a program from the browsed folder.
+        string executable = OperatingSystem.IsWindows() ? "tailscale.exe" : "tailscale";
+        string cli = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
+            .Where(Path.IsPathFullyQualified).Select(dir => Path.Combine(dir, executable)).FirstOrDefault(File.Exists)
+            ?? throw new IOException("Install the Tailscale CLI to list devices.");
+        using var process = Process.Start(new ProcessStartInfo(cli, "status --json")
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
         }) ?? throw new IOException("Install the Tailscale CLI to list devices.");
@@ -52,19 +59,30 @@ public partial class SftpWindow : Window
         using var status = JsonDocument.Parse(json);
         if (!status.RootElement.TryGetProperty("Peer", out var peers) || peers.ValueKind != JsonValueKind.Object)
             throw new IOException("Connect to Tailscale to list devices.");
-        var menu = new MenuFlyout();
+        var devices = new List<Peer>();
         foreach (var peer in peers.EnumerateObject())
         {
             var device = peer.Value;
             if (!device.TryGetProperty("TailscaleIPs", out var ips) || ips.ValueKind != JsonValueKind.Array) continue;
             string? ip = ips.EnumerateArray().Select(i => i.GetString()).FirstOrDefault(i => i?.Contains('.') == true);
             if (ip == null) continue;
-            var name = device.GetProperty("HostName").GetString();
-            var item = new MenuItem { Header = $"{name}   {ip}" };
+            string name = device.GetProperty("HostName").GetString() ?? ip;
+            string dns = device.TryGetProperty("DNSName", out var d) ? d.GetString()?.TrimEnd('.') ?? "" : "";
+            devices.Add(new(name, dns, ip, device.TryGetProperty("Online", out var online) && online.ValueKind == JsonValueKind.True));
+        }
+        return devices;
+    }
+
+    async Task ListPeers(CancellationToken token)
+    {
+        var menu = new MenuFlyout();
+        foreach (var device in await ReadPeers(token))
+        {
+            var item = new MenuItem { Header = $"{device.Name}   {device.IP}   {(device.Online ? "Online" : "Offline")}" };
             item.Click += (_, _) =>
             {
                 string text = Host.Text?.Trim() ?? "";
-                Host.Text = text[..(text.LastIndexOf('@') + 1)] + ip;
+                Host.Text = text[..(text.LastIndexOf('@') + 1)] + device.IP;
                 Host.Focus();
                 Message.Text = "Add user@ before the address if your SSH username differs.";
             };

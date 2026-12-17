@@ -1,5 +1,9 @@
+using System.Net.Sockets;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Automation;
+using Ellipse = Avalonia.Controls.Shapes.Ellipse;
+using Avalonia.Threading;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using AvaFiles.Core;
@@ -10,6 +14,97 @@ public partial class MainWindow
 {
     string RecentFile => Path.Combine(Path.GetDirectoryName(settings)!, "sftp-hosts.txt");
     string[]? recentHosts;
+
+    string retryPath = "";
+    bool retryOther;
+
+    void ShowSftpError(string path, bool other, Exception error)
+    {
+        retryPath = path;
+        retryOther = other;
+        string host = path[7..].Split('/')[0];
+        string reason = error is TimeoutException ? error.Message : error.GetBaseException() switch
+        {
+            SocketException { SocketErrorCode: SocketError.ConnectionRefused } => "Connection refused. Check the SSH service and port.",
+            SocketException { SocketErrorCode: SocketError.HostNotFound } => "Host not found. Check the address or Tailscale.",
+            SocketException { SocketErrorCode: SocketError.NetworkUnreachable or SocketError.HostUnreachable } => "Host unreachable. Check the network or Tailscale.",
+            _ => error.Message
+        };
+        SftpMessage.Text = $"SSH · {host} · {reason}";
+        ToolTip.SetTip(SftpMessage, $"{path}\n{error.Message}");
+        SftpError.IsVisible = true;
+    }
+
+    void ClearSftpError(bool other)
+    {
+        if (other == retryOther) SftpError.IsVisible = false;
+    }
+
+    void RetrySftp(object? sender, RoutedEventArgs e) => OpenPlace(retryPath, retryOther);
+
+    void DismissSftpError(object? sender, RoutedEventArgs e)
+    {
+        SftpError.IsVisible = false;
+        (retryOther ? OtherFiles : Files).Focus();
+    }
+
+    List<SftpWindow.Peer> peers = [];
+    readonly CancellationTokenSource peerLifetime = new();
+    readonly DispatcherTimer peerTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    bool readingPeers;
+
+    void InitializeHostStatus()
+    {
+        peerTimer.Tick += (_, _) => RefreshPeers();
+        Activated += (_, _) => { peerTimer.Start(); RefreshPeers(); };
+        Deactivated += (_, _) => peerTimer.Stop();
+        Closed += (_, _) => { peerTimer.Stop(); peerLifetime.Cancel(); };
+    }
+
+    async void RefreshPeers()
+    {
+        if (readingPeers || !(pins.Any(Sftp.IsRemote) || recentHosts?.Length > 0)) return;
+        readingPeers = true;
+        try { peers = await SftpWindow.ReadPeers(peerLifetime.Token); }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException or System.ComponentModel.Win32Exception
+            or System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException or UnauthorizedAccessException)
+        {
+            peers = []; // The CLI is optional. Unknown is different from offline.
+        }
+        finally { readingPeers = false; }
+        if (!peerLifetime.IsCancellationRequested) UpdateHostIndicators();
+    }
+
+    void AddHostIndicator(Button button, Grid content, string path)
+    {
+        var dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(5, 0), IsHitTestVisible = false };
+        content.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        Grid.SetColumn(dot, 3);
+        content.Children.Add(dot);
+        button.Tag = (path, dot);
+        UpdateHostIndicator(button, path, dot);
+    }
+
+    void UpdateHostIndicators()
+    {
+        foreach (var button in Pins.Children.Concat(RecentHosts.Children).OfType<Button>())
+            if (button.Tag is (string path, Ellipse dot)) UpdateHostIndicator(button, path, dot);
+    }
+
+    void UpdateHostIndicator(Button button, string path, Ellipse dot)
+    {
+        string host = path[7..].Split('/')[0];
+        string address = host[(host.LastIndexOf('@') + 1)..].TrimEnd('.');
+        var peer = peers.Find(p => p.IP == address || p.Dns.Equals(address, StringComparison.OrdinalIgnoreCase)
+            || p.Name.Equals(address, StringComparison.OrdinalIgnoreCase));
+        var (state, color) = connections.ContainsKey(host) ? ("SSH connected", "RiverConnected")
+            : failedHosts.Contains(host) ? ("SSH connection failed", "RiverDanger")
+            : ("SSH disconnected", "RiverMuted");
+        if (peer != null) state += peer.Online ? " · Tailscale online" : " · Tailscale offline";
+        dot[!Ellipse.FillProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(color);
+        AutomationProperties.SetHelpText(button, state);
+        ToolTip.SetTip(button, $"{path}\n{state}");
+    }
 
     void SftpClick(object? sender, RoutedEventArgs e) => ShowSftp(otherPaneActive);
 

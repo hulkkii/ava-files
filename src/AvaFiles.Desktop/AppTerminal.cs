@@ -14,6 +14,9 @@ internal sealed class AppTerminal() : TerminalControl(new TerminalSessionService
     new DefaultTerminalSelectionService(), new DefaultTerminalScrollService(),
     new DefaultVtProcessorFactory([new GhosttyVtProcessorProvider()]), new DefaultPtyFactory())
 {
+    internal required TerminalCommandSpec Command { get; init; }
+    internal required string StartFolder { get; init; }
+
     protected override Type StyleKeyOverride => typeof(TerminalControl);
 
     internal static bool IsReserved(Key key, KeyModifiers modifiers) => IsToggle(key, modifiers) || ZoomStep(key, modifiers) != null;

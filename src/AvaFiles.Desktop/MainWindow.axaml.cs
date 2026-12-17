@@ -161,9 +161,10 @@ public partial class MainWindow : Window
         Activated += (_, _) => { UpdatePasteState(); RefreshDriveSpace(); };
         UpdatePasteState();
         Closing += ClosingDuringTransfer;
-        Closed += (_, _) => { foreach (var connection in connections.Values) connection.Dispose(); searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); CancelFolderTreeReads(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); StopOtherWatcher(); renameVersion++; loading?.Cancel(); };
+        Closed += (_, _) => { foreach (var connection in connections.Values) { connection.Files.Dispose(); connection.Ssh.Dispose(); } connections.Clear(); searchDelay?.Cancel(); pickerFilter?.Cancel(); pickerSession?.Cancel(); otherVersion++; otherArchiveLoading?.Cancel(); previewVersion++; previewRequest?.Cancel(); CancelFolderTreeReads(); highlighting?.Dispose(); image?.Dispose(); StopWatching(); StopOtherWatcher(); renameVersion++; loading?.Cancel(); };
         AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
         BuildSidebar();
+        InitializeHostStatus();
         RefreshDriveSpace();
     }
 
@@ -210,7 +211,8 @@ public partial class MainWindow : Window
             // Paste stays enabled: the clipboard may have changed since the last probe, and Paste reports an empty one.
             pin.IsVisible = Sftp.IsRemote(folder) && !pins.Contains(folder);
             paste.IsVisible = writable;
-            newFolder.IsVisible = terminal.IsVisible = writable && !Sftp.IsRemote(folder);
+            terminal.IsVisible = writable;
+            newFolder.IsVisible = writable && !Sftp.IsRemote(folder);
         };
         return new ContextMenu { ItemsSource = (MenuItem[])[paste, newFolder, terminal, pin, refresh, .. viewMenus] };
     }
@@ -318,6 +320,7 @@ public partial class MainWindow : Window
         if (tab.Folder == path) button.Classes.Add("active");
         button.Click += (_, _) => OpenPlace(path, false);
         if (!Sftp.IsRemote(path) || Sftp.Parse(path).Path.Length != 0) AcceptDrops(button, _ => (path, button));
+        if (Sftp.IsRemote(path)) AddHostIndicator(button, content, path);
         panel.Children.Add(button);
         return button;
     }
@@ -701,29 +704,36 @@ public partial class MainWindow : Window
 
     async Task LoadFolder(string path, int history, string? select, bool backgroundRefresh)
     {
+        ClearSftpError(false);
         using var request = BeginLoad();
         bool hidden = Hidden.IsChecked == true;
         var previous = Files.ItemsSource is IList<Entry> shown && shown != visibleHits && shown != rows ? shown : null;
         var previousSnapshot = previous == null ? null : Snapshot(previous);
         bool refreshCurrent = !results && tab == displayedTab && path == tab.Folder && previous != null;
-        searching = false; results = false;
-        ShowScanning(false); ExitSearch.IsVisible = false;
-        ShowFileColumns(true);
-        FolderActions.IsVisible = true;
-        ResultsHeading.IsVisible = false;
-        ResetSearchFeedback();
-        if (!refreshCurrent)
+        bool preserve = Sftp.IsRemote(path) && displayedTab == tab;
+        string? previousStatus = Status.Text;
+        void PrepareListing()
         {
-            DismissDetachedGitPreview();
-            ClearGitPane(false);
-            // The focused row will be removed. Keep focus on the list while it changes.
-            if (Files.IsKeyboardFocusWithin) Files.Focus();
-            Files.ItemsSource = null;
-            EmptyMessage.Text = "";
-            Address.Text = path;
-            TabStrip();
-            BuildSidebar();
+            searching = false; results = false;
+            ShowScanning(false); ExitSearch.IsVisible = false;
+            ShowFileColumns(true);
+            FolderActions.IsVisible = true;
+            ResultsHeading.IsVisible = false;
+            ResetSearchFeedback();
+            if (!refreshCurrent)
+            {
+                DismissDetachedGitPreview();
+                ClearGitPane(false);
+                // The focused row will be removed. Keep focus on the list while it changes.
+                if (Files.IsKeyboardFocusWithin) Files.Focus();
+                Files.ItemsSource = null;
+                EmptyMessage.Text = "";
+                Address.Text = path;
+                TabStrip();
+                BuildSidebar();
+            }
         }
+        if (!preserve) PrepareListing();
         if (!backgroundRefresh) Status.Text = "Reading folder…";
         try
         {
@@ -735,6 +745,7 @@ public partial class MainWindow : Window
                 (path, remote) = await ReadSftp(path, hidden, request.Token);
                 if (request.IsCancellationRequested) return;
             }
+            if (preserve) PrepareListing();
             FolderActions.IsVisible = !archiveFolder;
             if (archiveFolder) loadedSource = null;
             var (folderView, collapsed) = (ViewFor(path), CollapsedSections(false, path));
@@ -798,11 +809,20 @@ public partial class MainWindow : Window
             if (!request.IsCancellationRequested)
             {
                 if (Files.IsKeyboardFocusWithin) Files.Focus();
+                if (Sftp.IsRemote(path))
+                {
+                    Address.Text = tab.Folder;
+                    Status.Text = preserve ? previousStatus : "";
+                    if (preserve && !results && !Sftp.IsRemote(tab.Folder) && !ArchiveLocation.IsArchiveLocation(tab.Folder))
+                        watcher = WatchFolder(tab.Folder);
+                    ShowSftpError(path, false, ex);
+                    return;
+                }
                 Files.ItemsSource = null; displayedTab = null;
                 Status.Text = ex.Message; Address.Text = tab.Folder;
                 FolderActions.IsVisible = !ArchiveLocation.IsArchiveLocation(tab.Folder);
                 EmptyMessage.Text = "Could not open folder. Choose a location or refresh.";
-                if (!backgroundRefresh && !Sftp.IsRemote(path)) OfferFileUsers(ex, [DiskPath(path)]);
+                if (!backgroundRefresh) OfferFileUsers(ex, [DiskPath(path)]);
             }
         }
         finally { if (loading == request) loading = null; }

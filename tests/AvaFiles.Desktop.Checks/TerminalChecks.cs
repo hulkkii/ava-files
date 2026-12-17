@@ -24,6 +24,13 @@ static class TerminalChecks
               MainWindow.ChangeDirectoryCommand(new TerminalCommandSpec("/bin/bash", []), "/tmp/a\rb") == null,
             "cd commands double typographic quotes for PowerShell and refuse control characters");
 
+        var ssh = MainWindow.SshShell(Sftp.Parse("sftp://dev@work/home/dev/it's a folder"));
+        check(ssh.Arguments[^2] == "dev@work" && ssh.Arguments[^3] == "--" &&
+            ssh.Arguments[^1] == "cd '/home/dev/it'\\''s a folder' && exec \"$SHELL\" -l" &&
+            ssh.Arguments.Contains("StrictHostKeyChecking=yes"), "SSH keeps the host separate and quotes the remote directory");
+
+        check(MainWindow.SshShell(Sftp.Parse("sftp://dev@work/C:/docs & notes")).Arguments[^1] == "dev@work",
+            "use a plain SSH shell for Windows paths");
         var fixture = Directory.CreateTempSubdirectory("ava-terminal-");
         var shell = MainWindow.TerminalShell;
         MainWindow.TerminalShell = () => OperatingSystem.IsWindows()

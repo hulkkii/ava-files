@@ -15,6 +15,7 @@
 <SolidColorBrush x:Key="RiverAccentForeground">#ffffff</SolidColorBrush>
 <SolidColorBrush x:Key="RiverSelection">#ffffff</SolidColorBrush>
 <SolidColorBrush x:Key="RiverCodeBackground">#f1f2ed</SolidColorBrush>
+<SolidColorBrush x:Key="RiverConnected">#167346</SolidColorBrush>
 <SolidColorBrush x:Key="RiverDanger">#b83d3d</SolidColorBrush>
 <SolidColorBrush x:Key="RiverSecondary">#4b5560</SolidColorBrush>
 <SolidColorBrush x:Key="RiverAccentBorder">#b3806600</SolidColorBrush>
@@ -34,6 +35,7 @@
 <SolidColorBrush x:Key="RiverAccentForeground">#11151b</SolidColorBrush>
 <SolidColorBrush x:Key="RiverSelection">#222c37</SolidColorBrush>
 <SolidColorBrush x:Key="RiverCodeBackground">#20262e</SolidColorBrush>
+<SolidColorBrush x:Key="RiverConnected">#63ce92</SolidColorBrush>
 <SolidColorBrush x:Key="RiverDanger">#f28b82</SolidColorBrush>
 <SolidColorBrush x:Key="RiverSecondary">#b9bec5</SolidColorBrush>
 <SolidColorBrush x:Key="RiverAccentBorder">#66ffcc00</SolidColorBrush>

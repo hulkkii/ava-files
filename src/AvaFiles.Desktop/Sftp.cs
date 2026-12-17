@@ -25,30 +25,59 @@ internal readonly record struct Sftp(string Host, string Path)
 
 public partial class MainWindow
 {
-    readonly Dictionary<string, SftpClient> connections = new();
-    readonly SemaphoreSlim connecting = new(1, 1);
+    readonly Dictionary<string, (SshClient Ssh, SftpClient Files)> connections = new();
+    readonly Dictionary<string, SemaphoreSlim> connecting = new();
+    readonly HashSet<string> failedHosts = new();
+    internal SshConfigSettings SshConfig { get; } = new()
+    {
+        Options = { [SshConfigOption.StrictHostKeyChecking] = "yes", [SshConfigOption.ConnectTimeout] = "5" }
+    };
+
+    void Disconnect(string host, SshClient ssh)
+    {
+        if (!connections.TryGetValue(host, out var current) || current.Ssh != ssh) return;
+        connections.Remove(host);
+        current.Files.Dispose();
+        ssh.Dispose();
+        UpdateHostIndicators();
+    }
 
     async Task<SftpClient> ConnectSftp(string host, CancellationToken token)
     {
-        await connecting.WaitAsync(token);
+        if (!connecting.TryGetValue(host, out var gate)) connecting[host] = gate = new(1, 1);
+        await gate.WaitAsync(token);
         try
         {
-            if (connections.TryGetValue(host, out var existing)) return existing;
-            var client = new SftpClient(host, new SshConfigSettings
+            if (connections.TryGetValue(host, out var existing))
             {
-                AutoReconnect = true,
-                Options = { [SshConfigOption.StrictHostKeyChecking] = "yes" }
-            });
+                if (!existing.Ssh.Disconnected.IsCancellationRequested) return existing.Files;
+                Disconnect(host, existing.Ssh);
+            }
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            var ssh = new SshClient(host, SshConfig);
             try
             {
-                await client.ConnectAsync(token);
-                token.ThrowIfCancellationRequested();
-                connections.Add(host, client);
-                return client;
+                var files = await ssh.OpenSftpClientAsync(timeout.Token);
+                timeout.Token.ThrowIfCancellationRequested();
+                connections.Add(host, (ssh, files));
+                ssh.Disconnected.Register(() => Avalonia.Threading.Dispatcher.UIThread.Post(() => Disconnect(host, ssh)));
+                failedHosts.Remove(host);
+                UpdateHostIndicators();
+                return files;
             }
-            catch { client.Dispose(); throw; }
+            catch (Exception ex)
+            {
+                ssh.Dispose();
+                token.ThrowIfCancellationRequested();
+                failedHosts.Add(host);
+                UpdateHostIndicators();
+                if (timeout.IsCancellationRequested || ex is TimeoutException)
+                    throw new TimeoutException("Connection timed out after 5 seconds.", ex);
+                throw;
+            }
         }
-        finally { connecting.Release(); }
+        finally { gate.Release(); }
     }
 
     async Task<(string Address, List<Entry> Entries)> ReadSftp(string address, bool hidden, CancellationToken token)

@@ -74,8 +74,61 @@ static class SidebarChecks
             finally { reopened.Close(); }
 
             ReorderPins(fixture, wait, check, capture);
+            OfflineHost(fixture, wait, check, capture);
         }
         finally { fixture.Delete(true); }
+    }
+
+    static void OfflineHost(DirectoryInfo fixture, Action<Func<bool>, string?> wait, Action<bool, string> check, string? capture)
+    {
+        string root = fixture.CreateSubdirectory("Offline").FullName;
+        File.WriteAllText(Path.Combine(root, "Keep.txt"), "keep");
+        string settings = fixture.CreateSubdirectory("OfflineSettings").FullName;
+        File.WriteAllText(Path.Combine(settings, "sidebar-pins.json"), """["sftp://dev@127.0.0.1/work"]""");
+        // Accept TCP but never send an SSH banner. No external host or credentials are needed.
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var window = new MainWindow(root, settings);
+        window.SshConfig.Options[Tmds.Ssh.SshConfigOption.Port] = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port.ToString();
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        try
+        {
+            window.Show();
+            var files = Find<ListBox>("Files");
+            wait(() => files.ItemCount == 1, "local folder before SSH");
+            files.SelectedIndex = 0;
+            var selected = files.SelectedItem;
+            var pin = Find<StackPanel>("Pins").Children.OfType<Button>().Single();
+            var error = Find<Border>("SftpError");
+            var point = pin.TranslatePoint(new Point(42, 16), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            wait(listener.Pending, "SSH connection started on click");
+            check(files.SelectedItem == selected && !error.IsVisible, "keep selection while connecting");
+            wait(() => error.IsVisible, "SSH connection timed out");
+            check(files.SelectedItem == selected && Find<TextBox>("Address").Text == root &&
+                AutomationProperties.GetHelpText(pin) == "SSH connection failed", "failed SSH preserves folder and marks pin");
+            if (capture != null) ViewChecks.Save(window, capture, "ssh-offline");
+            listener.Stop();
+            Find<Button>("SftpRetry").Focus();
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            wait(() => error.IsVisible && Find<TextBlock>("SftpMessage").Text!.Contains("127.0.0.1"), "retry the failed host");
+            Find<Button>("SplitButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var other = Find<ListBox>("OtherFiles");
+            wait(() => other.ItemCount == 1 && other.IsEnabled, "right folder before SSH");
+            other.SelectedIndex = 0;
+            var address = Find<TextBox>("OtherAddress");
+            address.Focus();
+            address.Text = "ssh other@127.0.0.1";
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            wait(() => error.IsVisible && Find<TextBlock>("SftpMessage").Text!.Contains("other@") && other.IsEnabled, "right SSH failure");
+            check(other.SelectedIndex == 0 && address.Text == root && files.SelectedItem == selected, "both panes kept their selections");
+            window.Width = 860;
+            window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+            wait(() => window.Bounds.Width == 860, "compact SSH error");
+            if (capture != null) ViewChecks.Save(window, capture, "ssh-offline-compact");
+        }
+        finally { window.Close(); }
     }
 
     /// <summary>Checks that a pin's grip replaces its icon under the pointer and that the grip, keyboard, and menu reorder pins.</summary>

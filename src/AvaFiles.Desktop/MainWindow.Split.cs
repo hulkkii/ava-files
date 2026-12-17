@@ -34,6 +34,7 @@ public partial class MainWindow
 
     void SetSplitPane(bool open)
     {
+        if (!open) ClearSftpError(true);
         OtherPane.IsVisible = open;
         UpdateSelectionActions();
         previewHiddenInSplit = open;
@@ -64,6 +65,7 @@ public partial class MainWindow
 
     async Task BrowseOther(string path, int history = 0, string? select = null)
     {
+        ClearSftpError(true);
         long version = ++otherVersion;
         otherLoading = true;
         // The list is disabled during the load. Keep keyboard focus in this pane.
@@ -112,7 +114,12 @@ public partial class MainWindow
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (Sftp.IsRemote(path) || ex is IOException or ArgumentException or UnauthorizedAccessException or InvalidDataException)
-        { if (version == otherVersion) { OtherAddress.Text = otherFolder; Status.Text = ex.Message; if (!Sftp.IsRemote(path)) OfferFileUsers(ex, [DiskPath(path)]); } }
+        {
+            if (version != otherVersion) return;
+            OtherAddress.Text = otherFolder;
+            if (Sftp.IsRemote(path)) ShowSftpError(path, true, ex);
+            else { Status.Text = ex.Message; OfferFileUsers(ex, [DiskPath(path)]); }
+        }
         finally
         {
             if (otherArchiveLoading == request) otherArchiveLoading = null;

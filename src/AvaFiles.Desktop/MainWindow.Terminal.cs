@@ -14,8 +14,7 @@ using RoyalTerminal.Terminal.Theming;
 namespace AvaFiles.Desktop;
 
 /// <summary>
-/// The terminal drawer below the panes (Ctrl+J). It runs the default shell (pwsh, Windows PowerShell or cmd on
-/// Windows) in a local pseudoconsole that starts in the active pane's folder and keeps running while hidden.
+/// The terminal drawer (Ctrl+J) keeps a local shell and a separate OpenSSH session per user and host.
 /// </summary>
 public partial class MainWindow
 {
@@ -23,8 +22,9 @@ public partial class MainWindow
     const double DefaultTerminalFontSize = 12, MinTerminalFontSize = 8, MaxTerminalFontSize = 28;
     double terminalFontSize = DefaultTerminalFontSize;
     string TerminalFontFile => Path.Combine(Path.GetDirectoryName(settings)!, "terminal-font-size.txt");
-    TerminalControl? terminal;
-    TerminalCommandSpec? terminalCommand;
+    AppTerminal? terminal;
+    readonly Dictionary<string, AppTerminal> sessions = new();
+    string terminalHost = "";
     double terminalHeight = DefaultTerminalHeight;
 
     /// <summary>The shell the drawer starts. Checks replace it with a quick shell; null uses the system default.</summary>
@@ -42,7 +42,7 @@ public partial class MainWindow
                 terminalFontSize = Math.Clamp(size, MinTerminalFontSize, MaxTerminalFontSize);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        Closed += (_, _) => StopTerminal();
+        Closed += (_, _) => { foreach (var shell in sessions.Values.ToArray()) StopTerminal(shell); };
     }
 
     /// <summary>Ctrl+J toggles the drawer. While the terminal has focus every other key belongs to the shell.</summary>
@@ -72,40 +72,60 @@ public partial class MainWindow
 
     void TerminalToggleClick(object? sender, RoutedEventArgs e)
     {
-        if (TerminalDrawer.IsVisible) HideTerminal(); else ShowTerminal();
+        if (TerminalDrawer.IsVisible && terminalHost == HostFor(ActiveFolder())) HideTerminal(); else ShowTerminal();
     }
 
     void TerminalHideClick(object? sender, RoutedEventArgs e) => HideTerminal();
 
     void TerminalRestartClick(object? sender, RoutedEventArgs e)
     {
-        StopTerminal();
-        ShowTerminal();
+        string folder = TerminalFolder();
+        if (terminal is { } shell && HostFor(folder) == terminalHost) StopTerminal(shell);
+        ShowTerminal(folder);
     }
 
     void TerminalCdClick(object? sender, RoutedEventArgs e)
     {
-        if (Sftp.IsRemote(ActiveFolder())) { Status.Text = "Choose a local folder for the terminal."; return; }
-        if (terminal is not { HasActiveSession: true }) { ShowTerminal(); return; }
+        string folder = TerminalFolder();
+        if (terminal is not { HasActiveSession: true } shell || HostFor(folder) != terminalHost)
+        {
+            ShowTerminal(folder);
+            return;
+        }
+        if (terminalHost.Length > 0)
+        {
+            folder = Sftp.Parse(folder).Path;
+            if (!CanStartInRemoteFolder(folder)) { Status.Text = "Change to this folder from the remote shell."; return; }
+        }
         // A folder name that can't be typed safely gets a new shell that starts there instead.
-        if (ChangeDirectoryCommand(terminalCommand, TerminalFolder()) is not { } command) { TerminalRestartClick(sender, e); return; }
+        if (ChangeDirectoryCommand(shell.Command, folder) is not { } command) { TerminalRestartClick(sender, e); return; }
         // Clear what the user had typed so far, so it doesn't run together with the cd command.
-        terminal.SendInput(ClearLineKeys(terminalCommand) + command + "\r");
+        terminal.SendInput(ClearLineKeys(shell.Command) + command + "\r");
         terminal.Focus();
     }
 
-    void ShowTerminal()
+    static string HostFor(string folder) => Sftp.IsRemote(folder) ? Sftp.Parse(folder).Host : "";
+
+    void ShowTerminal(string? folder = null)
     {
-        if (Sftp.IsRemote(ActiveFolder())) { TerminalToggle.IsChecked = TerminalDrawer.IsVisible; Status.Text = "Choose a local folder for the terminal."; return; }
+        folder ??= TerminalFolder();
+        terminalHost = HostFor(folder);
         bool opening = !TerminalDrawer.IsVisible;
         TerminalDrawer.IsVisible = TerminalSplitter.IsVisible = true;
         TerminalToggle.IsChecked = true;
         var row = WorkArea.RowDefinitions[2];
         row.MinHeight = MinTerminalHeight;
         if (opening) row.Height = new GridLength(terminalHeight);
-        if (terminal == null) StartTerminal(TerminalFolder());
-        var shown = terminal;
-        Dispatcher.UIThread.Post(() => { if (shown != null && shown == terminal && TerminalDrawer.IsVisible) shown.Focus(); }, DispatcherPriority.Loaded);
+        if (terminal != null && HostFor(terminal.StartFolder) != terminalHost) terminal.IsVisible = false;
+        if (!sessions.TryGetValue(terminalHost, out var shown)) shown = StartTerminal(folder);
+        terminal = shown;
+        shown.IsVisible = true;
+        shown.TerminalFontSize = terminalFontSize;
+        ApplyTerminalTheme();
+        TerminalShellName.Text = terminalHost.Length == 0 ? Path.GetFileNameWithoutExtension(shown.Command.FileName) : $"SSH · {terminalHost}";
+        ToolTip.SetTip(TerminalShellName, terminalHost.Length > 0 && !CanStartInRemoteFolder(Sftp.Parse(shown.StartFolder).Path)
+            ? $"SSH · {terminalHost} · started in the default folder" : $"{shown.Command.FileName} · started in {shown.StartFolder}");
+        Dispatcher.UIThread.Post(() => { if (shown == terminal && TerminalDrawer.IsVisible) shown.Focus(); }, DispatcherPriority.Loaded);
     }
 
     void HideTerminal()
@@ -129,6 +149,7 @@ public partial class MainWindow
     string TerminalFolder()
     {
         string folder = ActiveFolder();
+        if (Sftp.IsRemote(folder)) return folder;
         if (ArchiveLocation.IsArchiveLocation(folder))
         {
             try { folder = Path.GetDirectoryName(ArchiveLocation.Parse(folder).ArchivePath)!; }
@@ -137,51 +158,66 @@ public partial class MainWindow
         return Directory.Exists(folder) ? folder : home;
     }
 
-    void StartTerminal(string folder)
+    // Only send a POSIX cd for absolute Unix paths. A Windows SSH server can run cmd,
+    // where single quotes do not protect command separators or environment expansion.
+    static bool CanStartInRemoteFolder(string path) => path.StartsWith('/') &&
+        !(path.Length >= 3 && path[2] == ':') && path.IndexOfAny(['&', '|', '>', '<', '%', '^', '!', '"']) < 0;
+
+    internal static TerminalCommandSpec SshShell(Sftp remote)
     {
-        var command = TerminalShell?.Invoke() ?? new DefaultShellProfileCatalog().GetDefaultProfile().Command;
+        string ssh = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "OpenSSH", "ssh.exe") : "/usr/bin/ssh";
+        List<string> args = ["-tt", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=5", "--", remote.Host];
+        if (CanStartInRemoteFolder(remote.Path) && ChangeDirectoryCommand(null, remote.Path) is { } cd)
+            args.Add(cd + " && exec \"$SHELL\" -l");
+        return new(ssh, args);
+    }
+
+    AppTerminal StartTerminal(string folder)
+    {
+        bool remote = Sftp.IsRemote(folder);
+        var command = remote ? SshShell(Sftp.Parse(folder)) : TerminalShell?.Invoke() ?? new DefaultShellProfileCatalog().GetDefaultProfile().Command;
         var control = new AppTerminal
         {
+            Command = command,
+            StartFolder = folder,
             VtProcessorPreference = VtProcessorPreference.Auto,
             ScrollbackLimit = 10_000,
             TerminalFontSize = terminalFontSize,
             FontFamilyName = OperatingSystem.IsWindows() ? "Cascadia Mono" : "DejaVu Sans Mono",
             Background = Brushes.Transparent,
         };
-        AutomationProperties.SetName(control, "Terminal");
-        terminal = control;
-        terminalCommand = command;
-        ApplyTerminalTheme();
-        TerminalShellName.Text = Path.GetFileNameWithoutExtension(command.FileName);
-        ToolTip.SetTip(TerminalShellName, $"{command.FileName} · started in {folder}");
-        TerminalHost.Content = control;
+        AutomationProperties.SetName(control, remote ? $"SSH terminal · {terminalHost}" : "Terminal");
+        sessions.Add(terminalHost, control);
+        TerminalHost.Children.Add(control);
         control.ProcessExited += (_, code) => Dispatcher.UIThread.Post(() => TerminalExited(control, code));
         Dispatcher.UIThread.Post(async () =>
         {
-            if (terminal != control) return;
+            if (!TerminalHost.Children.Contains(control)) return;
             try
             {
                 int columns = Math.Max(20, (int)(TerminalHost.Bounds.Width / 8)), rows = Math.Max(4, (int)(TerminalHost.Bounds.Height / 17));
-                var options = new PtyTransportOptions(command, folder, null,
+                var options = new PtyTransportOptions(command, remote ? home : folder, null,
                     new TerminalSessionDimensions(columns, rows, (int)TerminalHost.Bounds.Width, (int)TerminalHost.Bounds.Height));
                 await StandardHandles.WithoutInheritedAsync(() => control.StartSessionAsync(options).AsTask());
                 if (control.Pty is { ChildPid: > 0 } pty) WatchShell(control, pty.ChildPid);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                if (terminal != control) return;
-                terminal = null;
-                TerminalHost.Content = new TextBlock { Text = $"The terminal could not start {command.FileName}: {ex.Message}", Classes = { "muted" }, TextWrapping = TextWrapping.Wrap };
-                Status.Text = $"Terminal: {ex.Message}";
+                if (!TerminalHost.Children.Contains(control)) return;
+                bool active = terminal == control;
+                StopTerminal(control);
+                if (active) HideTerminal();
+                Status.Text = $"Could not start {command.FileName}: {ex.Message}";
             }
         }, DispatcherPriority.Loaded);
+        return control;
     }
 
     /// <summary>
     /// RoyalTerminal 0.6.3 doesn't raise ProcessExited when a Windows shell exits, so the drawer watches the shell
     /// process itself.
     /// </summary>
-    async void WatchShell(TerminalControl control, int pid)
+    async void WatchShell(AppTerminal control, int pid)
     {
         int code = 0;
         try
@@ -196,19 +232,23 @@ public partial class MainWindow
     }
 
     /// <summary>When the shell exits (for example after `exit`), the drawer closes and the next Ctrl+J starts a new shell.</summary>
-    void TerminalExited(TerminalControl control, int code)
+    void TerminalExited(AppTerminal control, int code)
     {
-        if (terminal != control) return;
-        StopTerminal();
-        Status.Text = code == 0 ? "The terminal closed." : $"The terminal closed with exit code {code}.";
+        if (!TerminalHost.Children.Contains(control)) return;
+        bool active = terminal == control;
+        StopTerminal(control);
+        if (!active) return;
+        Status.Text = code == 0 ? "The terminal closed." : terminalHost.Length > 0
+            ? $"SSH to {terminalHost} exited with code {code}. Check the SSH key and shell access."
+            : $"The terminal closed with exit code {code}.";
         HideTerminal();
     }
 
-    void StopTerminal()
+    void StopTerminal(AppTerminal control)
     {
-        if (terminal is not { } control) return;
-        terminal = null;
-        TerminalHost.Content = null;
+        sessions.Remove(HostFor(control.StartFolder));
+        if (terminal == control) terminal = null;
+        TerminalHost.Children.Remove(control);
         int pid = control.Pty?.ChildPid ?? 0;
         try { control.StopPty(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Status.Text = $"Terminal: {ex.Message}"; }

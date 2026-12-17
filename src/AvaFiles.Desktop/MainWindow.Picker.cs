@@ -385,6 +385,7 @@ public partial class MainWindow
 
     void OpenTerminal(string folder)
     {
+        if (Sftp.IsRemote(folder)) { ShowTerminal(folder); return; }
         if (ArchiveLocation.IsArchiveLocation(folder) || !Directory.Exists(folder)) { Status.Text = "Open a local folder to start a terminal."; return; }
         try
         {
