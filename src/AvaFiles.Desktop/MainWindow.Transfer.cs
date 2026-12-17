@@ -159,19 +159,21 @@ public partial class MainWindow
     {
         if (transferCancel == null || elapsed < TimeSpan.FromMilliseconds(500)) return;
         TransferPanel.IsVisible = true;
-        long total = progress.TotalBytes, copied = Math.Min(progress.CopiedBytes, total);
+        long total = progress.TotalBytes, copied = total > 0 ? Math.Min(progress.CopiedBytes, total) : progress.CopiedBytes;
         TransferBar.IsIndeterminate = total == 0;
         TransferBar.Value = total == 0 ? 0 : (double)copied / total;
         string items = count > 1 ? $" · item {Math.Min(finished + 1, count)} of {count}" : "";
         string bytes = total > 0 ? $" · {Entry.FormatBytes(copied)} of {Entry.FormatBytes(total)}" : "";
+        string percent = total > 0 ? $" · {Math.Floor(TransferBar.Value * 100)}%" : "";
+        string speed = copied > 0 ? $" · {Entry.FormatBytes((long)(copied / elapsed.TotalSeconds))}/s" : "";
         string left = "";
-        if (total > 0 && copied > 0 && elapsed > TimeSpan.FromSeconds(2))
+        if (total > copied && copied > 0 && elapsed > TimeSpan.FromSeconds(2))
         {
             var remaining = TimeSpan.FromSeconds((total - copied) / (copied / elapsed.TotalSeconds));
             left = remaining.TotalMinutes >= 1.5 ? $" · {Math.Round(remaining.TotalMinutes)} min left" : $" · {Math.Max(1, (int)remaining.TotalSeconds)} s left";
         }
         string current = progress.Current is { Length: > 0 } name ? $" · {name}" : "";
-        Status.Text = $"{(move ? "Moving" : "Copying")}{items}{bytes}{current}{left}";
+        Status.Text = $"{(move ? "Moving" : "Copying")}{items}{percent}{speed}{left}{bytes}{current}";
     }
 
     void CancelTransfer(object? sender, RoutedEventArgs e) => CancelTransfer();

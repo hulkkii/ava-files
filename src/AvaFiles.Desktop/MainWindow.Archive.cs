@@ -115,7 +115,7 @@ public partial class MainWindow
 
     bool ArchiveActionsBlocked(IEnumerable<Entry> entries)
     {
-        if (entries.Any(entry => entry.IsRemote)) { Status.Text = "SFTP supports copying files and folders only."; return true; }
+        if (entries.Any(entry => entry.IsRemote)) { Status.Text = "This action is unavailable for the SFTP selection."; return true; }
         if (!entries.Any(entry => entry.IsArchiveMember)) return false;
         Status.Text = "ZIP contents are read-only.";
         return true;

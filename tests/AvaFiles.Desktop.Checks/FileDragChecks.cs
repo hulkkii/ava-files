@@ -248,6 +248,14 @@ static class FileDragChecks
                 files.SelectedIndex = 0;
                 window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.Control);
                 wait(() => status.Text == "Paste in a local Ava Files folder.", "copy a remote folder to the clipboard");
+                window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+                wait(() => window.OwnedWindows.Any(), "remote folder deletion requires confirmation");
+                var confirm = window.OwnedWindows.OfType<Window>().Single();
+                check(confirm.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text!.Contains("dev@server") && t.Text.Contains("/home/project")) &&
+                    confirm.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Content, "Cancel") && b.IsFocused),
+                    "permanent SSH deletion shows the host and folder and defaults to Cancel");
+                confirm.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+                wait(() => !window.OwnedWindows.Any(), "cancel remote deletion");
             }
             finally { window.Close(); }
         }

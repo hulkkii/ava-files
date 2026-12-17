@@ -101,7 +101,9 @@ public partial class MainWindow
                 Entry? Current() => tree ? CurrentFolderTreeEntry : (other ? OtherFiles.SelectedItem : Files.SelectedItem) as Entry;
                 Choice[] actions = [
                     new("Compare files", () => CompareFiles(other, Items())),
+                    new("New folder", () => NewFolderIn(other ? otherFolder! : tab.Folder)),
                     new("Rename", () => RenameEntries(Items(), tree ? null : other ? OtherFiles : Files)),
+                    new("Delete…", () => DeleteItems(Items(), permanent: false)),
                     new("Preview Git diff", () => { if (tree) OpenFolderTreeDiff(); else OpenSelectedGitDiff(other); }),
                     .. assistant == null ? Array.Empty<Choice>() : [new Choice(AskLabel, () => AskInRiverCode(Current()))],
                     .. fileLocks == null ? Array.Empty<Choice>() : [new Choice("Who is using this?", () => ShowEntryFileUsers(Items()))],

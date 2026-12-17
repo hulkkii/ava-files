@@ -74,7 +74,9 @@ The sidebar dot shows the file connection. Green means connected, gray means dis
 A new SSH connection has five seconds to open. If it fails, both panes keep their current folders and selections. **Retry** opens the same destination in the original pane.
 
 - Double-click or press **Enter** to open a folder or preview a file. **Alt+Up** goes to the parent folder and **F5** refreshes the listing. Remote folders do not support search or automatic refresh.
-- Copy files and entire folders between a local folder and an SSH host using **Ctrl+C** and **Ctrl+V** within Ava Files, drag and drop, or **Copy to other pane**. Folder copies include hidden files and empty subfolders. A symbolic link or junction stops the copy. Remote moves, deletion, renaming and server-to-server copies are unavailable.
+- Copy files and entire folders between a local folder and an SSH host using **Ctrl+C** and **Ctrl+V** within Ava Files, drag and drop, or **Copy to other pane**. Folder copies include hidden files and empty subfolders. A symbolic link or junction stops the copy. Remote moves, individual file renaming and deletion, and server-to-server copies are unavailable.
+- In either SFTP pane, use **Ctrl+Shift+N** to create a folder, **F2** to rename a folder and **Delete** to remove selected folders. **Remote deletion is permanent**, including all contents. Check the host and path before confirming. Cancel is selected by default.
+- For longer transfers the status bar shows average speed, percentage and estimated time remaining. Over SFTP these figures refer to the current selected item, including its subfolders. The percentage and time estimate appear once the total size is known and enough data has moved.
 - A name conflict stops the batch. Existing folders are never merged. **Esc** cancels the transfer. Each selected file or folder appears under its final name only when complete. Previously completed items stay in place. If cleanup fails, a temporary `.ava-…` file or folder may remain on the host.
 
 ### Use the terminal
@@ -155,7 +157,7 @@ On other platforms and for clipboard items without local paths, Ava Files shows 
 
 When the built-in mover copies across drives, it checks each source file's size and modification time again before deleting it. If either changed, the source stays in place and Ava Files reports the conflict. Compare both versions before retrying.
 
-**Delete…** (Delete) requests confirmation. On Windows it requests the Recycle Bin, and Shift+Delete asks to delete permanently, as in Explorer. Linux and macOS use permanent deletion. Both panes support Delete and Shift+Delete.
+**Delete…** (Delete) requests confirmation. For local items on Windows it requests the Recycle Bin, and Shift+Delete asks to delete permanently, as in Explorer. Linux and macOS use permanent deletion. Both panes support Delete and Shift+Delete.
 
 | Shortcut | Action |
 | --- | --- |

@@ -223,14 +223,29 @@ public partial class MainWindow
         var token = cancel.Token;
         transferCancel = cancel;
         TransferPanel.IsVisible = TransferBar.IsIndeterminate = true;
+        var clock = new System.Diagnostics.Stopwatch();
+        var progress = new TransferProgress(token);
+        int index = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        timer.Tick += (_, _) =>
+        {
+            if (clock.IsRunning && !token.IsCancellationRequested)
+                ShowTransferProgress(progress, false, index, paths.Length, clock.Elapsed);
+        };
+        timer.Start();
         var task = ChangeFiles("Starting SFTP copy…", async () =>
         {
-            foreach (string path in paths)
+            for (index = 0; index < paths.Length; index++)
             {
+                string path = paths[index];
                 token.ThrowIfCancellationRequested();
                 var remote = Sftp.Parse(upload ? destination : path);
                 var client = await ConnectSftp(remote.Host, token);
                 string name = upload ? Path.GetFileName(path) : remote.Name;
+                progress = new TransferProgress(token) { Current = name };
+                var handler = new SftpProgress(progress);
+                TransferBar.IsIndeterminate = true;
+                clock.Restart();
                 Status.Text = (upload ? "Uploading " : "Downloading ") + name + "…";
                 if (upload)
                 {
@@ -246,8 +261,8 @@ public partial class MainWindow
                     try
                     {
                         if (directory)
-                            await client.UploadFolder(path, temp, token);
-                        else await client.UploadFileAsync(path, temp, overwrite: false, cancellationToken: token);
+                            await client.UploadFolder(path, temp, handler, token);
+                        else await client.UploadFileAsync(path, temp, overwrite: false, progress: handler, cancellationToken: token);
                         token.ThrowIfCancellationRequested();
                         if (await client.GetAttributesAsync(target, followLinks: false, filter: null, cancellationToken: token) != null)
                             throw new IOException($"{name} already exists on the host.");
@@ -275,7 +290,8 @@ public partial class MainWindow
                     if (FileActions.TargetExists(target)) throw new IOException($"{name} already exists locally.");
                     if (attrs.FileType == UnixFileType.Directory)
                     {
-                        await client.DownloadFolder(remote.Path, target, token);
+                        await client.DownloadFolder(remote.Path, target, handler, token);
+                        clock.Stop();
                         continue;
                     }
                     string temp = Path.Combine(destination, $".ava-{Guid.NewGuid():N}");
@@ -284,7 +300,7 @@ public partial class MainWindow
                     {
                         await using (output)
                         {
-                            await client.DownloadFileAsync(remote.Path, output, cancellationToken: token);
+                            await client.DownloadFileAsync(remote.Path, output, progress: handler, cancellationToken: token);
                             if (output.Length != attrs.Length) throw new IOException($"{name} changed. Refresh and retry.");
                         }
                         token.ThrowIfCancellationRequested();
@@ -292,6 +308,7 @@ public partial class MainWindow
                     }
                     finally { File.Delete(temp); }
                 }
+                clock.Stop();
             }
         }, []);
         transferTask = task;
@@ -300,6 +317,6 @@ public partial class MainWindow
             if (await task) Status.Text = paths.Length == 1 ? "Copied 1 item." : $"Copied {paths.Length} items.";
             else if (token.IsCancellationRequested) Status.Text = "SFTP copy canceled.";
         }
-        finally { transferCancel = null; TransferPanel.IsVisible = false; }
+        finally { timer.Stop(); transferCancel = null; TransferPanel.IsVisible = false; }
     }
 }

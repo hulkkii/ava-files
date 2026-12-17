@@ -323,10 +323,17 @@ public partial class MainWindow
 
     async void NewFolderIn(string folder)
     {
-        if (Sftp.IsRemote(folder)) { Status.Text = "Creating remote folders is unavailable."; return; }
         if (ArchiveDestinationBlocked(folder)) return;
         if (await Prompt("New folder", "Folder name", "New folder", "Create") is not { } name) return;
-        await ChangeFiles("Creating folder…", () => FileActions.CreateFolder(folder, name));
+        if (Sftp.IsRemote(folder))
+            await ChangeFiles("Creating remote folder…", async () =>
+            {
+                var parent = Sftp.Parse(folder);
+                var path = parent.FolderChild(name);
+                var client = await ConnectSftp(parent.Host, peerLifetime.Token);
+                await client.CreateNewDirectoryAsync(path, cancellationToken: peerLifetime.Token);
+            }, []);
+        else await ChangeFiles("Creating folder…", () => FileActions.CreateFolder(folder, name));
     }
 
     void Rename(object? sender, RoutedEventArgs e) => RenameEntries(ActionSelection, otherPaneActive ? OtherFiles : folderTreeActive ? null : Files);
@@ -334,7 +341,7 @@ public partial class MainWindow
     async void RenameEntries(Entry[] items, ListBox? list = null)
     {
         if (items is not [var entry]) { Status.Text = "Select one item to rename."; return; }
-        if (ArchiveActionsBlocked([entry])) return;
+        if (!RemoteFolders(items) && ArchiveActionsBlocked(items)) return;
         if (list != null && (list != Files || !results) && StartRename(list, entry)) return;
         if (await Prompt("Rename", "New name", entry.Name, "Rename") is not { } name || name == entry.Name) return;
         await RenameEntry(entry, name);
@@ -343,11 +350,25 @@ public partial class MainWindow
     async Task RenameEntry(Entry entry, string name, ListBox? list = null)
     {
         string? dest = null;
-        if (await ChangeFiles("Renaming…", () =>
+        bool renamed;
+        if (entry.IsRemote)
+            renamed = await ChangeFiles("Renaming remote folder…", async () =>
+            {
+                var source = Sftp.Parse(entry.FullPath);
+                var parent = Sftp.Parse(source.Parent);
+                string target = parent.FolderChild(name);
+                var client = await RemoteDirectory(source);
+                if (await client.GetAttributesAsync(target, followLinks: false, filter: null, cancellationToken: peerLifetime.Token) != null)
+                    throw new IOException($"{name} already exists on the host.");
+                await client.RenameAsync(source.Path, target, peerLifetime.Token);
+                dest = new Sftp(source.Host, target).ToString();
+            }, []);
+        else renamed = await ChangeFiles("Renaming…", () =>
         {
             dest = FileActions.Child(Path.GetDirectoryName(entry.FullPath)!, name);
             if (entry.Folder) Directory.Move(entry.FullPath, dest); else File.Move(entry.FullPath, dest);
-        }, [entry.FullPath]) && list != null && list.IsKeyboardFocusWithin && list.SelectedItem == null && dest != null)
+        }, [entry.FullPath]);
+        if (renamed && list != null && list.IsKeyboardFocusWithin && list.SelectedItem == null && dest != null)
         {
             list.SelectedItem = RevealEntry(list, dest);
             if (list.SelectedItem != null) FocusSelectedRow(list);
@@ -362,6 +383,22 @@ public partial class MainWindow
     /// </summary>
     async void DeleteItems(Entry[] items, bool permanent)
     {
+        if (RemoteFolders(items))
+        {
+            var folders = items.Select(i => Sftp.Parse(i.FullPath)).ToArray();
+            string target = folders.Length == 1 ? folders[0].Path : $"{folders.Length} selected folders in {Sftp.Parse(folders[0].Parent).Path}";
+            if (await Prompt("Delete remote folders", $"Permanently delete {target} on {folders[0].Host}, including all contents? This cannot be undone.",
+                null, "Delete permanently") == null) return;
+            await ChangeFiles("Deleting remote folders…", async () =>
+            {
+                foreach (var folder in folders)
+                {
+                    var client = await RemoteDirectory(folder);
+                    await client.DeleteDirectoryAsync(folder.Path, recursive: true, cancellationToken: peerLifetime.Token);
+                }
+            }, []);
+            return;
+        }
         if (ArchiveActionsBlocked(items)) return;
         if (items.Length == 0) { Status.Text = "Select an item to delete."; return; }
         string what = items.Length == 1 ? items[0].FullPath : $"{items.Length} selected items";

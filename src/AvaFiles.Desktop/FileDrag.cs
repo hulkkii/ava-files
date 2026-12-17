@@ -53,7 +53,7 @@ internal sealed class FileDrag
         pressed = entry;
         start = e.GetPosition(list);
         renameOnRelease = e.ClickCount == 1 && e.KeyModifiers == KeyModifiers.None &&
-            row.IsSelected && list.Selection.Count == 1 && !entry.IsArchiveMember && !entry.IsRemote &&
+            row.IsSelected && list.Selection.Count == 1 && !entry.IsArchiveMember && (!entry.IsRemote || entry.Folder) &&
             source is TextBlock label && label.Classes.Contains("file-name");
         // Explorer keeps a multiple selection on press so the whole selection can be dragged. A click without a drag
         // still selects only that row when the button is released.

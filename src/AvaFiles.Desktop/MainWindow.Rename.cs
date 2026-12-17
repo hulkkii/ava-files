@@ -25,7 +25,7 @@ public partial class MainWindow
     bool StartRename(ListBox list, Entry entry)
     {
         // A refresh can replace an entry while Avalonia retains an equivalent selected item.
-        if (entry.IsRemote || renameEditor != null || busy || (list.SelectedItem as Entry)?.FullPath != entry.FullPath) return false;
+        if ((entry.IsRemote && !entry.Folder) || renameEditor != null || busy || (list.SelectedItem as Entry)?.FullPath != entry.FullPath) return false;
         list.ScrollIntoView(list.SelectedIndex);
         if (list.ContainerFromIndex(list.SelectedIndex) == null) list.UpdateLayout();
         var label = list.ContainerFromIndex(list.SelectedIndex)?.GetVisualDescendants().OfType<TextBlock>()

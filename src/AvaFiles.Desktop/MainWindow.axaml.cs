@@ -141,7 +141,7 @@ public partial class MainWindow : Window
         {
             otherPreviewDiff.IsVisible = GitDiffEntry(OtherFiles) != null;
             bool physical = !OtherSelection.Any(entry => entry.IsArchiveMember);
-            foreach (var action in otherPhysical) action.IsVisible = physical && (!OtherSelection.Any(i => i.IsRemote) || action.Header is "Copy" or "Copy to other pane");
+            foreach (var action in otherPhysical) action.IsVisible = physical && (!OtherSelection.Any(i => i.IsRemote) || RemoteAction(OtherSelection, action.Header));
         }, OtherFolderMenu = FolderMenu(true, out var updateOtherFolderMenu), () => OtherReady ? otherFolder : null, updateOtherFolderMenu);
         InitializeRiverThreads();
         Query.PropertyChanged += (_, change) =>
@@ -212,7 +212,7 @@ public partial class MainWindow : Window
             pin.IsVisible = Sftp.IsRemote(folder) && !pins.Contains(folder);
             paste.IsVisible = writable;
             terminal.IsVisible = writable;
-            newFolder.IsVisible = writable && !Sftp.IsRemote(folder);
+            newFolder.IsVisible = writable;
         };
         return new ContextMenu { ItemsSource = (MenuItem[])[paste, newFolder, terminal, pin, refresh, .. viewMenus] };
     }

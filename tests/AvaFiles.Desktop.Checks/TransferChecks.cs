@@ -126,6 +126,7 @@ static class TransferChecks
                 wait(() => panel.IsVisible && status.Text!.StartsWith("Copying") && status.Text.Contains(" of 12 MB"), "long copy shows progress");
                 var bar = Find<ProgressBar>("TransferBar");
                 wait(() => bar.Value > 0, "progress bar advances");
+                check(status.Text!.Contains('%') && status.Text.Contains("/s"), "transfer shows percentage and speed");
                 var cancelButton = Find<Button>("CancelTransferButton");
                 check(Avalonia.Automation.AutomationProperties.GetName(cancelButton) == "Cancel file transfer", "Cancel has an accessible name");
                 if (capture != null) ViewChecks.Save(window, capture, "transfer-progress");

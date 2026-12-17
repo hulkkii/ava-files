@@ -20,21 +20,40 @@ internal readonly record struct Sftp(string Host, string Path)
     internal string Name => Path is "" or "/" ? Host : Path[(Path.LastIndexOf('/') + 1)..];
     internal string Parent => Path is "" or "/" ? "" : $"sftp://{Host}{Path[..Math.Max(1, Path.LastIndexOf('/'))]}";
     internal string Child(string name) => Path.TrimEnd('/') + "/" + name;
+    internal string FolderChild(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.Contains('/') || name.Contains('\\') || name.Any(char.IsControl))
+            throw new IOException("Enter a single folder name.");
+        return Child(name);
+    }
+
     public override string ToString() => $"sftp://{Host}{Path}";
+}
+
+internal sealed class SftpProgress(TransferProgress progress) : SftpProgressHandler
+{
+    long discovered;
+    protected override void EntryStart(int index, UnixFileType type, Entry entry)
+    {
+        if (type == UnixFileType.RegularFile) discovered += entry.SourceLength ?? 0;
+    }
+
+    protected override void EntriesDiscovered() => progress.TotalBytes = discovered;
+    protected override void DataTransferred(int index, long bytesTransferred, long offset) => progress.Add(bytesTransferred);
 }
 
 internal static class SftpFolders
 {
-    internal static Task UploadFolder(this SftpClient client, string path, string temp, CancellationToken token) =>
+    internal static Task UploadFolder(this SftpClient client, string path, string temp, SftpProgress progress, CancellationToken token) =>
         Task.Run(async () => await client.UploadDirectoryEntriesAsync(path, temp, new UploadEntriesOptions
         {
             IncludeSubdirectories = true, Overwrite = false, TargetDirectoryCreation = TargetDirectoryCreation.None,
             FollowDirectoryLinks = false, FollowFileLinks = false,
             ShouldInclude = (ref LocalFileEntry entry) => !File.GetAttributes(entry.ToFullPath()).HasFlag(FileAttributes.ReparsePoint)
                 ? true : throw new IOException($"Cannot copy link: {entry.ToFullPath()}")
-        }, cancellationToken: token), token);
+        }, progress: progress, cancellationToken: token), token);
 
-    internal static Task DownloadFolder(this SftpClient client, string path, string target, CancellationToken token) =>
+    internal static Task DownloadFolder(this SftpClient client, string path, string target, SftpProgress progress, CancellationToken token) =>
         Task.Run(async () =>
         {
             var stage = FileActions.Stage(Path.GetDirectoryName(target)!);
@@ -52,7 +71,7 @@ internal static class SftpFolders
                         FileActions.Child(payload, entry.FileName.ToString());
                         return true;
                     }
-                }, cancellationToken: token);
+                }, progress: progress, cancellationToken: token);
                 token.ThrowIfCancellationRequested();
                 Directory.Move(payload, target);
             }
@@ -77,6 +96,18 @@ public partial class MainWindow
         current.Files.Dispose();
         ssh.Dispose();
         UpdateHostIndicators();
+    }
+
+    static bool RemoteFolders(Entry[] items) => items.Length > 0 && items.All(i => i.IsRemote && i.Folder);
+
+    async Task<SftpClient> RemoteDirectory(Sftp folder)
+    {
+        if (folder.Parent.Length == 0 || folder.Path.Split('/').Skip(1).Any(part => part is "" or "." or ".." || part.Contains('\\')))
+            throw new IOException("Select a remote subfolder.");
+        var client = await ConnectSftp(folder.Host, peerLifetime.Token);
+        var attrs = await client.GetAttributesAsync(folder.Path, followLinks: false, filter: null, cancellationToken: peerLifetime.Token);
+        if (attrs?.FileType != UnixFileType.Directory) throw new IOException("The folder changed. Refresh and retry.");
+        return client;
     }
 
     async Task<SftpClient> ConnectSftp(string host, CancellationToken token)

@@ -13,6 +13,9 @@ public partial class MainWindow
     Entry[] PrimaryActionSelection => folderTreeActive ? FolderTreeSelection : Selected;
     Entry[] ActionSelection => otherPaneActive ? OtherSelection : PrimaryActionSelection;
 
+    static bool RemoteAction(Entry[] entries, object? label) =>
+        label is "Copy" or "Copy to other pane" || (RemoteFolders(entries) && label is "Rename" or "Delete…");
+
     void UpdateSelectionActions()
     {
         var entries = ActionSelection;
@@ -21,15 +24,14 @@ public partial class MainWindow
         string label = $"{prefix}{count} selected";
         FolderActions.IsVisible = otherPaneActive ? OtherReady && !ArchiveLocation.IsArchiveLocation(otherFolder)
             : !results && !ArchiveLocation.IsArchiveLocation(tab.Folder);
-        CreateButton.IsVisible = !Sftp.IsRemote(ActiveFolder());
         SelectionBar.IsVisible = count > 0 && !entries.Any(entry => entry.IsArchiveMember);
         SelectionCount.Text = label;
         SelectedMenu.Content = $"{label} ▾";
         bool remote = entries.Any(e => e.IsRemote);
-        RenameAction.IsEnabled = !remote && entries.Length == 1;
-        foreach (var button in SelectionActions.Children.OfType<Button>()) button.IsVisible = !remote || button.Content is "Copy";
+        RenameAction.IsEnabled = entries.Length == 1 && (!remote || entries[0].Folder);
+        foreach (var button in SelectionActions.Children.OfType<Button>()) button.IsVisible = !remote || RemoteAction(entries, button.Content);
         if (SelectedMenu.Flyout is MenuFlyout menu)
-            foreach (var item in menu.Items.OfType<MenuItem>()) item.IsVisible = !remote || item.Header is "Copy";
+            foreach (var item in menu.Items.OfType<MenuItem>()) item.IsVisible = !remote || RemoteAction(entries, item.Header);
     }
 
     /// <summary>Refits the command bar whenever its width or the width of its contents can change.</summary>

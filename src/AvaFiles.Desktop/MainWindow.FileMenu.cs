@@ -133,7 +133,7 @@ public partial class MainWindow
             var items = Items();
             if (folderTree) menuPaths = items.Select(entry => entry.FullPath).ToArray();
             bool writable = !items.Any(entry => entry.IsArchiveMember);
-            foreach (var command in physical) command.IsVisible = writable && (!items.Any(i => i.IsRemote) || command.Header is "Copy" or "Copy to other pane");
+            foreach (var command in physical) command.IsVisible = writable && (!items.Any(i => i.IsRemote) || RemoteAction(items, command.Header));
             diff.IsVisible = (folderTree ? FolderTreeDiffEntry() : GitDiffEntry(Files)) != null;
         };
         return new ContextMenu { ItemsSource = (MenuItem[]) [
