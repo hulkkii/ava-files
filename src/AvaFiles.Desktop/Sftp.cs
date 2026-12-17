@@ -23,6 +23,43 @@ internal readonly record struct Sftp(string Host, string Path)
     public override string ToString() => $"sftp://{Host}{Path}";
 }
 
+internal static class SftpFolders
+{
+    internal static Task UploadFolder(this SftpClient client, string path, string temp, CancellationToken token) =>
+        Task.Run(async () => await client.UploadDirectoryEntriesAsync(path, temp, new UploadEntriesOptions
+        {
+            IncludeSubdirectories = true, Overwrite = false, TargetDirectoryCreation = TargetDirectoryCreation.None,
+            FollowDirectoryLinks = false, FollowFileLinks = false,
+            ShouldInclude = (ref LocalFileEntry entry) => !File.GetAttributes(entry.ToFullPath()).HasFlag(FileAttributes.ReparsePoint)
+                ? true : throw new IOException($"Cannot copy link: {entry.ToFullPath()}")
+        }, cancellationToken: token), token);
+
+    internal static Task DownloadFolder(this SftpClient client, string path, string target, CancellationToken token) =>
+        Task.Run(async () =>
+        {
+            var stage = FileActions.Stage(Path.GetDirectoryName(target)!);
+            string payload = Path.Combine(stage.FullName, "folder");
+            try
+            {
+                await client.DownloadDirectoryEntriesAsync(path, payload, new DownloadEntriesOptions
+                {
+                    IncludeSubdirectories = true, Overwrite = false, TargetDirectoryCreation = TargetDirectoryCreation.CreateNew,
+                    FollowDirectoryLinks = false, FollowFileLinks = false,
+                    FileTypeFilter = UnixFileTypeFilter.RegularFile | UnixFileTypeFilter.Directory | UnixFileTypeFilter.SymbolicLink,
+                    ShouldInclude = (ref SftpFileEntry entry) =>
+                    {
+                        if (entry.FileType == UnixFileType.SymbolicLink) throw new IOException($"Cannot copy link: {entry.FileName}");
+                        FileActions.Child(payload, entry.FileName.ToString());
+                        return true;
+                    }
+                }, cancellationToken: token);
+                token.ThrowIfCancellationRequested();
+                Directory.Move(payload, target);
+            }
+            finally { FileActions.RemoveStage(stage); }
+        }, token);
+}
+
 public partial class MainWindow
 {
     readonly Dictionary<string, (SshClient Ssh, SftpClient Files)> connections = new();

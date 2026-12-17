@@ -7,7 +7,7 @@ internal static class FileActions
 {
     /// <param name="owned">Whether only the owner may open the folder on Linux and macOS, as for partial copies.
     /// Otherwise it gets the default permissions from the umask, as a new folder should.</param>
-    private static DirectoryInfo Stage(string parent, bool owned = true)
+    internal static DirectoryInfo Stage(string parent, bool owned = true)
     {
         string path = Path.Combine(parent, ".ava-" + Guid.NewGuid().ToString("N"));
         return OperatingSystem.IsWindows() || !owned ? Directory.CreateDirectory(path)
@@ -225,7 +225,7 @@ internal static class FileActions
     }
 
     /// <summary>Deletes a staging folder, including copied read-only files and locked-down folders. A failure here never hides the original error.</summary>
-    static void RemoveStage(DirectoryInfo stage)
+    internal static void RemoveStage(DirectoryInfo stage)
     {
         try
         {

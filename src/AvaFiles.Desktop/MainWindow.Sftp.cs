@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using AvaFiles.Core;
+using Tmds.Ssh;
 
 namespace AvaFiles.Desktop;
 
@@ -215,15 +216,16 @@ public partial class MainWindow
         bool upload = Sftp.IsRemote(destination);
         if (paths.Length == 0 || paths.Any(path => Sftp.IsRemote(path) == upload || ArchiveLocation.IsArchiveLocation(path)) ||
             ArchiveLocation.IsArchiveLocation(destination))
-        { Status.Text = "Select files to copy between a local folder and an SSH host."; return; }
+        { Status.Text = "Select files or folders to copy between a local folder and an SSH host."; return; }
 
+        paths = upload ? FileActions.TopLevel(paths) : paths.Distinct().ToArray();
         using var cancel = new CancellationTokenSource();
         var token = cancel.Token;
         transferCancel = cancel;
         TransferPanel.IsVisible = TransferBar.IsIndeterminate = true;
         var task = ChangeFiles("Starting SFTP copy…", async () =>
         {
-            foreach (string path in paths.Distinct())
+            foreach (string path in paths)
             {
                 token.ThrowIfCancellationRequested();
                 var remote = Sftp.Parse(upload ? destination : path);
@@ -232,31 +234,50 @@ public partial class MainWindow
                 Status.Text = (upload ? "Uploading " : "Downloading ") + name + "…";
                 if (upload)
                 {
-                    if ((File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
-                        throw new IOException("SFTP supports copying regular files only.");
+                    var attributes = File.GetAttributes(path);
+                    if (attributes.HasFlag(FileAttributes.ReparsePoint)) throw new IOException("SFTP cannot copy links.");
+                    if (name.Length == 0 || name.Any(char.IsControl)) throw new IOException("Select a named file or folder.");
                     string target = remote.Child(name);
                     if (await client.GetAttributesAsync(target, followLinks: false, filter: null, cancellationToken: token) != null)
                         throw new IOException($"{name} already exists on the host.");
                     string temp = remote.Child($".ava-{Guid.NewGuid():N}");
+                    bool directory = attributes.HasFlag(FileAttributes.Directory);
+                    if (directory) await client.CreateNewDirectoryAsync(temp, token);
                     try
                     {
-                        await client.UploadFileAsync(path, temp, overwrite: false, cancellationToken: token);
+                        if (directory)
+                            await client.UploadFolder(path, temp, token);
+                        else await client.UploadFileAsync(path, temp, overwrite: false, cancellationToken: token);
+                        token.ThrowIfCancellationRequested();
+                        if (await client.GetAttributesAsync(target, followLinks: false, filter: null, cancellationToken: token) != null)
+                            throw new IOException($"{name} already exists on the host.");
                         await client.RenameAsync(temp, target, token);
                     }
                     catch
                     {
                         using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                        try { await client.DeleteFileAsync(temp, cleanup.Token); } catch { }
+                        try
+                        {
+                            if (directory)
+                                await client.DeleteDirectoryAsync(temp, recursive: true, cancellationToken: cleanup.Token);
+                            else await client.DeleteFileAsync(temp, cleanup.Token);
+                        }
+                        catch { }
                         throw;
                     }
                 }
                 else
                 {
                     var attrs = await client.GetAttributesAsync(remote.Path, followLinks: false, filter: null, cancellationToken: token);
-                    if (attrs?.FileType != Tmds.Ssh.UnixFileType.RegularFile)
-                        throw new IOException("SFTP supports copying regular files only.");
+                    if (attrs?.FileType is not (UnixFileType.RegularFile or UnixFileType.Directory))
+                        throw new IOException("Select a regular file or folder. SFTP cannot copy links.");
                     string target = FileActions.Child(destination, name);
                     if (FileActions.TargetExists(target)) throw new IOException($"{name} already exists locally.");
+                    if (attrs.FileType == UnixFileType.Directory)
+                    {
+                        await client.DownloadFolder(remote.Path, target, token);
+                        continue;
+                    }
                     string temp = Path.Combine(destination, $".ava-{Guid.NewGuid():N}");
                     var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true);
                     try
@@ -276,7 +297,7 @@ public partial class MainWindow
         transferTask = task;
         try
         {
-            if (await task) Status.Text = paths.Length == 1 ? "Copied 1 file." : $"Copied {paths.Length} files.";
+            if (await task) Status.Text = paths.Length == 1 ? "Copied 1 item." : $"Copied {paths.Length} items.";
             else if (token.IsCancellationRequested) Status.Text = "SFTP copy canceled.";
         }
         finally { transferCancel = null; TransferPanel.IsVisible = false; }

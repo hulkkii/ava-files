@@ -233,6 +233,21 @@ static class FileDragChecks
                     return viewer.Offset.Y < stopped;
                 }, "a drag held near the top edge scrolls back up");
                 window.DragDrop(top, RawDragEventType.DragLeave, hover, DragDropEffects.Copy | DragDropEffects.Move, RawInputModifiers.None);
+
+                files.ItemsSource = new[] { new Entry("sftp://dev@server/home/project", true, 0, DateTime.Now) };
+                Arranged(1);
+                bool remoteCopy = false;
+                window.PrimaryDrag.Run = (_, _, effects) =>
+                {
+                    remoteCopy = effects == DragDropEffects.Copy;
+                    return Task.FromResult(DragDropEffects.None);
+                };
+                DragFrom(Name("project"));
+                wait(() => remoteCopy, "a remote folder drag offers only copy");
+                files.Focus();
+                files.SelectedIndex = 0;
+                window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.Control);
+                wait(() => status.Text == "Paste in a local Ava Files folder.", "copy a remote folder to the clipboard");
             }
             finally { window.Close(); }
         }

@@ -398,7 +398,6 @@ public partial class MainWindow
     {
         if (!cut && selected.Any(i => i.IsRemote) && Clipboard is { } remote)
         {
-            if (selected.Any(i => i.Folder)) { Status.Text = "Select regular files to copy over SFTP."; return; }
             try
             {
                 await remote.SetDataAsync(RemoteTransfer(selected, false));

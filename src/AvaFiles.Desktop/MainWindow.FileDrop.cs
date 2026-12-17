@@ -60,7 +60,7 @@ public partial class MainWindow
 
     async Task<IDataTransfer?> PackageDrag(Entry[] entries)
     {
-        if (entries.Any(e => e.IsRemote)) return entries.Any(e => e.Folder) ? null : RemoteTransfer(entries, true);
+        if (entries.Any(e => e.IsRemote)) return RemoteTransfer(entries, true);
         if (entries.Length == 0 || ArchiveActionsBlocked(entries)) return null;
         var transfer = new DataTransfer();
         foreach (string path in FileActions.TopLevel(entries.Select(entry => entry.FullPath)))

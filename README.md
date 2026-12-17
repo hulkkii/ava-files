@@ -74,8 +74,8 @@ The sidebar dot shows the file connection. Green means connected, gray means dis
 A new SSH connection has five seconds to open. If it fails, both panes keep their current folders and selections. **Retry** opens the same destination in the original pane.
 
 - Double-click or press **Enter** to open a folder or preview a file. **Alt+Up** goes to the parent folder and **F5** refreshes the listing. Remote folders do not support search or automatic refresh.
-- Copy regular files between a local folder and an SSH host using **Ctrl+C** and **Ctrl+V** within Ava Files, drag and drop, or **Copy to other pane**. Remote moves, deletion, renaming, recursive copies, symbolic links and server-to-server copies are unavailable.
-- A name conflict stops the batch. **Esc** cancels the transfer. Completed files stay in place. If the connection drops during upload, a temporary `.ava-…` file may remain on the host.
+- Copy files and entire folders between a local folder and an SSH host using **Ctrl+C** and **Ctrl+V** within Ava Files, drag and drop, or **Copy to other pane**. Folder copies include hidden files and empty subfolders. A symbolic link or junction stops the copy. Remote moves, deletion, renaming and server-to-server copies are unavailable.
+- A name conflict stops the batch. Existing folders are never merged. **Esc** cancels the transfer. Each selected file or folder appears under its final name only when complete. Previously completed items stay in place. If cleanup fails, a temporary `.ava-…` file or folder may remain on the host.
 
 ### Use the terminal
 
