@@ -20,7 +20,18 @@ public sealed class FileIcon : Image
     static readonly DrawingImage Pdf = Draw(DocumentIcon, "#F46868");
 
     static DrawingImage Draw(Geometry shape, string color) =>
-        new() { Drawing = new GeometryDrawing { Geometry = shape, Brush = Brush.Parse(color) } };
+        new()
+        {
+            Drawing = new DrawingGroup
+            {
+                Children =
+                {
+                    // Hit-test the hollow center of a vector icon just like a bitmap.
+                    new GeometryDrawing { Geometry = new RectangleGeometry(shape.Bounds), Brush = Brushes.Transparent },
+                    new GeometryDrawing { Geometry = shape, Brush = Brush.Parse(color) }
+                }
+            }
+        };
 
     // Only realized rows request icons. Share in-flight lookups on the UI thread.
     static readonly Dictionary<string, Task<Bitmap?>> cache = new(StringComparer.OrdinalIgnoreCase);

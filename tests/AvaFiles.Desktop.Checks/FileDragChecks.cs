@@ -21,7 +21,7 @@ static class FileDragChecks
             string root = fixture.CreateSubdirectory("Root").FullName;
             string inbox = Directory.CreateDirectory(Path.Combine(root, "Inbox")).FullName;
             string archive = Directory.CreateDirectory(Path.Combine(root, "Archive")).FullName;
-            foreach (string name in new[] { "a.txt", "b.txt", "c.txt", "d.txt" })
+            foreach (string name in new[] { "a.txt", "bravo", "c.txt", "d.txt" })
                 File.WriteAllText(Path.Combine(root, name), name);
             string many = fixture.CreateSubdirectory("Many").FullName;
             for (int i = 0; i < 80; i++) File.WriteAllText(Path.Combine(many, $"File {i:00}.txt"), "");
@@ -71,19 +71,20 @@ static class FileDragChecks
                 wait(() => started.Count == 1, "dragging a name starts a file drag");
                 check(started[0].SequenceEqual(Expect("a.txt")) && !outline.IsVisible, "the drag carries the pressed file instead of drawing a rectangle");
 
-                var icon = Row("b.txt").GetVisualDescendants().OfType<FileIcon>().First();
+                // No extension forces the hollow vector icon even on Windows.
+                var icon = Row("bravo").GetVisualDescendants().OfType<FileIcon>().First();
                 window.MouseDown(Name("a.txt"), MouseButton.Left);
                 window.MouseUp(Name("a.txt"), MouseButton.Left);
-                window.MouseDown(Name("b.txt"), MouseButton.Left, RawInputModifiers.Control);
-                window.MouseUp(Name("b.txt"), MouseButton.Left, RawInputModifiers.Control);
+                window.MouseDown(Name("bravo"), MouseButton.Left, RawInputModifiers.Control);
+                window.MouseUp(Name("bravo"), MouseButton.Left, RawInputModifiers.Control);
                 check(files.Selection.Count == 2, "two files selected before the drag");
                 DragFrom(At(icon, icon.Bounds.Width / 2, icon.Bounds.Height / 2));
                 wait(() => started.Count == 2, "dragging an icon starts a file drag");
-                check(started[1].Order().SequenceEqual(Expect("a.txt", "b.txt")) && files.Selection.Count == 2,
+                check(started[1].Order().SequenceEqual(Expect("a.txt", "bravo")) && files.Selection.Count == 2,
                     "dragging a selected row carries the whole selection");
-                window.MouseDown(Name("b.txt"), MouseButton.Left);
-                window.MouseUp(Name("b.txt"), MouseButton.Left);
-                check(files.SelectedItems!.OfType<Entry>().Select(entry => entry.Name).SequenceEqual(["b.txt"]),
+                window.MouseDown(Name("bravo"), MouseButton.Left);
+                window.MouseUp(Name("bravo"), MouseButton.Left);
+                check(files.SelectedItems!.OfType<Entry>().Select(entry => entry.Name).SequenceEqual(["bravo"]),
                     "a click without a drag selects only that row");
 
                 var blank = At(Row("c.txt"), 185, Row("c.txt").Bounds.Height / 2);
@@ -122,8 +123,8 @@ static class FileDragChecks
                 check(!inboxRow.Classes.Contains("drop-target"), "the highlight clears after the drop");
 
                 Arranged(5);
-                Drop(Name("Archive"), Paths("b.txt"), RawInputModifiers.Control);
-                wait(() => File.Exists(Path.Combine(archive, "b.txt")) && File.Exists(Path.Combine(root, "b.txt")), "Ctrl copies the dropped file");
+                Drop(Name("Archive"), Paths("bravo"), RawInputModifiers.Control);
+                wait(() => File.Exists(Path.Combine(archive, "bravo")) && File.Exists(Path.Combine(root, "bravo")), "Ctrl copies the dropped file");
                 wait(() => status.Text == "Copied 1 item to Archive.", "copy status");
 
                 Arranged(5);
