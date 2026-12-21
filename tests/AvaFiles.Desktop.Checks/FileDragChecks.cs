@@ -71,7 +71,7 @@ static class FileDragChecks
                 wait(() => started.Count == 1, "dragging a name starts a file drag");
                 check(started[0].SequenceEqual(Expect("a.txt")) && !outline.IsVisible, "the drag carries the pressed file instead of drawing a rectangle");
 
-                var icon = Row("b.txt").GetVisualDescendants().OfType<PathIcon>().First();
+                var icon = Row("b.txt").GetVisualDescendants().OfType<FileIcon>().First();
                 window.MouseDown(Name("a.txt"), MouseButton.Left);
                 window.MouseUp(Name("a.txt"), MouseButton.Left);
                 window.MouseDown(Name("b.txt"), MouseButton.Left, RawInputModifiers.Control);

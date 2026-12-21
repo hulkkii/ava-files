@@ -43,9 +43,9 @@ public partial class MainWindow
                 scroll.Offset = new(FileHeaderScroller.Offset.X, scroll.Offset.Y);
         };
         BindGrip(NameColumnGrip, 0);
-        BindGrip(TypeColumnGrip, 1);
-        BindGrip(SizeColumnGrip, 2);
-        BindGrip(ModifiedColumnGrip, 3);
+        BindGrip(ModifiedColumnGrip, 1);
+        BindGrip(TypeColumnGrip, 2);
+        BindGrip(SizeColumnGrip, 3);
         UpdateFileSortIndicator();
 
         void BindGrip(Border grip, int column) =>
@@ -97,9 +97,9 @@ public partial class MainWindow
         double minimum = column switch
         {
             0 => MinNameColumn,
-            1 => MinTypeColumn,
-            2 => MinSizeColumn,
-            _ => MinModifiedColumn
+            1 => MinModifiedColumn,
+            2 => MinTypeColumn,
+            _ => MinSizeColumn
         };
         double width = Math.Clamp(requestedWidth, minimum, MaxFileColumn);
         if (width == columns[column].ActualWidth) return;
@@ -108,9 +108,9 @@ public partial class MainWindow
         fileColumnWidths = column switch
         {
             0 => fileColumnWidths with { Name = width },
-            1 => fileColumnWidths with { Name = name, Type = width },
-            2 => fileColumnWidths with { Name = name, Size = width },
-            _ => fileColumnWidths with { Name = name, Modified = width }
+            1 => fileColumnWidths with { Name = name, Modified = width },
+            2 => fileColumnWidths with { Name = name, Type = width },
+            _ => fileColumnWidths with { Name = name, Size = width }
         };
         LayoutFileColumns();
     }
