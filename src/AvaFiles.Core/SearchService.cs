@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Enumeration;
 using System.Buffers;
 using System.Text;
@@ -53,6 +54,16 @@ public sealed class SearchCoverage
     readonly List<SkippedRepository> skippedRepositories = [];
     /// <summary>Nested repositories left out because Git could not read their ignore rules, in traversal order.</summary>
     public IReadOnlyList<SkippedRepository> SkippedRepositories => skippedRepositories;
+    /// <summary>Adds the counts of a separate file scan.</summary>
+    internal void Add(SearchCoverage scan)
+    {
+        OpenedFiles += scan.OpenedFiles;
+        LargeFilesSkipped += scan.LargeFilesSkipped;
+        UnreadableEntries += scan.UnreadableEntries;
+        IncompleteFiles += scan.IncompleteFiles;
+        LongLines += scan.LongLines;
+        RegexTimeouts += scan.RegexTimeouts;
+    }
     internal void Skip(string path, string reason)
     {
         if (!skippedRepositories.Any(repo => repo.Path == path)) skippedRepositories.Add(new(path, reason));
@@ -77,6 +88,10 @@ public static partial class SearchService
     private const int MaxLineLength = 32 * 1024;
     private const int MaxSnippetLength = 240;
     private const int ReadBufferSize = 4096;
+    // Files up to this size are scanned ahead in parallel. Larger ones stream their hits as they are found.
+    private const int MaxScanAheadBytes = 1024 * 1024;
+    private const int ScanAheadEntries = 64;
+    private static readonly int ScanWorkers = Math.Min(8, Environment.ProcessorCount);
     // Unicode control characters except the four whitespace characters accepted in text.
     private static readonly SearchValues<char> BinaryControls = SearchValues.Create(
         string.Concat(Enumerable.Range(0, 160).Select(n => (char)n)
@@ -131,28 +146,27 @@ public static partial class SearchService
             yield break;
 
         coverage ??= new();
-        var entries = EnumerateEntries(root, options.IncludeHidden, options.IncludeIgnored, token, coverage, options.UnfilteredRepositories);
-        foreach (var hit in RunEntries(options, entries, token, coverage))
+        foreach (var hit in RunEntries(options, stop => EnumerateEntries(root, options.IncludeHidden, options.IncludeIgnored, stop, coverage,
+            options.UnfilteredRepositories), token, coverage))
             yield return hit;
     }
 
-    static IEnumerable<SearchHit> RunEntries(SearchOptions options, IEnumerable<FileSystemInfo> candidates,
+    static IEnumerable<SearchHit> RunEntries(SearchOptions options, Func<CancellationToken, IEnumerable<FileSystemInfo>> candidates,
         CancellationToken token, SearchCoverage coverage)
     {
         var glob = options.Glob.Length == 0 ? "*" : options.Glob;
-        var entries = candidates.Where(entry =>
+        IEnumerable<FileSystemInfo> Entries(CancellationToken stop) => candidates(stop).Where(entry =>
             FileSystemName.MatchesSimpleExpression(glob, entry.Name, ignoreCase: !options.MatchCase));
 
         if (options.Contents)
         {
-            IEnumerable<FileSystemInfo> scanned = options.AlsoNames ? entries : entries.OfType<FileInfo>();
-            foreach (var hit in ScanEntries(options, scanned, token, coverage))
+            foreach (var hit in ScanEntries(options, stop => options.AlsoNames ? Entries(stop) : Entries(stop).OfType<FileInfo>(), token, coverage))
                 yield return hit;
             yield break;
         }
 
         var pattern = new SearchPattern(options, coverage);
-        foreach (var entry in entries)
+        foreach (var entry in Entries(token))
         {
             if (pattern.MatchesName(entry.Name))
             {
@@ -180,28 +194,91 @@ public static partial class SearchService
     /// <summary>
     /// Scans an ordered sequence of files already filtered by scope, visibility, ignore rules, and glob.
     /// With <see cref="SearchOptions.AlsoNames"/>, a file whose name matches yields a name hit before its content hits.
+    /// The sequence is read ahead on a worker thread, with a token that is also canceled when the caller stops early.
     /// </summary>
     public static IEnumerable<SearchHit> RunContentFiles(SearchOptions options,
-        IEnumerable<FileInfo> files, CancellationToken token, SearchCoverage coverage) => ScanEntries(options, files, token, coverage);
+        Func<CancellationToken, IEnumerable<FileInfo>> files, CancellationToken token, SearchCoverage coverage) => ScanEntries(options, files, token, coverage);
 
+    /// <summary>Scans small files in parallel and yields every hit in entry order.</summary>
     static IEnumerable<SearchHit> ScanEntries(SearchOptions options,
-        IEnumerable<FileSystemInfo> entries, CancellationToken token, SearchCoverage coverage)
+        Func<CancellationToken, IEnumerable<FileSystemInfo>> entries, CancellationToken token, SearchCoverage coverage)
     {
         token.ThrowIfCancellationRequested();
         if (options.Query.Length == 0) yield break;
-        var pattern = new SearchPattern(options, coverage);
+        // The traversal updates the caller's coverage on its own thread, so scan counts are added after it ends.
+        var scanned = new SearchCoverage();
+        var pattern = new SearchPattern(options, scanned);
         ContentBuffers? buffers = null;
-        foreach (var entry in entries)
+        var spareBuffers = new ConcurrentBag<ContentBuffers>();
+        var scheduler = new ConcurrentExclusiveSchedulerPair(TaskScheduler.Default, ScanWorkers).ConcurrentScheduler;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var queue = new BlockingCollection<(FileSystemInfo Entry, Task<(List<SearchHit> Hits, SearchCoverage Coverage)>? Scan)>(ScanAheadEntries);
+        var traversal = Task.Run(() =>
         {
-            if (options.AlsoNames && pattern.MatchesName(entry.Name))
+            try
             {
-                token.ThrowIfCancellationRequested();
-                yield return new SearchHit(entry.FullName, entry is DirectoryInfo, null, null) { IsNameMatch = true };
+                foreach (var entry in entries(stop.Token))
+                    queue.Add((entry, entry is FileInfo file && CanScanAhead(file)
+                        ? Task.Factory.StartNew(() => ScanAhead(file), CancellationToken.None, TaskCreationOptions.None, scheduler) : null), stop.Token);
             }
-            if (entry is not FileInfo file) continue;
-            buffers ??= new ContentBuffers();
-            foreach (var hit in SearchFile(file, pattern, buffers, options.LargeFiles, token, coverage))
-                yield return hit;
+            finally { queue.CompleteAdding(); }
+        });
+        try
+        {
+            foreach (var (entry, scan) in queue.GetConsumingEnumerable(token))
+            {
+                if (options.AlsoNames && pattern.MatchesName(entry.Name))
+                {
+                    token.ThrowIfCancellationRequested();
+                    yield return new SearchHit(entry.FullName, entry is DirectoryInfo, null, null) { IsNameMatch = true };
+                }
+                if (scan != null)
+                {
+                    var result = scan.GetAwaiter().GetResult();
+                    scanned.Add(result.Coverage);
+                    foreach (var hit in result.Hits)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        yield return hit;
+                    }
+                }
+                else if (entry is FileInfo file)
+                {
+                    buffers ??= new ContentBuffers();
+                    foreach (var hit in SearchFile(file, pattern, buffers, options.LargeFiles, token, scanned))
+                        yield return hit;
+                }
+            }
+            traversal.GetAwaiter().GetResult(); // Reports a traversal error after the hits found before it.
+        }
+        finally
+        {
+            stop.Cancel();
+            ((IAsyncResult)traversal).AsyncWaitHandle.WaitOne();
+            _ = traversal.Exception;
+            while (queue.TryTake(out var left))
+            {
+                if (left.Scan == null) continue;
+                ((IAsyncResult)left.Scan).AsyncWaitHandle.WaitOne();
+                _ = left.Scan.Exception;
+            }
+            coverage.Add(scanned);
+        }
+
+        (List<SearchHit>, SearchCoverage) ScanAhead(FileInfo file)
+        {
+            stop.Token.ThrowIfCancellationRequested();
+            var found = new SearchCoverage();
+            if (!spareBuffers.TryTake(out var spare)) spare = new ContentBuffers();
+            var hits = SearchFile(file, pattern.For(found), spare, options.LargeFiles, stop.Token, found).ToList();
+            spareBuffers.Add(spare);
+            return (hits, found);
+        }
+
+        static bool CanScanAhead(FileInfo file)
+        {
+            try { return file.Length <= MaxScanAheadBytes; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
         }
     }
 
@@ -501,6 +578,15 @@ public static partial class SearchService
         private readonly Regex? _regex;
 
         readonly SearchCoverage coverage;
+        SearchPattern(SearchPattern other, SearchCoverage coverage)
+        {
+            (_query, _comparison, _regex) = (other._query, other._comparison, other._regex);
+            this.coverage = coverage;
+        }
+
+        /// <summary>The same pattern, with timeouts counted in another scan's coverage.</summary>
+        public SearchPattern For(SearchCoverage scan) => new(this, scan);
+
         public SearchPattern(SearchOptions options, SearchCoverage coverage)
         {
             this.coverage = coverage;

@@ -8,7 +8,7 @@ public static partial class SearchService
     {
         token.ThrowIfCancellationRequested();
         return options.Query.Length == 0 ? [] : RunEntries(options,
-            EnumerateChangedFiles(workspace, options.IncludeHidden, token, coverage), token, coverage);
+            stop => EnumerateChangedFiles(workspace, options.IncludeHidden, stop, coverage), token, coverage);
     }
 
     /// <summary>Enumerates Git's changed files without traversing unrelated directories.</summary>

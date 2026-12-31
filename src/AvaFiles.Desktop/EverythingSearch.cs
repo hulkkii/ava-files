@@ -120,7 +120,7 @@ internal static class EverythingSearch
             feedback.Documents = "PDF and Office search requires a supported literal phrase";
 
         bool documentsLimited = false;
-        foreach (var hit in SearchService.RunContentFiles(options, Files(), token, coverage))
+        foreach (var hit in SearchService.RunContentFiles(options, Files, token, coverage))
         {
             // A name hit doesn't say the text matched, so the document query still runs for that file.
             if (!hit.IsNameMatch && DocumentExtensions.Contains(Path.GetExtension(hit.Path))) textMatches.Add(hit.Path);
@@ -164,9 +164,9 @@ internal static class EverythingSearch
         if (documentsLimited)
             feedback.Documents = "PDF and Office search was limited. Narrow the folder or file pattern for more coverage";
 
-        IEnumerable<FileInfo> Files()
+        IEnumerable<FileInfo> Files(CancellationToken stop)
         {
-            foreach (var file in Candidates())
+            foreach (var file in Candidates(stop))
             {
                 if (phrase != null && DocumentExtensions.Contains(file.Extension) &&
                     SearchService.IsContentCandidate(file, options.LargeFiles))
@@ -182,16 +182,16 @@ internal static class EverythingSearch
             }
         }
 
-        IEnumerable<FileInfo> Candidates()
+        IEnumerable<FileInfo> Candidates(CancellationToken stop)
         {
             HashSet<string>? indexedPaths = reply.Capped ? new(comparer) : null;
-            foreach (var file in IndexedFiles.InScope(reply.Paths, options, token, coverage))
+            foreach (var file in IndexedFiles.InScope(reply.Paths, options, stop, coverage))
             {
                 indexedPaths?.Add(file.FullName);
                 yield return file;
             }
             if (indexedPaths == null) yield break;
-            foreach (var entry in SearchService.EnumerateEntries(options.Root, options.IncludeHidden, options.IncludeIgnored, token, coverage, options.UnfilteredRepositories))
+            foreach (var entry in SearchService.EnumerateEntries(options.Root, options.IncludeHidden, options.IncludeIgnored, stop, coverage, options.UnfilteredRepositories))
                 if (entry is FileInfo file && !indexedPaths.Contains(file.FullName) &&
                     FileSystemName.MatchesSimpleExpression(options.Glob, file.Name, !options.MatchCase))
                     yield return file;

@@ -257,6 +257,22 @@ public sealed class SearchServiceTests : IDisposable
     }
 
     [Fact]
+    public void ParallelContentSearchKeepsEntryOrderAndCoverage()
+    {
+        for (int i = 0; i < 300; i++)
+            Write($"{i:D3}.txt", (i % 50 == 0 ? new string('x', 1100 * 1024).Insert(1024, "\n") : "") + "\nneedle\nneedle\n");
+        var coverage = new SearchCoverage();
+
+        var hits = SearchService.Run(Options("needle", contents: true), default, coverage).ToArray();
+
+        var entries = _root.EnumerateFiles().SelectMany(file => new[] { file.FullName, file.FullName });
+        Assert.Equal(entries, hits.Select(hit => hit.Path));
+        Assert.All(hits.Chunk(2), pair => Assert.True(pair[0].Line < pair[1].Line));
+        Assert.Equal(300, coverage.OpenedFiles);
+        Assert.Equal(6, coverage.LongLines);
+    }
+
+    [Fact]
     public void MissingRootAndEmptyQueryProduceNoHits()
     {
         Write("needle.txt", "needle");
