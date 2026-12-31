@@ -26,7 +26,7 @@
     <Error Condition="'$(NumericVersion)' == ''" Text="Version '$(Version)' must start with major.minor.patch, for example 1.4.0." />
     <RemoveDir Directories="$(PublishDir)" />
     <Exec WorkingDirectory="$(RepoRoot)"
-          Command="dotnet publish src/AvaFiles.Desktop -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:Version=$(Version) -o &quot;$(PublishDir)&quot;" />
+          Command="dotnet publish src/AvaFiles.Desktop -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:PublishReadyToRunComposite=true -p:Version=$(Version) -o &quot;$(PublishDir)&quot;" />
     <Exec WorkingDirectory="$(MSBuildThisFileDirectory)installer"
           Command="&quot;$(Makensis)&quot; /V2 /INPUTCHARSET UTF8 /DVERSION=$(Version) /DVERSION_QUAD=$(NumericVersion).0 /DPUBLISH_DIR=&quot;$(PublishDir)&quot; /DOUT_FILE=&quot;$(InstallerFile)&quot; AvaFiles.nsi" />
     <Message Importance="high" Text="Installer: $(InstallerFile)" />

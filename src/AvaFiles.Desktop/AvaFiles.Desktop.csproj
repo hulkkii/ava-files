@@ -7,6 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Published builds start from precompiled code instead of JIT-compiling every method. -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/ava-files.png"/>
@@ -29,4 +31,10 @@
     <PackageReference Include="Tmds.Ssh" Version="0.90.1"/>
     <ProjectReference Include="../AvaFiles.Core/AvaFiles.Core.csproj"/>
   </ItemGroup>
+  <!-- SkiaSharp and HarfBuzzSharp ship 100 MB of native debug symbols that the app never reads. -->
+  <Target Name="OmitNativeSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'libSkiaSharp.pdb' Or '%(Filename)%(Extension)' == 'libHarfBuzzSharp.pdb'"/>
+    </ItemGroup>
+  </Target>
 </Project>

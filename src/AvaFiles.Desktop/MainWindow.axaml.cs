@@ -261,8 +261,11 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
     }
 
+    string? sidebarFolder;
+
     void BuildSidebar()
     {
+        sidebarFolder = ActiveFolder();
         Places.Children.Clear(); Drives.Children.Clear(); Pins.Children.Clear();
         AddPlace(Places, "Home", home, "IconHome").ContextMenu = PathMenu(home, false);
         var known = KnownFolders();
@@ -742,7 +745,7 @@ public partial class MainWindow : Window
                 EmptyMessage.Text = "";
                 Address.Text = path;
                 TabStrip();
-                BuildSidebar();
+                if (sidebarFolder != ActiveFolder()) BuildSidebar();
             }
         }
         if (!preserve) PrepareListing();
@@ -806,7 +809,9 @@ public partial class MainWindow : Window
             if (!backgroundRefresh)
             {
                 if (!refreshCurrent) TabStrip();
-                BuildSidebar();
+                // A new folder's rows were built before the read. Refresh and SFTP, which can connect a host, build them again.
+                if (refreshCurrent || remote != null || sidebarFolder != ActiveFolder()) BuildSidebar();
+                else UpdatePinLabel();
             }
             if (!keepListing || (!backgroundRefresh && folderPreviewEntry != null)) UpdateInspector();
             if (!archiveFolder && remote == null) watcher = WatchFolder(path);
